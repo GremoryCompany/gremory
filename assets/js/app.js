@@ -508,7 +508,7 @@ function gameRealtimeListenerError(label,e){
 }
 function startUserSubscriptions(){
   clearUserSubscriptions();const uid=state.user.uid;
-  state.userUnsubs.push(onValue(ref(db,'directory'),snapshot=>{if(state.user?.uid!==uid)return;state.directory=snapshot.val()||{};renderPeople($('friendSearchInput')?.value||'')},error=>{if(state.user?.uid!==uid)return;const box=$('peopleSearchResults');if(box)box.textContent=profileDataError(error)}));
+  state.userUnsubs.push(onValue(ref(db,'directory'),snapshot=>{if(state.user?.uid!==uid)return;state.directory=snapshot.val()||{};renderPeople($('friendSearchInput')?.value||'');renderFriends()},error=>{if(state.user?.uid!==uid)return;const box=$('peopleSearchResults');if(box)box.textContent=profileDataError(error)}));
   state.userUnsubs.push(onValue(ref(db,`friends/${uid}`),s=>{state.friends=s.exists()?s.val():{};renderFriends();renderDuelFriendSelect();$('homeFriendsText').textContent=`${Object.keys(state.friends).length} amigo${Object.keys(state.friends).length===1?'':'s'}`}));
   state.userUnsubs.push(onValue(ref(db,`friendRequests/${uid}`),s=>{state.requests=s.exists()?s.val():{};renderFriendRequests()}));
   if($('discordGeneratedCode')){$('discordGeneratedCode').hidden=true;$('discordGeneratedCode').textContent='';$('copyDiscordLinkCodeBtn').hidden=true;}
@@ -1246,18 +1246,32 @@ $('tinderLikeBtn')?.addEventListener('click',async()=>{const p=state.tinder.curr
 
 // Amigos
 async function loadDirectory(){if(!state.user)return;const box=$('peopleSearchResults');box.innerHTML='<div class="loading-line">Carregando...</div>';try{const s=await withTimeout(get(ref(db,'directory')),10000,'DB_TIMEOUT');state.directory=s.exists()?s.val():{};renderPeople('')}catch(e){box.innerHTML=`<div class="empty-state small">${escText(profileDataError(e))}</div>`}}
+const sentFriendRequests=new Set();
+function enrichPerson(p){const d=state.directory?.[p.uid]||{};return{...d,...p,avatar:p.avatar||d.avatar||'',bio:d.bio||p.bio||'',username:d.username||p.username||'',banner:d.banner||'',nome:d.nome||p.nome||'Usuário'}}
 function renderPeople(q=''){
-  const box=$('peopleSearchResults');box.innerHTML='';const term=String(q||'').trim().toLowerCase();const rows=Object.values(state.directory||{}).filter(p=>p.uid!==state.user?.uid&&(!term||String(p.nome||'').toLowerCase().includes(term)||normalizeUsername(p.username||'').includes(normalizeUsername(term)))).slice(0,40);
-  if(!rows.length){box.innerHTML='<div class="empty-state small">Nenhuma pessoa encontrada.</div>';return}
-  rows.forEach(p=>box.appendChild(personRow(p,{mode:state.friends[p.uid]?'friend':'add'})));
+  const box=$('peopleSearchResults');box.innerHTML='';const term=String(q||'').trim().toLowerCase().replace(/^@/,'');
+  let rows=Object.values(state.directory||{}).filter(p=>p.uid&&p.uid!==state.user?.uid&&(!term||String(p.nome||'').toLowerCase().includes(term)||normalizeUsername(p.username||'').includes(normalizeUsername(term))));
+  if(!term)rows=rows.filter(p=>!state.friends?.[p.uid]).sort((a,b)=>(!!b.avatar-!!a.avatar)||(!!b.bio-!!a.bio)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))).slice(0,12);else rows=rows.slice(0,40);
+  if($('friendSearchHint'))$('friendSearchHint').textContent=term?`${rows.length} resultado${rows.length===1?'':'s'}`:'Sugestões para você';
+  if(!rows.length){box.innerHTML=`<div class="empty-state small">${term?'Nenhuma pessoa encontrada.':'Sem sugestões por enquanto.'}</div>`;return}
+  rows.forEach((p,i)=>{const row=personRow(p,{mode:state.friends?.[p.uid]?'friend-mini':'add'});row.style.setProperty('--i',String(Math.min(i,10)));box.appendChild(row)});
 }
-function personRow(p,{mode='add',requestUid=''}={}){
-  const row=document.createElement('div');row.className='person-row clickable-person';const img=document.createElement('img');img.src=p.avatar||DEFAULT_AVATAR;img.alt='';img.onclick=()=>openPublicProfile(p.uid,p);const copy=document.createElement('div');copy.className='person-copy';copy.onclick=()=>openPublicProfile(p.uid,p);const st=document.createElement('strong');st.textContent=p.nome||'Usuário';const sm=document.createElement('small');sm.textContent=`${p.username?'@'+normalizeUsername(p.username)+' • ':''}${p.bio||'Conta Gremory'}`;copy.append(st,sm);const acts=document.createElement('div');acts.className='person-actions';
-  const view=document.createElement('button');view.className='mini-btn profile-action';view.textContent='Perfil';view.onclick=()=>openPublicProfile(p.uid,p);acts.appendChild(view);
-  if(mode==='add'){const b=document.createElement('button');b.className='mini-btn primary';b.textContent='Adicionar';b.onclick=()=>sendFriendRequest(p.uid,p);acts.appendChild(b)}
-  if(mode==='friend'){const b=document.createElement('button');b.className='mini-btn';b.textContent='Pokémon';b.onclick=()=>{navigate('pokemon');$('duelFriendSelect').value=p.uid};const r=document.createElement('button');r.className='mini-btn danger';r.textContent='Remover';r.onclick=()=>removeFriend(p.uid);acts.append(b,r)}
-  if(mode==='request'){const a=document.createElement('button');a.className='mini-btn primary';a.textContent='Aceitar';a.onclick=()=>acceptFriendRequest(requestUid,p);const d=document.createElement('button');d.className='mini-btn';d.textContent='Recusar';d.onclick=()=>declineFriendRequest(requestUid);acts.append(a,d)}
-  row.append(img,copy,acts);return row;
+function personRow(raw,{mode='add',requestUid=''}={}){
+  const p=enrichPerson(raw);const el=(t,c,txt)=>{const n=document.createElement(t);if(c)n.className=c;if(txt!=null)n.textContent=txt;return n};
+  const btn=(txt,cls,fn)=>{const b=el('button',cls,txt);b.type='button';b.onclick=e=>{e.stopPropagation();fn(b)};return b};
+  const card=mode==='friend';
+  const row=el('div',(card?'fr-card':'person-row fr-row')+' clickable-person');row.dataset.uid=p.uid||'';
+  if(card){const ban=el('div','fr-card-banner');if(p.banner){const bi=el('img');bi.src=p.banner;bi.alt='';ban.append(bi)}row.append(ban)}
+  const img=el('img','fr-avatar');img.src=p.avatar||DEFAULT_AVATAR;img.alt='';img.loading='lazy';
+  const copy=el('div','person-copy');copy.append(el('strong',null,p.nome||'Usuário'),el('small','fr-user',p.username?'@'+normalizeUsername(p.username):'Conta Gremory'));if(p.bio)copy.append(el('small','fr-bio',p.bio));
+  row.onclick=()=>openPublicProfile(p.uid,p);
+  const acts=el('div','person-actions');
+  if(mode==='add'){const sent=sentFriendRequests.has(p.uid);const b=btn(sent?'Enviado ✓':'＋ Adicionar','mini-btn primary',async b=>{b.disabled=true;b.textContent='Enviando…';const ok=await sendFriendRequest(p.uid,p);if(ok){sentFriendRequests.add(p.uid);b.textContent='Enviado ✓'}else{b.disabled=false;b.textContent='＋ Adicionar'}});b.disabled=sent;acts.append(b)}
+  if(mode==='friend-mini')acts.append(el('span','pill fr-pill','Amigo'));
+  if(mode==='friend')acts.append(btn('Perfil','mini-btn',()=>openPublicProfile(p.uid,p)),btn('⚔ Duelo','mini-btn primary',()=>{navigate('pokemon');if($('duelFriendSelect'))$('duelFriendSelect').value=p.uid}),btn('✕','mini-btn danger fr-remove',()=>{if(confirm(`Remover ${p.nome||'esta pessoa'} dos seus amigos?`))removeFriend(p.uid)}));
+  if(mode==='request')acts.append(btn('Aceitar','mini-btn primary',b=>{b.disabled=true;acceptFriendRequest(requestUid,p)}),btn('Recusar','mini-btn',b=>{b.disabled=true;declineFriendRequest(requestUid)}));
+  if(card){const body=el('div','fr-card-body');body.append(img,copy);row.append(body,acts)}else row.append(img,copy,acts);
+  return row;
 }
 $('friendSearchBtn').addEventListener('click',()=>renderPeople($('friendSearchInput').value));$('friendSearchInput').addEventListener('input',()=>renderPeople($('friendSearchInput').value));
 async function sendFriendRequest(targetUid,p){
@@ -1266,13 +1280,14 @@ async function sendFriendRequest(targetUid,p){
     const createdAt=Date.now(),request={senderUid:state.user.uid,nome:displayName(),username:normalizeUsername(state.profile?.username||''),avatar:avatarFor(),bio:state.profile?.bio||'',createdAt:nowIso()};
     await set(ref(db,`friendRequests/${targetUid}/${state.user.uid}`),request);
     await set(ref(db,`siteNotifications/${targetUid}/friend_${state.user.uid}`),{id:`friend_${state.user.uid}`,type:'friend_request',title:'Nova solicitação de amizade',text:`${displayName()}${state.profile?.username?' (@'+normalizeUsername(state.profile.username)+')':''} quer adicionar você.`,link:'#friends',actorUid:state.user.uid,sound:true,createdAt});
-    toast(`Solicitação enviada para ${p.nome||'usuário'}.`)
-  }catch(e){toast(permissionMessage(e))}
+    toast(`Solicitação enviada para ${p.nome||'usuário'}.`);return true
+  }catch(e){toast(permissionMessage(e));return false}
 }
-function renderFriendRequests(){const box=$('friendRequestList');box.innerHTML='';const rows=Object.entries(state.requests||{});$('requestCount').textContent=String(rows.length);if(!rows.length){box.innerHTML='<div class="empty-state small">Nenhuma solicitação.</div>';return}rows.forEach(([uid,r])=>box.appendChild(personRow({uid,nome:r.nome,avatar:r.avatar,bio:r.bio},{mode:'request',requestUid:uid})))}
+function renderFriendRequests(){const box=$('friendRequestList');box.innerHTML='';const rows=Object.entries(state.requests||{});$('requestCount').textContent=String(rows.length);$('friendRequestsPanel')?.classList.toggle('has-requests',rows.length>0);if(!rows.length){box.innerHTML='<div class="empty-state small">Nenhuma solicitação.</div>';return}rows.forEach(([uid,r])=>box.appendChild(personRow({uid,nome:r.nome,avatar:r.avatar,bio:r.bio},{mode:'request',requestUid:uid})))}
 async function acceptFriendRequest(senderUid,p){if(!state.user)return;const me={uid:state.user.uid,nome:displayName(),avatar:avatarFor(),bio:state.profile?.bio||'',since:nowIso()};const other={uid:senderUid,nome:p.nome||'Usuário',avatar:p.avatar||'',bio:p.bio||'',since:nowIso()};const patch={};patch[`friends/${state.user.uid}/${senderUid}`]=other;patch[`friends/${senderUid}/${state.user.uid}`]=me;patch[`friendRequests/${state.user.uid}/${senderUid}`]=null;patch[`siteNotifications/${state.user.uid}/friend_${senderUid}`]=null;try{await update(ref(db),patch);toast('Amigo adicionado.')}catch(e){toast(permissionMessage(e))}}
 async function declineFriendRequest(senderUid){try{const patch={};patch[`friendRequests/${state.user.uid}/${senderUid}`]=null;patch[`siteNotifications/${state.user.uid}/friend_${senderUid}`]=null;await update(ref(db),patch)}catch(e){toast(permissionMessage(e))}}
-function renderFriends(){const box=$('friendList');box.innerHTML='';const rows=Object.values(state.friends||{});$('friendCount').textContent=String(rows.length);if(!rows.length){box.innerHTML='<div class="empty-state small">Nenhum amigo ainda.</div>';return}rows.forEach(p=>box.appendChild(personRow(p,{mode:'friend'})))}
+function renderFriends(){const box=$('friendList');box.innerHTML='';const all=Object.values(state.friends||{});$('friendCount').textContent=String(all.length);const term=String($('friendFilterInput')?.value||'').trim().toLowerCase();const rows=all.map(enrichPerson).filter(p=>!term||String(p.nome).toLowerCase().includes(term)||String(p.username).toLowerCase().includes(term.replace(/^@/,''))).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));if(!all.length){box.innerHTML='<div class="empty-state small fr-empty"><b>◇</b>Você ainda não tem amigos aqui.<br>Procure pessoas ao lado e mande um pedido!</div>';return}if(!rows.length){box.innerHTML='<div class="empty-state small">Nenhum amigo com esse nome.</div>';return}rows.forEach((p,i)=>{const c=personRow(p,{mode:'friend'});c.style.setProperty('--i',String(Math.min(i,10)));box.appendChild(c)})}
+$('friendFilterInput')?.addEventListener('input',()=>renderFriends());
 async function removeFriend(friendUid){if(!state.user)return;const patch={};patch[`friends/${state.user.uid}/${friendUid}`]=null;patch[`friends/${friendUid}/${state.user.uid}`]=null;try{await update(ref(db),patch);toast('Amizade removida.')}catch(e){toast(permissionMessage(e))}}
 
 // Charlotte / vínculo

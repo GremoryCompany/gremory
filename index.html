@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/assets/css/gremory-tools.css?v=20261028-gifts-catalog-02">
   <link rel="stylesheet" href="/assets/css/racing.css?v=20261129-racing-02">
   <link rel="stylesheet" href="/assets/css/momentos.css?v=20261129-mo-01">
-  <link rel="stylesheet" href="/assets/css/polish.css?v=20261129-p01">
+  <link rel="stylesheet" href="/assets/css/polish.css?v=20261129-p02">
 </head>
 <body class="auth-loading">
   <section class="auth-gate" id="authModal" aria-hidden="false">
@@ -363,21 +363,24 @@
           </article>
         </section>
 
-        <section class="view" data-view="friends">
-          <div class="section-head"><div><span class="tag">AMIGOS</span><h2>Pessoas</h2></div></div>
-          <div class="friends-layout">
-            <article class="panel people-search-panel">
-              <div class="panel-head"><h3>Procurar</h3></div>
-              <div class="search-row"><input id="friendSearchInput" placeholder="Nome"><button class="btn" id="friendSearchBtn" type="button">Buscar</button></div>
-              <div class="people-list" id="peopleSearchResults"></div>
-            </article>
-            <article class="panel friend-requests-panel">
-              <div class="panel-head"><h3>Solicitações</h3><span class="pill" id="requestCount">0</span></div>
-              <div class="people-list" id="friendRequestList"><div class="empty-state small">Nenhuma solicitação.</div></div>
-            </article>
-            <article class="panel friends-panel">
-              <div class="panel-head"><h3>Seus amigos</h3><span class="pill" id="friendCount">0</span></div>
-              <div class="people-list" id="friendList"><div class="empty-state small">Nenhum amigo ainda.</div></div>
+        <section class="view friends-view" data-view="friends">
+          <div class="section-head fr-head"><div><span class="tag">AMIGOS</span><h2>Seus amigos</h2><p class="muted">Adicione pessoas, desafie e jogue junto.</p></div><div class="fr-stats"><div><b id="friendCount">0</b><span>amigos</span></div><div><b id="requestCount">0</b><span>pedidos</span></div></div></div>
+          <div class="friends-layout fr-layout">
+            <div class="fr-main">
+              <article class="panel friend-requests-panel fr-requests" id="friendRequestsPanel">
+                <div class="panel-head"><h3>Solicitações de amizade</h3></div>
+                <div class="people-list fr-request-list" id="friendRequestList"><div class="empty-state small">Nenhuma solicitação.</div></div>
+              </article>
+              <article class="panel friends-panel fr-friends">
+                <div class="panel-head"><h3>Amigos</h3><label class="fr-filter"><input id="friendFilterInput" type="search" placeholder="Filtrar amigos" aria-label="Filtrar amigos"></label></div>
+                <div class="people-list fr-grid" id="friendList"><div class="empty-state small">Nenhum amigo ainda.</div></div>
+              </article>
+            </div>
+            <article class="panel people-search-panel fr-discover">
+              <div class="panel-head"><h3>Encontrar pessoas</h3></div>
+              <div class="search-row fr-search"><input id="friendSearchInput" type="search" placeholder="Nome ou @usuário" aria-label="Buscar pessoas"><button class="btn" id="friendSearchBtn" type="button">Buscar</button></div>
+              <small class="muted fr-hint" id="friendSearchHint">Sugestões para você</small>
+              <div class="people-list fr-people" id="peopleSearchResults"></div>
             </article>
           </div>
         </section>
@@ -1249,7 +1252,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261129-mo-01"></script>
+  <script type="module" src="/assets/js/app.js?v=20261129-p02"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/racing.js?v=20261129-racing-02"></script>
 <dialog id="publicationChooseDialog"><h3>Compartilhar publicação</h3><div id="publicationChooseList" class="stack-form"></div><p id="publicationChooseStatus" role="status"></p><button id="publicationChooseCancel" type="button" class="btn">Cancelar</button><button id="publicationChooseSend" type="button" class="btn primary">Agendar envio</button></dialog>
