@@ -273,7 +273,8 @@ function drawCarSide(cv,modelId,look,t=0){
   else if(L.spoiler==='gt'){const k=P.gtLift||1,hgt=carH*.15*k;c.fillStyle='#141418';c.fillRect(sp[0]+len*.03,sp[1]-hgt,len*.012,hgt);c.beginPath();c.moveTo(sp[0]-len*.03,sp[1]-hgt-carH*.02);c.lineTo(sp[0]+len*.09,sp[1]-hgt-carH*.04);c.lineTo(sp[0]+len*.09,sp[1]-hgt);c.lineTo(sp[0]-len*.03,sp[1]-hgt+carH*.01);c.fill();c.fillStyle=L.paint;c.fillRect(sp[0]-len*.035,sp[1]-hgt-carH*.06,len*.01,carH*.09)}
 }
 const carCache=new Map();
-function carSprite(modelId,look,brake){const key=modelId+'|'+JSON.stringify(look||{})+'|'+(brake?1:0);let cv=carCache.get(key);if(!cv){cv=drawCarRear(canvas(360,230),modelId,look,brake);carCache.set(key,cv);if(carCache.size>60)carCache.delete(carCache.keys().next().value)}return cv}
+let C3=null; // módulo 3D (car3d.js), carregado sob demanda
+function carSprite(modelId,look,brake,yaw=0){if(C3){try{return C3.rearSprite(modelId,look,brake,yaw)}catch(e){console.warn('[racing] 3D',e);C3=null}}const key=modelId+'|'+JSON.stringify(look||{})+'|'+(brake?1:0);let cv=carCache.get(key);if(!cv){cv=drawCarRear(canvas(360,230),modelId,look,brake);carCache.set(key,cv);if(carCache.size>60)carCache.delete(carCache.keys().next().value)}return cv}
 
 /* ───────────────────────── som (Web Audio, sem arquivos) ───────────────────────── */
 const Sound={
@@ -403,10 +404,10 @@ class Race{
     const opp=this.opponents();for(const o of opp){if(o.gone)continue;const s=this.segAt(o.z);s.cars.push(o)}
     for(let n=this.drawDistance-1;n>0;n--){
       const seg=segs[(base.index+n)%N];
-      for(const o of seg.cars){const pct=(o.z%SEG)/SEG,sc=lerp(seg.p1.screen.scale,seg.p2.screen.scale,pct),sx=lerp(seg.p1.screen.x,seg.p2.screen.x,pct)+sc*o.x*ROAD_W*w/2,sy=lerp(seg.p1.screen.y,seg.p2.screen.y,pct);const img=carSprite(o.model,o.look,o.brake);this.drawSprite(c,w,img,CAR_W,sc,sx,sy,-.5,-1,seg.clip);
+      for(const o of seg.cars){const pct=(o.z%SEG)/SEG,sc=lerp(seg.p1.screen.scale,seg.p2.screen.scale,pct),sx=lerp(seg.p1.screen.x,seg.p2.screen.x,pct)+sc*o.x*ROAD_W*w/2,sy=lerp(seg.p1.screen.y,seg.p2.screen.y,pct);const yaw=Math.max(-2,Math.min(2,Math.round((sx-w/2)/(w*.22))));const img=carSprite(o.model,o.look,o.brake,yaw);this.drawSprite(c,w,img,CAR_W*(img.k||1),sc,sx,sy,-.5,-1,seg.clip);
         if((o.remote||o.bot)&&sc*w>.6){const dw=CAR_W*sc*w/2;if(dw>28&&sy<seg.clip){c.font=`700 ${clamp(dw*.12,10,18)}px system-ui,sans-serif`;c.textAlign='center';c.fillStyle=o.remote?'#ffd1da':'rgba(255,255,255,.7)';c.fillText(o.name,sx,sy-dw*.75)}}}
       for(const s of seg.sprites){const sc=seg.p1.screen.scale,sx=seg.p1.screen.x+sc*s.offset*ROAD_W*w/2,sy=seg.p1.screen.y;this.drawSprite(c,w,s.img,s.w,sc,sx,sy,-.5,-1,seg.clip)}
-      if(seg===pSeg){const sc=CAM_DEPTH/PLAYER_Z,img=carSprite(this.me.model,this.me.look,p.brake),dw=CAR_W*sc*w/2,dh=dw*img.height/img.width,bounce=(p.speed>0?(Math.random()-.5)*(p.offroad?4:1.2)*(p.speed/MAX_SPEED):0)+shake;
+      if(seg===pSeg){const sc=CAM_DEPTH/PLAYER_Z,img=carSprite(this.me.model,this.me.look,p.brake,Math.round(p.steer*1.4)),dw=CAR_W*(img.k||1)*sc*w/2,dh=dw*img.height/img.width,bounce=(p.speed>0?(Math.random()-.5)*(p.offroad?4:1.2)*(p.speed/MAX_SPEED):0)+shake;
         const py=h/2-sc*lerp(pSeg.p1.camera.y,pSeg.p2.camera.y,pPct)*h/2-h*.025;
         c.save();c.translate(w/2,py+bounce);c.rotate(p.steer*.035);c.drawImage(img,-dw/2,-dh,dw,dh);
         if(p.boost&&img.exh){for(const [ex,ey,er] of img.exh){const fx=-dw/2+ex*dw,fy=-dh+ey*dh,fr=er*dh*2.2,len=fr*(3+Math.random()*2);const g=c.createRadialGradient(fx,fy,0,fx,fy+len*.3,len);g.addColorStop(0,'rgba(220,245,255,.95)');g.addColorStop(.35,'rgba(80,160,255,.7)');g.addColorStop(1,'rgba(40,60,255,0)');c.fillStyle=g;c.beginPath();c.ellipse(fx,fy+len*.35,fr,len*.5,0,0,7);c.fill()}}
@@ -593,7 +594,7 @@ function renderHub(){
 function homeHtml(){
   const g=S.garage,m=MODELS[g.selected],inv=Object.values(S.invites||{}).sort((a,b)=>b.createdAt-a.createdAt);
   return`<div class="gr-home">
-   <section class="gr-showcase"><canvas id="grPreview" width="720" height="330"></canvas><div class="gr-showcase-info"><span class="tag">${esc(m.tag)}</span><h3>${esc(m.name)}</h3><div class="gr-mini-stats"><span>🏁 ${g.stats.races} corridas</span><span>🏆 ${g.stats.wins} vitórias</span><span>🥉 ${g.stats.podiums} pódios</span></div><button class="btn" type="button" data-view="garage">Personalizar carro</button></div></section>
+   <section class="gr-showcase">${C3?'<div id="grPreview3d" class="gr-preview3d"></div>':'<canvas id="grPreview" width="720" height="330"></canvas>'}<div class="gr-showcase-info"><span class="tag">${esc(m.tag)}</span><h3>${esc(m.name)}</h3><div class="gr-mini-stats"><span>🏁 ${g.stats.races} corridas</span><span>🏆 ${g.stats.wins} vitórias</span><span>🥉 ${g.stats.podiums} pódios</span></div><button class="btn" type="button" data-view="garage">Personalizar carro</button></div></section>
    <section class="gr-modes">
     <article class="gr-mode"><div class="gr-mode-head"><span class="tag">SOLO</span><h3>Corrida rápida</h3><small class="muted">Contra pilotos bots. Ganha 60% dos créditos.</small></div>
       <div class="gr-tracks">${Object.keys(TRACKS).map(id=>trackCard(id,S.solo.track===id)).join('')}</div>
@@ -635,14 +636,14 @@ function garageHtml(){
   else{const cat=PARTS[S.garageTab];pane=`<div class="gr-parts">${cat.options.map(([pid,name,price])=>{const own=partOwned(S.garageTab,pid),sel=L[S.garageTab]===pid;return`<button type="button" class="gr-part ${sel?'sel':''}" data-part="${S.garageTab}" data-pid="${pid}"><b>${esc(name)}</b><small>${sel?'Equipado':own?'Comprado':price?money(price)+' CR':'Grátis'}</small></button>`}).join('')}</div><p class="muted">Peças compradas ficam liberadas para todos os seus carros.</p>`}
   return`<div class="gr-garage">
    <section class="gr-garage-stage"><div class="gr-car-nav"><button type="button" class="gr-arrow" id="grPrevCar" aria-label="Carro anterior">‹</button><div><span class="tag">${esc(m.tag)}</span><h3>${esc(m.name)}</h3><small class="muted">${owned?(g.selected===id?'Selecionado para correr':'Na sua garagem'):money(m.price)+' CR'}</small></div><button type="button" class="gr-arrow" id="grNextCar" aria-label="Próximo carro">›</button></div>
-    <canvas id="grPreview" width="760" height="350"></canvas>
+    ${C3?'<div id="grPreview3d" class="gr-preview3d"><span class="gr-drag-hint">⟲ arraste para girar</span></div>':'<canvas id="grPreview" width="760" height="350"></canvas>'}
     <div class="gr-stats">${bar('Velocidade',st.top/MAX_SPEED/1.135)}${bar('Aceleração',st.accel/(MAX_SPEED/5)/1.27)}${bar('Aderência',st.grip/1.21)}${bar('Nitro',st.nitroCap/2.28)}</div>
     ${owned&&g.selected!==id?'<button class="btn primary" type="button" id="grSelectCar">Usar este carro</button>':''}
    </section>
    <section class="gr-garage-shop"><nav class="gr-subtabs">${tabs.map(([k,l])=>`<button type="button" data-gtab="${k}" class="${S.garageTab===k?'on':''}">${l}</button>`).join('')}</nav>${pane}</section>
   </div>`;
 }
-function animatePreview(modelId,lk){const cv=$('grPreview');if(!cv)return;const t0=performance.now();const tick=now=>{if(!document.body.contains(cv))return;drawCarSide(cv,modelId,lk,(now-t0)/1000);S.previewRaf=requestAnimationFrame(tick)};S.previewRaf=requestAnimationFrame(tick)}
+function animatePreview(modelId,lk){const box=$('grPreview3d');if(box&&C3){try{const hint=box.querySelector('.gr-drag-hint');C3.showGarage(box,modelId,lk);if(hint)box.append(hint);return}catch(e){console.warn('[racing] garagem 3D',e)}}const cv=$('grPreview');if(!cv)return;const t0=performance.now();const tick=now=>{if(!document.body.contains(cv))return;drawCarSide(cv,modelId,lk,(now-t0)/1000);S.previewRaf=requestAnimationFrame(tick)};S.previewRaf=requestAnimationFrame(tick)}
 function bindHub(root){
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{S.view=b.dataset.view==='home'&&S.room?'lobby':b.dataset.view;if(S.view==='garage')S.garageModel=S.garage.selected;renderHub()});
   const g=S.garage;
@@ -665,7 +666,7 @@ function bindHub(root){
   root.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{const t=b.dataset.track;if(S.view==='lobby'&&S.room){if(S.room.host!==S.uid)return toast('Só o anfitrião escolhe a pista.');update(ref(fb().db,`raceRooms/${S.roomCode}`),{track:t}).catch(e=>toast(e.message))}else{S.solo.track=t;renderHub()}});
   if(S.view==='lobby'&&S.room){
     const db=fb().db,rr=ref(db,`raceRooms/${S.roomCode}`);
-    root.querySelectorAll('canvas[data-car]').forEach(cv=>{const p=S.room.players[cv.dataset.car];if(p)drawCarRear(cv,p.model,p.look||DEFAULT_LOOK,false)});
+    root.querySelectorAll('canvas[data-car]').forEach(cv=>{const p=S.room.players[cv.dataset.car];if(!p)return;if(C3){const img=carSprite(p.model,p.look||DEFAULT_LOOK,false,1);const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);x.drawImage(img,0,0,cv.width,cv.width*img.height/img.width)}else drawCarRear(cv,p.model,p.look||DEFAULT_LOOK,false)});
     $('grCopyCode').onclick=async()=>{try{await navigator.clipboard.writeText(S.roomCode);toast('Código copiado!')}catch{toast('Código: '+S.roomCode)}};
     for(const [elId,key] of [['grRoomLaps','laps'],['grRoomBots','bots'],['grRoomDiff','diff']]){const el=$(elId);if(el)el.onchange=()=>update(rr,{[key]:key==='diff'?el.value:Number(el.value)}).catch(e=>toast(e.message))}
     if($('grInviteBtn'))$('grInviteBtn').onclick=()=>sendInvite($('grInviteSel').value);
@@ -696,8 +697,10 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
+const CAR3D_VER='20261129-3d-02';
+function load3d(){import('./car3d.js?v='+(/[?&]grdebug/.test(location.search)?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub()}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
-  if(!$('grHub'))return;renderHub();
+  if(!$('grHub'))return;renderHub();load3d();
   try{onAuthStateChanged(fb().auth,u=>onUser(u).catch(e=>console.warn('[racing]',e)))}catch(e){console.warn('[racing] firebase',e);onUser(null)}
 }
 // Espera o app principal inicializar o Firebase para reaproveitar a mesma instância.

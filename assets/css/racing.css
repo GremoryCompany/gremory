@@ -19,6 +19,10 @@
 .gr-home{display:grid;gap:16px}
 .gr-showcase{display:grid;grid-template-columns:1.4fr 1fr;align-items:center;gap:18px;padding:6px 10px;border-radius:18px;background:radial-gradient(80% 90% at 30% 100%,rgba(255,107,130,.12),transparent 70%),#0d0f14;border:1px solid var(--line)}
 .gr-showcase canvas,.gr-garage-stage canvas#grPreview{width:100%;height:auto;display:block}
+.gr-preview3d{position:relative;width:100%;min-height:180px;border-radius:14px;overflow:hidden;cursor:grab}
+.gr-preview3d:active{cursor:grabbing}
+.gr-preview3d canvas{display:block;width:100%}
+.gr-drag-hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:11px;color:var(--muted);background:rgba(8,9,13,.6);border:1px solid var(--line);border-radius:999px;padding:4px 10px;pointer-events:none}
 .gr-showcase-info h3{margin:6px 0 10px;font-size:24px}
 .gr-mini-stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .gr-mini-stats span{font-size:12px;color:#d9d4da;background:#171a22;border:1px solid var(--line);border-radius:999px;padding:5px 10px}
