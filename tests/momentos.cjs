@@ -32,3 +32,11 @@ test('Banner é salvo no perfil e no diretório público',()=>{
 test('Tinder saiu dos menus',()=>{
   assert.doesNotMatch(read('index.html'),/data-route="tinder"/);
 });
+
+test('Salão de jogos carrega os efeitos sem tocar nas regras',()=>{
+  const html=read('index.html'),fx=read('assets/js/games-fx.js');
+  assert.match(html,/\/assets\/js\/games-fx\.js/);
+  assert.match(html,/\/assets\/css\/games-fx\.css/);
+  assert.doesNotMatch(fx,/siteGameRequest|bridgeRequest|runTransaction|firebase/);
+  assert.match(read('assets/js/app.js'),/\$\('blackjackCard'\)\.dataset\.mode=g\.mode/);
+});
