@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/assets/css/app.css?v=20261031-community-v8">
   <link rel="stylesheet" href="/assets/css/gremory-tools.css?v=20261028-gifts-catalog-02">
   <link rel="stylesheet" href="/assets/css/racing.css?v=20261129-racing-02">
+  <link rel="stylesheet" href="/assets/css/momentos.css?v=20261129-mo-01">
 </head>
 <body class="auth-loading">
   <section class="auth-gate" id="authModal" aria-hidden="false">
@@ -88,7 +89,6 @@
         <div class="nav-section">
           <span class="nav-section-label">Social</span>
           <button class="nav-item" data-route="friends"><span>◇</span><b>Amigos</b></button>
-          <button class="nav-item" data-route="tinder"><span>♥</span><b>Tinder</b></button>
         </div>
 
         <div class="nav-section">
@@ -103,7 +103,7 @@
           <span class="nav-section-label">Ferramentas</span>
           <button class="nav-item" data-route="studio"><span>▤</span><b>Ferramentas</b></button>
           <button class="nav-item" data-route="downloads"><span>↓</span><b>Downloads</b></button>
-          <button class="nav-item" data-route="feed"><span>▧</span><b>Grémorium</b></button>
+          <button class="nav-item" data-route="feed"><span>▧</span><b>Momentos</b></button>
           <button class="nav-item" data-route="updates"><span>◌</span><b>Atualizações</b></button>
           <button class="nav-item" data-route="support"><span>?</span><b>Suporte</b></button>
         </div>
@@ -158,7 +158,6 @@
             <button class="home-card" data-route="personalize"><span class="home-card-icon">✧</span><div><strong>Personalizar</strong><small>Estilos e efeitos de perfil</small></div><b>›</b></button>
             <button class="home-card" data-route="pokemon"><span class="home-card-icon">◉</span><div><strong>Pokémon</strong><small id="homePokemonText">Abrir centro</small></div><b>›</b></button>
             <button class="home-card" data-route="friends"><span class="home-card-icon">◇</span><div><strong>Amigos</strong><small id="homeFriendsText">Ver pessoas</small></div><b>›</b></button>
-            <button class="home-card" data-route="tinder"><span class="home-card-icon">♥</span><div><strong>Tinder</strong><small>Descobrir perfis</small></div><b>›</b></button>
             <button class="home-card" data-route="watch"><span class="home-card-icon">▶</span><div><strong>Watch Party</strong><small id="homeWatchRecent">Assistir e conversar</small></div><b>›</b></button>
             <button class="home-card" data-route="games"><span class="home-card-icon">✕</span><div><strong>Jogos</strong><small>Partidas com amigos</small></div><b>›</b></button>
             <button class="home-card" data-route="rpg"><span class="home-card-icon">⚄</span><div><strong>RPG</strong><small id="homeRpgRecent">Suas mesas</small></div><b>›</b></button>
@@ -978,15 +977,17 @@
         </section>
 
 <section class="view community-view" data-view="feed">
- <nav class="gremorium-nav" aria-label="Navegação do Grémorium"><button type="button" class="gremorium-tab active" data-community-tab="home">⌂ Início</button><button type="button" class="gremorium-tab" data-community-tab="explore">⌕ Explorar</button><button type="button" class="gremorium-tab" data-community-tab="create">＋ Criar</button><button type="button" class="gremorium-tab" data-community-tab="profile">◉ Perfil</button><button type="button" class="gremorium-tab" data-community-tab="saved">☆ Salvos</button><button type="button" class="gremorium-tab" data-community-tab="videos">▶ Vídeos</button><button type="button" class="gremorium-tab" data-route="friends">✉ Mensagens</button><button type="button" class="gremorium-tab" id="gremoriumNotificationsBtn">◌ Avisos</button></nav>
-<div class="gremorium-content">
- <div class="gremorium-discover" id="feedDiscover" hidden><label>Buscar pessoas, @usuários ou texto de posts<input id="feedDiscoverQuery" type="search" maxlength="60" placeholder="Nome, @arroba, #assunto"></label><div class="gremorium-search-results" id="feedDiscoverResults" aria-live="polite"></div></div>
- <div class="section-head"><div><span class="tag">COMUNIDADE</span><h2>Grémorium</h2><p class="muted">Momentos, amigos e suas conquistas.</p></div><div class="gremorium-header-actions"><button id="feedCreateBtn" class="btn primary" type="button">＋ Publicar</button><button id="feedRefresh" class="btn" type="button">Atualizar</button></div></div>
- <article class="panel feed-stories-panel"><div class="feed-stories-head"><strong>Stories · 24 horas</strong><label class="btn mini-btn">+ Meu story <input id="feedStoryFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label></div><div id="feedStories" class="feed-stories-strip" aria-live="polite"><small class="muted">Carregando stories…</small></div><p id="feedStoryStatus" class="muted small" role="status"></p></article>
- <article class="panel" id="feedComposer" hidden><form id="feedForm" class="stack-form"><label>Nova publicação<textarea id="feedText" maxlength="1800" rows="3" placeholder="O que você quer compartilhar?"></textarea></label><label>Foto ou vídeo<input id="feedFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><p class="muted">Fotos até 10 MB, comprimidas antes de salvar. GIFs viram fotos estáticas. Vídeos apenas por link HTTPS. Publique apenas conteúdo que você pode compartilhar.</p><label>Ou link HTTPS da mídia<input id="feedUrl" type="url" placeholder="https://..."></label><label>Tipo da mídia por link<select id="feedKind"><option value="image">Foto / GIF</option><option value="video">Vídeo MP4 / WebM</option></select></label><fieldset id="feedPublicationOptions" hidden><legend>Enviar também para os destinos oficiais</legend><div id="feedPublicationTargets" class="stack-form"></div><small>Somente os destinos selecionados receberão esta publicação. O bot de cada plataforma precisa estar ligado.</small></fieldset><button class="btn primary" type="submit">Publicar</button><p id="feedProgress" role="status"></p></form></article>
- <div class="feed-filters"><button class="btn active" id="feedAll" type="button">Todos</button><button class="btn" id="feedFollowing" type="button">Seguindo</button><button class="btn" id="feedMyProfile" type="button">Meu perfil e emblemas</button></div>
- <div id="feedProfile" class="panel" hidden></div><div id="feedStoryViewer" class="feed-story-viewer" hidden role="dialog" aria-modal="true" aria-label="Visualizar story"><button class="btn" id="feedStoryClose" type="button" aria-label="Fechar story">✕ Fechar</button><div id="feedStoryViewerContent"></div></div><div id="feedList" class="feed-list" aria-live="polite"></div><button id="feedMore" class="btn" type="button">Carregar mais</button>
+ <nav class="gremorium-nav mo-nav" aria-label="Navegação do Momentos"><div class="mo-brand"><b>Momentos</b><small>Gremory</small></div><button type="button" class="gremorium-tab active" data-community-tab="home"><i>⌂</i><span>Início</span></button><button type="button" class="gremorium-tab" data-community-tab="explore"><i>⌕</i><span>Explorar</span></button><button type="button" class="gremorium-tab" data-community-tab="videos"><i>▶</i><span>Vídeos</span></button><button type="button" class="gremorium-tab" data-community-tab="create"><i>＋</i><span>Criar</span></button><button type="button" class="gremorium-tab" data-community-tab="saved"><i>☆</i><span>Salvos</span></button><button type="button" class="gremorium-tab" data-community-tab="profile"><i>◉</i><span>Perfil</span></button><button type="button" class="gremorium-tab" data-route="friends"><i>✉</i><span>Mensagens</span></button><button type="button" class="gremorium-tab" id="gremoriumNotificationsBtn"><i>♡</i><span>Avisos</span></button></nav>
+<div class="gremorium-content mo-content">
+ <header class="mo-top"><div><span class="tag">COMUNIDADE</span><h2>Momentos</h2></div><div class="mo-top-actions"><button id="feedCreateBtn" class="btn primary" type="button" aria-label="Nova publicação">＋ Publicar</button><button id="feedRefresh" class="btn mo-icon-btn" type="button" aria-label="Atualizar feed" title="Atualizar">↻</button></div></header>
+ <div class="gremorium-discover mo-discover" id="feedDiscover" hidden><label class="mo-search"><span aria-hidden="true">⌕</span><input id="feedDiscoverQuery" type="search" maxlength="60" placeholder="Buscar pessoas, @usuários ou #assuntos" aria-label="Buscar"></label><div class="gremorium-search-results" id="feedDiscoverResults" aria-live="polite"></div></div>
+ <section class="mo-stories" aria-label="Stories"><div id="feedStories" class="feed-stories-strip mo-stories-strip" aria-live="polite"><small class="muted">Carregando stories…</small></div><input id="feedStoryFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p id="feedStoryStatus" class="muted small mo-story-status" role="status"></p></section>
+ <div class="feed-filters mo-filters" role="tablist"><button class="btn active" id="feedAll" type="button">Para você</button><button class="btn" id="feedFollowing" type="button">Seguindo</button></div>
+ <div id="feedProfile" class="mo-profile" hidden></div>
+ <div id="feedList" class="feed-list mo-feed" aria-live="polite"></div><button id="feedMore" class="btn mo-more" type="button">Carregar mais</button>
 </div>
+<div class="mo-sheet" id="feedComposer" hidden role="dialog" aria-modal="true" aria-labelledby="feedComposerTitle"><div class="mo-sheet-card"><div class="mo-sheet-head"><button type="button" class="btn mo-icon-btn" id="feedComposerClose" aria-label="Fechar">✕</button><strong id="feedComposerTitle">Nova publicação</strong><span></span></div><form id="feedForm" class="stack-form mo-compose"><label class="mo-drop" id="feedDrop"><input id="feedFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><span class="mo-drop-empty"><b>＋</b>Toque para escolher uma foto<small>JPG, PNG, WebP ou GIF até 10 MB</small></span><img id="feedFilePreview" alt="Prévia da foto" hidden></label><textarea id="feedText" maxlength="1800" rows="3" placeholder="Escreva uma legenda… use #assuntos e @amigos" aria-label="Legenda"></textarea><details class="mo-link-opt"><summary>Usar link de foto ou vídeo</summary><label>Link HTTPS da mídia<input id="feedUrl" type="url" placeholder="https://..."></label><label>Tipo da mídia<select id="feedKind"><option value="image">Foto / GIF</option><option value="video">Vídeo MP4 / WebM</option></select></label></details><fieldset id="feedPublicationOptions" hidden><legend>Enviar também para os destinos oficiais</legend><div id="feedPublicationTargets" class="stack-form"></div><small>Somente os destinos selecionados receberão esta publicação. O bot de cada plataforma precisa estar ligado.</small></fieldset><small class="muted">Publique apenas conteúdo que você pode compartilhar.</small><button class="btn primary full" type="submit">Compartilhar</button><p id="feedProgress" role="status"></p></form></div></div>
+<div id="feedStoryViewer" class="feed-story-viewer mo-story-viewer" hidden role="dialog" aria-modal="true" aria-label="Visualizar story"><div class="mo-story-frame"><div class="mo-story-bars" id="feedStoryBars"></div><div class="mo-story-head" id="feedStoryHead"></div><button class="mo-story-close" id="feedStoryClose" type="button" aria-label="Fechar story">✕</button><div id="feedStoryViewerContent" class="mo-story-media"></div><button class="mo-story-zone prev" id="feedStoryPrev" type="button" aria-label="Story anterior"></button><button class="mo-story-zone next" id="feedStoryNext" type="button" aria-label="Próximo story"></button><div class="mo-story-foot" id="feedStoryFoot"></div></div></div>
 </section>
         <section class="view" data-view="updates">
           <div class="section-head"><div><span class="tag">ATUALIZAÇÕES</span><h2>Novidades</h2></div></div>
@@ -1013,7 +1014,7 @@
           </div>
 
           <nav class="admin-workspace-nav" aria-label="Áreas administrativas"><button type="button" class="btn active" data-admin-area="all" aria-pressed="true">Visão geral</button><button type="button" class="btn" data-admin-area="accounts" aria-pressed="false">Contas</button><button type="button" class="btn" data-admin-area="moderation" aria-pressed="false">Moderação</button><button type="button" class="btn" data-admin-area="economy" aria-pressed="false">Economia e loja</button><button type="button" class="btn" data-admin-area="operation" aria-pressed="false">Operação e auditoria</button><button type="button" class="btn" data-admin-area="support" aria-pressed="false">Suporte</button></nav><p id="adminAreaStatus" class="field-hint" role="status" aria-live="polite">Selecione uma área para encontrar as ferramentas.</p>
-<article class="panel admin-panel" data-admin-category="operation"><span class="tag">PUBLICAÇÕES</span><h3>Destinos de Discord e WhatsApp</h3><p class="muted">Salve um destino e selecione-o ao publicar no Grémorium. Use um ID diferente para cada canal. O bot precisa participar do destino e ter permissão de envio.</p><form id="publicationDestinationForm" class="stack-form"><label>ID do destino<input id="publicationDestinationId" required pattern="[a-z0-9_-]{3,40}" placeholder="neon-whatsapp"></label><label>Nome para exibição<input id="publicationLabel" maxlength="60" required placeholder="Novidades Neon Hunter"></label><label>Plataforma<select id="publicationPlatform"><option value="discord">Discord</option><option value="whatsapp">WhatsApp</option></select></label><label>ID do canal Discord ou identificador WhatsApp<input id="publicationAddress" required placeholder="ID numérico, grupo@g.us ou canal@newsletter"></label><label id="publicationGuildField">ID do servidor Discord (somente Discord)<input id="publicationGuild" placeholder="ID numérico do servidor"></label><button class="btn primary" type="submit">Salvar destino</button></form><div id="publicationDestinationList"></div><h4>Histórico de envios</h4><div id="publicationDeliveryList" role="status"></div></article><div class="admin-summary-grid">
+<article class="panel admin-panel" data-admin-category="operation"><span class="tag">PUBLICAÇÕES</span><h3>Destinos de Discord e WhatsApp</h3><p class="muted">Salve um destino e selecione-o ao publicar no Momentos. Use um ID diferente para cada canal. O bot precisa participar do destino e ter permissão de envio.</p><form id="publicationDestinationForm" class="stack-form"><label>ID do destino<input id="publicationDestinationId" required pattern="[a-z0-9_-]{3,40}" placeholder="neon-whatsapp"></label><label>Nome para exibição<input id="publicationLabel" maxlength="60" required placeholder="Novidades Neon Hunter"></label><label>Plataforma<select id="publicationPlatform"><option value="discord">Discord</option><option value="whatsapp">WhatsApp</option></select></label><label>ID do canal Discord ou identificador WhatsApp<input id="publicationAddress" required placeholder="ID numérico, grupo@g.us ou canal@newsletter"></label><label id="publicationGuildField">ID do servidor Discord (somente Discord)<input id="publicationGuild" placeholder="ID numérico do servidor"></label><button class="btn primary" type="submit">Salvar destino</button></form><div id="publicationDestinationList"></div><h4>Histórico de envios</h4><div id="publicationDeliveryList" role="status"></div></article><div class="admin-summary-grid">
             <article class="panel admin-stat"><span>Denúncias abertas</span><strong id="adminOpenReports">0</strong></article>
             <article class="panel admin-stat"><span>Publicações</span><strong id="adminUpdateCount">0</strong></article>
             <article class="panel admin-stat"><span>Contas públicas</span><strong id="adminUserCount">0</strong></article>
@@ -1140,7 +1141,6 @@
         <button class="mobile-more-premium" data-route="premium"><span>♛</span><b>Premium</b></button>
         <button data-route="personalize"><span>✧</span><b>Personalizar</b></button>
         <button data-route="friends"><span>◇</span><b>Amigos</b></button>
-        <button data-route="tinder"><span>♥</span><b>Tinder</b></button>
         <button data-route="games"><span>▦</span><b>Jogos</b></button>
         <button data-route="rpg"><span>⚄</span><b>RPG</b></button>
         <button data-route="studio"><span>▤</span><b>PDF & Canvas</b></button>
@@ -1157,29 +1157,43 @@
   <div class="drawer" id="accountDrawer" aria-hidden="true">
     <button class="drawer-backdrop" id="accountDrawerBackdrop" aria-label="Fechar"></button>
     <aside class="drawer-card" id="accountDrawerCard">
-      <div class="drawer-head"><div><span class="tag">CONTA</span><h2>Meu perfil</h2></div><button class="modal-close static" id="accountDrawerClose">×</button></div>
-      <div class="profile-own-cover" id="profileOwnCover"><div class="profile-own-media" id="profileOwnMedia" aria-hidden="true"></div><img src="/assets/img/gremory-logo.png" alt=""></div>
-      <div class="profile-intro"><span class="tag">SEU ESPAÇO NA GREMORY</span><h3>Conecte-se. Jogue. Faça parte.</h3></div><div class="profile-summary"><img id="profileAvatarPreview" src="/assets/img/profile.jpg" alt=""><div><strong id="profileNameView">Usuário</strong><span id="profileUsernameView">@usuario</span><span id="profilePlanView">Padrão</span></div></div>
-      <div class="profile-personal-preview"><p id="profileBioPreview">Seu próximo grupo de amigos começa aqui.</p><span id="profileGamePreview">Escolha seu jogo favorito</span></div><section class="account-security-mini" aria-label="Segurança do e-mail"><div><strong>Segurança da conta</strong><small id="accountEmailVerificationStatus">Conferindo e-mail…</small></div><button class="btn" id="accountVerifyEmailBtn" type="button">Verificar e-mail</button></section>
-      <section class="account-security-mini"><div><strong>Dados da conta</strong><small id="accountDataStatus" role="status" aria-live="polite">Aguardando leitura do perfil.</small></div><button class="btn" id="retryProfileLoadBtn" type="button" hidden>Tentar novamente</button></section><form id="profileForm" class="profile-form">
+      <div class="drawer-head"><div><span class="tag">CONTA</span><h2 id="drawerTitle">Meu perfil</h2></div><button class="modal-close static" id="accountDrawerClose">×</button></div>
+      <div class="drawer-tabs" role="tablist"><button type="button" class="drawer-tab active" data-drawer-pane="profile" role="tab" aria-selected="true">◉ Perfil</button><button type="button" class="drawer-tab" data-drawer-pane="settings" role="tab" aria-selected="false">⚙ Configurações</button></div>
+      <div class="profile-own-cover pf-banner" id="profileOwnCover"><img id="profileBannerPreview" class="pf-banner-img" alt="" hidden><div class="profile-own-media" id="profileOwnMedia" aria-hidden="true"></div><img class="pf-banner-logo" src="/assets/img/gremory-logo.png" alt=""><label class="pf-banner-edit" data-pane-only="profile">✎ Banner<input id="profileBannerFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label></div>
+      <div class="profile-summary pf-summary"><label class="pf-avatar" title="Trocar foto"><img id="profileAvatarPreview" src="/assets/img/profile.jpg" alt=""><span class="pf-avatar-edit">✎</span><input id="profileAvatarFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><div><strong id="profileNameView">Usuário</strong><span id="profileUsernameView">@usuario</span><span id="profilePlanView">Padrão</span></div></div>
+      <div class="profile-personal-preview pf-bio-preview" data-pane-only="profile"><p id="profileBioPreview">Seu próximo grupo de amigos começa aqui.</p><span id="profileGamePreview" hidden>Escolha seu jogo favorito</span></div>
+      <form id="profileForm" class="profile-form">
+       <div class="drawer-pane" data-pane="profile">
+        <small class="field-hint" id="profileAvatarUploadStatus">Toque na foto ou no banner para trocar. Depois clique em Salvar.</small>
         <label>Nome<input id="profileName" maxlength="40"></label><label>Nome de usuário<input id="profileUsername" maxlength="20" autocomplete="username" placeholder="usuario"><small class="field-hint" id="profileUsernameHint">Pode ser alterado uma vez a cada 7 dias.</small></label>
-        <label>Foto (URL)<input id="profileAvatar" type="url" placeholder="https://..."></label><label>Ou escolha do dispositivo<input id="profileAvatarFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small class="field-hint" id="profileAvatarUploadStatus">Fotos de até 5 MB, comprimidas no banco. GIFs viram fotos estáticas. Após enviar, salve o perfil.</small></label>
-        <label>Bio<textarea id="profileBio" maxlength="500" rows="3" placeholder="Seu recado"></textarea></label>
-        <fieldset class="profile-extra-fields"><legend>Mais sobre você</legend><small class="field-hint">Campos opcionais, visíveis para outras contas Gremory. Evite dados pessoais.</small>
+        <label>Bio<textarea id="profileBio" maxlength="500" rows="3" placeholder="Conte um pouco sobre você"></textarea></label>
+        <details class="pf-advanced"><summary>Usar link para foto ou banner</summary><label>Foto (URL)<input id="profileAvatar" type="url" placeholder="https://..."></label><label>Banner (URL)<input id="profileBanner" type="url" placeholder="https://..."></label><button type="button" class="btn mini-btn" id="profileBannerRemove">Remover banner</button></details>
+       </div>
+       <div class="drawer-pane" data-pane="settings" hidden>
+        <h4 class="pf-group-title">Conta e segurança</h4>
+        <section class="account-security-mini" aria-label="Segurança do e-mail"><div><strong>Segurança da conta</strong><small id="accountEmailVerificationStatus">Conferindo e-mail…</small></div><button class="btn" id="accountVerifyEmailBtn" type="button">Verificar e-mail</button></section><section class="account-security-mini"><div><strong>Dados da conta</strong><small id="accountDataStatus" role="status" aria-live="polite">Aguardando leitura do perfil.</small></div><button class="btn" id="retryProfileLoadBtn" type="button" hidden>Tentar novamente</button></section>
+        <h4 class="pf-group-title">Seu progresso</h4>
+        <div class="profile-stats"><div><span>Nível</span><strong id="profileLevel">0</strong></div><div><span>Rupias</span><strong id="profileBalance">0</strong></div></div><div class="site-profile-xp"><span>XP de atividades do site</span><strong id="profileSiteXp">0 XP • Nível 1</strong><small>XP do site separado do nível da Charlotte.</small><div id="profileSiteBadges" class="site-profile-badges"></div></div>
+        <h4 class="pf-group-title">Mais sobre você</h4>
+        <fieldset class="profile-extra-fields"><small class="field-hint">Campos opcionais, visíveis para outras contas Gremory. Evite dados pessoais.</small>
 <label>Pronomes<input id="profilePronouns" maxlength="40" placeholder="Como você prefere ser chamado"></label>
 <label>Jogo favorito<input id="profileFavoriteGame" maxlength="80" placeholder="O que você está jogando?"></label>
 <label>Interesses<input id="profileInterests" maxlength="160" placeholder="Jogos, música, anime…"></label>
 <label>Quero companhia para…<input id="profileLookingFor" maxlength="120" placeholder="Uma partida, uma Watch Party…"></label>
 <label>Meu link<input id="profileWebsite" type="url" maxlength="300" placeholder="https://…"></label>
 <label>Cor do perfil<select id="profileAccent"><option value="violet">Violeta Gremory</option><option value="ocean">Oceano</option><option value="rose">Rosa</option><option value="forest">Floresta</option></select></label></fieldset>
-<label>Anime favorito<input id="profileFavoriteAnime" maxlength="80"></label><label>Música destaque<input id="profileSongTitle" maxlength="80" placeholder="Nome da música"></label><label>Link da música<input id="profileSongUrl" type="url" maxlength="500" placeholder="YouTube ou Spotify"></label><label>Playlist salva<input id="profilePlaylistUrl" type="url" maxlength="500" placeholder="Link da sua playlist"></label>
+        <h4 class="pf-group-title">Música e gostos</h4>
+        <label>Anime favorito<input id="profileFavoriteAnime" maxlength="80"></label><label>Música destaque<input id="profileSongTitle" maxlength="80" placeholder="Nome da música"></label><label>Link da música<input id="profileSongUrl" type="url" maxlength="500" placeholder="YouTube ou Spotify"></label><label>Playlist salva<input id="profilePlaylistUrl" type="url" maxlength="500" placeholder="Link da sua playlist"></label>
+        <h4 class="pf-group-title">Notificações</h4>
         <div class="profile-preferences">
           <label class="check-row"><input id="profileBrowserNotify" type="checkbox"><span>Notificações do navegador</span></label>
           <label class="check-row"><input id="profileWhatsappSiteNotify" type="checkbox"><span>Receber avisos do site no WhatsApp</span></label>
           <label class="check-row"><input id="profileRaidWhatsapp" type="checkbox"><span>Avisar novas raids no WhatsApp</span></label>
         </div>
-        <div class="profile-stats"><div><span>Nível</span><strong id="profileLevel">0</strong></div><div><span>Rupias</span><strong id="profileBalance">0</strong></div></div><div class="site-profile-xp"><span>XP de atividades do site</span><strong id="profileSiteXp">0 XP • Nível 1</strong><small>XP do site separado do nível da Charlotte.</small><div id="profileSiteBadges" class="site-profile-badges"></div></div>
-        <button class="btn primary full" type="submit">Salvar</button><button class="btn full" id="adminDrawerBtn" type="button" hidden>Administração</button><button class="btn full danger-ghost" id="logoutBtn" type="button">Sair</button>
+
+        <button class="btn full" id="adminDrawerBtn" type="button" hidden>Administração</button><button class="btn full danger-ghost" id="logoutBtn" type="button">Sair da conta</button>
+       </div>
+       <button class="btn primary full pf-save" type="submit">Salvar</button>
       </form>
     </aside>
   </div>
@@ -1232,7 +1246,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261031-community-v8"></script>
+  <script type="module" src="/assets/js/app.js?v=20261129-mo-01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/racing.js?v=20261129-racing-02"></script>
 <dialog id="publicationChooseDialog"><h3>Compartilhar publicação</h3><div id="publicationChooseList" class="stack-form"></div><p id="publicationChooseStatus" role="status"></p><button id="publicationChooseCancel" type="button" class="btn">Cancelar</button><button id="publicationChooseSend" type="button" class="btn primary">Agendar envio</button></dialog>
