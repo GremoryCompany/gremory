@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/assets/css/gremory-tools.css?v=20261028-gifts-catalog-02">
   <link rel="stylesheet" href="/assets/css/racing.css?v=20261129-racing-02">
   <link rel="stylesheet" href="/assets/css/momentos.css?v=20261129-mo-01">
+  <link rel="stylesheet" href="/assets/css/polish.css?v=20261129-p01">
 </head>
 <body class="auth-loading">
   <section class="auth-gate" id="authModal" aria-hidden="false">
@@ -190,18 +191,19 @@
         <section class="view" data-view="charlotte">
           <div class="section-head"><div><span class="tag">CHARLOTTE</span><h2>Charlotte</h2></div><button class="btn" id="syncCharlotteBtn" type="button">Sincronizar</button></div>
 
-          <div class="charlotte-grid">
-            <article class="panel link-card">
+          <div class="charlotte-grid ch-layout">
+            <div class="ch-links">
+<article class="panel link-card">
               <div class="link-card-head"><div class="charlotte-orb">✦</div><div><small>WHATSAPP</small><h3 id="linkStatusTitle">Vincular Charlotte</h3></div></div>
               <p id="linkStatusText">Gere um código e envie para a Charlotte.</p>
+              <ol class="ch-steps"><li><b>1</b>Gere o código aqui</li><li><b>2</b>Envie no WhatsApp da Charlotte</li><li><b>3</b>Pronto: Rúpias, nível e Premium sincronizados</li></ol>
               <div class="link-code-box" id="linkCodeBox" hidden><span>Código</span><strong id="linkCodeValue">------</strong></div>
               <div class="link-actions">
                 <button class="btn primary" id="createLinkCodeBtn" type="button">Gerar código</button>
                 <button class="btn" id="openCharlotteLinkBtn" type="button" hidden>Abrir WhatsApp</button>
               </div>
             </article>
-
-            <article class="panel link-card">
+<article class="panel link-card">
               <div class="link-card-head"><div class="charlotte-orb">🎮</div><div><small>DISCORD</small><h3>Vincular Gremory Bot</h3></div></div>
               <p>Entre no servidor Gremory Studios e digite <strong>/vincular</strong> no Discord. O bot enviará um código privado de 10 minutos.</p>
               <div class="stack-form"><p class="muted">Gere um código aqui e envie ao bot do Discord, como no vínculo da Charlotte.</p><button class="btn primary" id="createDiscordLinkCodeBtn" type="button">Gerar código para o Discord</button><code id="discordGeneratedCode" class="gift-hidden-code" hidden></code><button class="btn" id="copyDiscordLinkCodeBtn" type="button" hidden>Copiar comando /vincular</button></div>
@@ -211,10 +213,9 @@
               </form></details>
               <p id="discordLinkStatus" class="muted" role="status">Sua conta Discord e a Charlotte poderão compartilhar o mesmo Premium e Rupias.</p>
             </article>
-
-            <article class="panel giftshop-redeem"><span class="tag">RESGATAR</span><h3>Ativar um código</h3><p class="muted">Cole um gift card válido. A Charlotte confere o código no servidor e ativa a assinatura.</p><form id="giftRedeemForm" class="stack-form"><label>Código do gift card<input id="giftRedeemCode" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="GREM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" required></label><button type="submit" class="btn primary">Resgatar agora</button></form><p id="giftRedeemStatus" role="status" class="muted"></p></article>
-            <article class="panel charlotte-gift-shortcut"><p class="muted">Quer comprar ou visualizar seus códigos?</p><button type="button" class="btn" data-route="giftshop">Abrir loja e mensagens</button></article>
-            <article class="panel command-launcher">
+            </div>
+            <div class="ch-main">
+<article class="panel command-launcher">
               <div class="panel-head"><div><span class="tag">CHARLOTTE</span><h3>Ações no site</h3></div><span class="pill">dados do bot</span></div>
               <div class="command-groups">
                 <section class="command-group command-group-account">
@@ -248,7 +249,6 @@
                   <span class="command-group-title">Ferramentas</span>
                   <div class="command-grid">
                     <button data-route="studio">Ferramentas e figurinhas</button>
-                    <button data-bot-command="/tinder">Tinder no bot</button>
                     <button data-bot-command="/sorteios">Sorteios no bot</button>
                   </div>
                 </section>
@@ -258,9 +258,8 @@
               </div>
               <form class="command-search" id="playBotForm"><input id="playBotInput" placeholder="Música ou vídeo"><button class="btn primary" type="submit">Abrir /play</button></form>
             </article>
-          </div>
-
-          <article class="panel bot-sync-card">
+              <div class="ch-side">
+<article class="panel bot-sync-card">
             <div class="panel-head"><div><span class="tag">SINCRONIZAÇÃO</span><h3>Dados da Charlotte</h3></div><span class="pill" id="syncStatePill">Desconectado</span></div>
             <div class="sync-grid">
               <div><span>WhatsApp</span><strong id="syncWhatsapp">—</strong></div>
@@ -272,9 +271,13 @@
               <div><span>Última sync</span><strong id="syncUpdatedAt">—</strong></div>
             </div>
           </article>
+<article class="panel giftshop-redeem"><span class="tag">RESGATAR</span><h3>Ativar um código</h3><p class="muted">Cole um gift card válido. A Charlotte confere o código no servidor e ativa a assinatura.</p><form id="giftRedeemForm" class="stack-form"><label>Código do gift card<input id="giftRedeemCode" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="GREM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" required></label><button type="submit" class="btn primary">Resgatar agora</button></form><p id="giftRedeemStatus" role="status" class="muted"></p><div class="ch-redeem-foot"><span class="muted">Quer comprar ou ver seus códigos?</span><button type="button" class="btn mini-btn" data-route="giftshop">Abrir loja de gift cards</button></div></article>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section class="view" data-view="pokemon">
+<section class="view" data-view="pokemon">
           <div class="section-head"><div><span class="tag">POKÉMON</span><h2>Centro Pokémon</h2></div><div class="section-actions"><button class="btn" id="pokemonSyncBtn" type="button">Sincronizar</button><button class="btn primary" id="pokemonExploreBotBtn" type="button">Explorar</button></div></div>
 
           <div class="pokemon-top-grid">
