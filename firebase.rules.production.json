@@ -928,6 +928,18 @@
           ".validate": "newData.hasChildren(['code','fromUid','fromName','createdAt']) && newData.child('code').val() === $code && newData.child('fromName').isString() && newData.child('fromName').val().length <= 40 && newData.child('createdAt').isNumber()"
         }
       }
+    },
+    "captureDex": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['species','total','updatedAt']) && newData.child('total').isNumber() && newData.child('total').val() >= 0 && newData.child('total').val() <= 10000000 && newData.child('updatedAt').isNumber()",
+        "species": {
+          "$sp": {
+            ".validate": "$sp.matches(/^[a-z]{3,20}$/) && newData.hasChildren(['count']) && newData.child('count').isNumber() && newData.child('count').val() >= 0 && newData.child('count').val() <= 99999"
+          }
+        }
+      }
     }
   }
 }
