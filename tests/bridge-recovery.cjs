@@ -34,7 +34,7 @@ test('Charlotte canonical wallet, receipts, retries and insufficient balance',as
  let balance=1000,debits=0;
  const economy={delkoin:async(_,n)=>{debits++;balance-=n;},addkoin:async(_,n)=>{balance+=n;}};
  const ctx={rtdb:db,registeredFor:()=>true,balanceFor:()=>balance,economy,Date,Number};
- vm.createContext(ctx);vm.runInContext(block('  const SITE_MAX_BALANCE=','  function watchSiteWallet(uid){'),ctx);
+ vm.createContext(ctx);vm.runInContext(block('async function txExisting','const TYPE_PT'),ctx);vm.runInContext(block('  const SITE_MAX_BALANCE=','  function watchSiteWallet(uid){'),ctx);
  const op='spin_'+'a'.repeat(32);
  const x=await ctx.applySiteWalletEntry('a','jid',op,-100,'slot',{bet:100});
  const y=await ctx.applySiteWalletEntry('a','jid',op,-100,'slot',{bet:100});

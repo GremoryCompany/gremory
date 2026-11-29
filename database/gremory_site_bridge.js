@@ -24,6 +24,16 @@ function now(){ return new Date().toISOString(); }
 function readJson(file,fallback){ try{return JSON.parse(fs.readFileSync(file,'utf8')||JSON.stringify(fallback));}catch{return JSON.parse(JSON.stringify(fallback));} }
 function writeJson(file,data){ fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(data,null,2)); }
 function safeRequire(name){ try{return require(name);}catch{return null;} }
+// Firebase Admin chama a função da transação primeiro com o cache local, que é
+// null quando nenhum listener está ativo no caminho. Abortar nesse null faz a
+// transação terminar sem nunca consultar o servidor (ex.: resgate de gift card
+// preso em "em processamento"). Aqui o null é reescrito como null: se o servidor
+// tiver dados, o hash diverge e a função roda de novo com o valor real.
+// Retorna committed=false quando o registro realmente não existe.
+async function txExisting(ref,update){
+  const tx=await ref.transaction(value=>value==null?null:update(value),undefined,false);
+  return{committed:!!tx.committed&&tx.snapshot.exists(),snapshot:tx.snapshot};
+}
 
 const TYPE_PT={normal:'Normal',fire:'Fogo',water:'Água',electric:'Elétrico',grass:'Planta',ice:'Gelo',fighting:'Lutador',poison:'Veneno',ground:'Terra',flying:'Voador',psychic:'Psíquico',bug:'Inseto',rock:'Pedra',ghost:'Fantasma',dragon:'Dragão',dark:'Sombrio',steel:'Aço',fairy:'Fada'};
 const TYPE_EMOJI={normal:'⚪',fire:'🔥',water:'💧',electric:'⚡',grass:'🌿',ice:'❄️',fighting:'🥊',poison:'☠️',ground:'🌍',flying:'🪽',psychic:'🔮',bug:'🐛',rock:'🪨',ghost:'👻',dragon:'🐉',dark:'🌑',steel:'⚙️',fairy:'✨'};
@@ -418,6 +428,16 @@ function createGremorySiteBridge({sock,getGremonDB,getGremonUser,gremonAtivo,log
     if(!tx.committed&&!tx.snapshot.val()?.giftReceipts?.[hash])throw new Error('XP não confirmado.');
     return {xp,level:tx.snapshot.val()?.level,totalXp:tx.snapshot.val()?.xp};
   }
+  // Consulta somente leitura: o dono do pedido ou quem já resgatou vê o estado.
+  async function processGiftCardVerify(uid,data={}){
+    const code=normalizeCode(data.code);
+    if(!CODE_REGEX.test(code))return{status:'not_found'};
+    const card=(await rtdb.ref(`siteGiftCards/${giftHash(code)}`).once('value')).val();
+    if(!card)return{status:'not_found'};
+    if(card.ownerUid!==uid&&card.claimedByUid!==uid)return{status:card.status==='available'?'available':'redeemed'};
+    const map={available:'available',claiming:'processing',redeemed:'redeemed',expired:'expired'};
+    return{status:map[card.status]||'review',productId:card.productId||null};
+  }
   async function processGiftCardRedeem(uid,jid,data){
     if(!registeredFor(jid))throw new Error('Registre-se na Charlotte antes do resgate.');
     const code=normalizeCode(data.code);
@@ -432,12 +452,16 @@ function createGremorySiteBridge({sock,getGremonDB,getGremonUser,gremonAtivo,log
     if(before.status==='claiming'&&before.claimedByUid!==uid)throw new Error('Este código está sendo resgatado por outra conta.');
     const initialProduct=productById(before.productId||'premium_7d');
     if(initialProduct?.trial){const used=(await rtdb.ref(`siteGiftTrialRedemptions/${giftTrialKey(jid)}`).once('value')).val();if(used&&used.hash!==hash)throw new Error('A degustação de 3 minutos só pode ser resgatada uma vez por WhatsApp vinculado.');}
-    const tx=await cardRef.transaction(old=>{
-      if(!old)return;
+    const tx=await txExisting(cardRef,old=>{
       if(old.status==='available')return {...old,status:'claiming',claimedByUid:uid,claimedAt:timestamp};
       if(old.status==='claiming'&&old.claimedByUid===uid)return old;
-    },undefined,false);
-    const card=tx.snapshot.val();if(!tx.committed)throw new Error('O resgate está em processamento. Consulte o correio ou o suporte.');
+    });
+    const card=tx.snapshot.val();
+    if(!tx.committed){
+      if(!card)throw new Error('Código não encontrado no servidor.');
+      if(card.status==='redeemed'&&card.claimedByUid===uid)return{redeemed:true,alreadyRedeemed:true,kind:card.kind||'premium',minutes:card.minutes||0,xp:card.xp||0};
+      throw new Error(card.status==='redeemed'?'Este código já foi resgatado em outra conta.':'Este código está sendo resgatado por outra conta.');
+    }
     const product=productById(card.productId||'premium_7d');
     if(!product||card.kind&&card.kind!==product.kind)throw new Error('Produto inválido. Revisão necessária.');
     try{
@@ -543,10 +567,10 @@ function createGremorySiteBridge({sock,getGremonDB,getGremonUser,gremonAtivo,log
     }
     const jids={};for(const uid of uids){jids[uid]=await linkedJidByUid(uid);if(!jids[uid])throw new Error('A carteira de um jogador foi desvinculada; requer conferência.');}
     return withExclusiveKeys(walletLocks,Object.values(jids),async()=>{
-      const claim=await wr.transaction(v=>{
-        if(!v||v.status!=='active'||v.settled)return;
+      const claim=await txExisting(wr,v=>{
+        if(v.status!=='active'||v.settled)return;
         return{...v,status:'settling',winnerUid:winnerUid||null,settlementStartedAt:Date.now()};
-      },undefined,false);
+      });
       if(!claim.committed)return null;
       const payouts=winnerUid?[[winnerUid,amount*2]]:uids.map(uid=>[uid,amount]);
       for(const [uid,value] of payouts){
@@ -812,12 +836,12 @@ ${siteOrigin}/#feed`});sent++;await receipt.child('sent').child(jid.replace(/[^a
       // ledger bloqueia cobrança duplicada mesmo que o espelhamento não termine.
       const receipt={at:Date.now(),delta,kind,...details,balance};
       const wr=rtdb.ref(`siteWallets/${uid}`);
-      const tx=await wr.transaction(w=>{
-        if(!w||Number(w.version||0)>Number(w.syncedVersion||0))return;
+      const tx=await txExisting(wr,w=>{
+        if(Number(w.version||0)>Number(w.syncedVersion||0))return;
         if(w.receipts?.[operationId])return w;
         const version=Number(w.version||0)+1;
         return{...w,balance,version,syncedVersion:version,updatedAt:Date.now(),origin:'charlotte',receipts:{...(w.receipts||{}),[operationId]:receipt}};
-      },undefined,false);
+      });
       if(!tx.committed)throw new Error('Débito aplicado; recibo da carteira não confirmado. Conferir manualmente.');
       await ledger.update({status:'done',balance,finishedAt:Date.now()});
       await rtdb.ref(`charlotteSync/${uid}/account/balance`).set(balance).catch(()=>{});
@@ -1773,7 +1797,7 @@ ${siteOrigin}/#feed`});sent++;await receipt.child('sent').child(jid.replace(/[^a
   }
   async function finishSiteRaidRewards(raidId){
     const rr=rtdb.ref('pokemonSiteRaid/current');let claimed=null;
-    const tx=await rr.transaction(cur=>{if(!cur||cur.id!==raidId||cur.status!=='defeated'||cur.rewardsClaimed)return;cur.status='finished';cur.finishedAt=Date.now();cur.rewardsClaimed=true;return cur},undefined,false);
+    const tx=await txExisting(rr,cur=>{if(cur.id!==raidId||cur.status!=='defeated'||cur.rewardsClaimed)return;cur.status='finished';cur.finishedAt=Date.now();cur.rewardsClaimed=true;return cur});
     if(!tx?.committed)return;claimed=tx.snapshot.val();const rows=Object.entries(claimed.participants||{}).sort((a,b)=>Number(b[1].damage||0)-Number(a[1].damage||0));
     const teamBonus=Math.min(5,Math.floor(rows.length/2));
     for(let i=0;i<rows.length;i++){const[uid,row]=rows[i],jid=await linkedJidByUid(uid).catch(()=>null);if(!jid)continue;const reward=150+(i===0?150:i===1?80:i===2?40:0),premier=3+Number(claimed.tier||1)+teamBonus+(i===0?2:i===1?1:0);if(typeof economy.addkoin==='function')await economy.addkoin(jid,reward);try{const{db,user}=pokemonState(jid);user.items=user.items&&typeof user.items==='object'?user.items:{};user.items.premierball=Math.max(0,Number(user.items.premierball||user.items.premierBall||0))+premier;if(user.items.premierBall!=null)user.items.premierBall=user.items.premierball;savePokemonDb(db)}catch(e){logger.log('[SITE RAID] Premier Ball:',e.message)}await syncAccount(uid,jid).catch(()=>{});await notifySite(uid,{type:'pokemon_raid',title:i===0?'🏆 Raid vencida • maior dano':'🏆 Raid vencida',text:`${claimed.boss.name} foi derrotado. Você causou ${row.damage||0} de dano, recebeu ₹${reward} e ${premier} Premier Ball${premier===1?'':'s'}${teamBonus?` • bônus de equipe +${teamBonus}`:''}.`,link:'#pokemon'}).catch(()=>{});}
@@ -1783,7 +1807,7 @@ ${siteOrigin}/#feed`});sent++;await receipt.child('sent').child(jid.replace(/[^a
     const rr=rtdb.ref('pokemonSiteRaid/current'),sn=await rr.once('value');if(!sn.exists())throw new Error('Nenhuma raid ativa.');const raid=sn.val();if(raid.status!=='active'||Number(raid.expiresAt||0)<=Date.now())throw new Error('Essa raid terminou.');
     const{db,user}=pokemonState(jid);let mon=firstHealthy(user);if(!mon)throw new Error('Sua equipe está desmaiada.');const pub=publicMon(mon),moves=pub.moves.length?pub.moves:[{name:'Ataque rápido',power:40,type:'normal'}],move=moves[clamp(data.moveIndex,0,moves.length-1)]||moves[0],hit=calcDamageDetailed(pub,raid.boss,move,{raid:true}),stamp=Date.now();let cooldown=false,defeated=false;
     const dirSnap=await rtdb.ref(`directory/${uid}`).once('value').catch(()=>null);const trainerName=stateSafeName(dirSnap?.val?.()?.nome)||'Treinador';
-    const tx=await rr.transaction(cur=>{if(!cur||cur.id!==raid.id||cur.status!=='active'||Number(cur.expiresAt||0)<=stamp)return;cur.participants=cur.participants||{};const prev=cur.participants[uid]||{};if(stamp-Number(prev.lastAttackAt||0)<8000){cooldown=true;return;}const dmg=Math.min(Number(cur.hp||0),hit.dano);cur.hp=Math.max(0,Number(cur.hp||0)-dmg);cur.participants[uid]={uid,name:trainerName,damage:Number(prev.damage||0)+dmg,attacks:Number(prev.attacks||0)+1,lastAttackAt:stamp};cur.log=cur.log||{};cur.log[id('hit')]={uid,text:`${pub.name} usou ${move.name} e causou ${dmg}${hit.effectText?` • ${hit.effectText}`:''}.`,at:stamp};if(cur.hp<=0){cur.status='defeated';cur.defeatedAt=stamp;defeated=true}return cur},undefined,false);
+    const tx=await txExisting(rr,cur=>{if(cur.id!==raid.id||cur.status!=='active'||Number(cur.expiresAt||0)<=stamp)return;cur.participants=cur.participants||{};const prev=cur.participants[uid]||{};if(stamp-Number(prev.lastAttackAt||0)<8000){cooldown=true;return;}const dmg=Math.min(Number(cur.hp||0),hit.dano);cur.hp=Math.max(0,Number(cur.hp||0)-dmg);cur.participants[uid]={uid,name:trainerName,damage:Number(prev.damage||0)+dmg,attacks:Number(prev.attacks||0)+1,lastAttackAt:stamp};cur.log=cur.log||{};cur.log[id('hit')]={uid,text:`${pub.name} usou ${move.name} e causou ${dmg}${hit.effectText?` • ${hit.effectText}`:''}.`,at:stamp};if(cur.hp<=0){cur.status='defeated';cur.defeatedAt=stamp;defeated=true}return cur});
     if(cooldown)throw new Error('Espere 8 segundos antes do próximo ataque.');if(!tx?.committed)throw new Error('A raid mudou. Tente novamente.');
     if(defeated)finishSiteRaidRewards(raid.id).catch(e=>logger.log('[SITE RAID] recompensa:',e.message));
     return{damage:hit.dano,effectText:hit.effectText,multiplier:hit.multiplier,critico:hit.critico,bossHp:tx.snapshot.val()?.hp||0};
@@ -1861,6 +1885,7 @@ ${siteOrigin}/#feed`});sent++;await receipt.child('sent').child(jid.replace(/[^a
       else if(type==='premium_rupias_buy')payload=await processPremiumRupiasBuy(uid,jid,data);
       else if(type==='gift_card_buy')payload=await withExclusiveKeys(walletLocks,[jid],()=>processGiftCardBuy(uid,jid,jobId,data));
       else if(type==='gift_card_recover')payload=await processGiftCardRecover(uid,data);
+      else if(type==='gift_card_verify')payload=await processGiftCardVerify(uid,data);
       else if(type==='gift_card_redeem')payload=await withExclusiveKeys(walletLocks,[jid,'gift:'+giftHash(String(data.code||''))],()=>processGiftCardRedeem(uid,jid,data));
       else if(type==='premium_group_set')payload=await processPremiumGroupSet(uid,jid,data);
       else if(type==='send_download_link')payload=await processSendDownload(uid,jid,data);
