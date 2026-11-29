@@ -269,7 +269,7 @@
         },
         "members": {
           "$uid": {
-            ".write": "auth != null && (root.child('watchRooms').child($code).child('meta').child('ownerUid').val() === auth.uid || (auth.uid === $uid && ((!newData.exists()) || (!root.child('watchRooms').child($code).child('bans').child($uid).exists() && newData.child('uid').val() === auth.uid && (root.child('watchRooms').child($code).child('meta').child('privacy').val() !== 'invite' || root.child('watchInvites').child($code).child($uid).exists() || root.child('watchRooms').child($code).child('members').child($uid).exists())))))"
+            ".write": "auth != null && (root.child('watchRooms').child($code).child('meta').child('ownerUid').val() === auth.uid || (auth.uid === $uid && (!newData.exists() || (!root.child('watchRooms').child($code).child('bans').child($uid).exists() && newData.child('uid').val() === auth.uid && (root.child('watchRooms').child($code).child('meta').child('privacy').val() !== 'invite' || root.child('watchInvites').child($code).child($uid).exists() || root.child('watchRooms').child($code).child('members').child($uid).exists())))))"
           }
         },
         "media": {
