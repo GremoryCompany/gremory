@@ -1598,6 +1598,21 @@ const STORE_CATALOG={
   theme_neon:{name:'Neon Noturno',price:3100,className:'fx-theme-neon',slot:'theme'},
   effect_nebula:{name:'Nebulosa',price:2300,className:'fx-effect-nebula',slot:'effect'},
   effect_scanline:{name:'Cyber Scan',price:2050,className:'fx-effect-scanline',slot:'effect'},
+  frame_gold:{name:'Áurea',price:2400,className:'fx-frame-gold',slot:'frame'},
+  frame_neon:{name:'Neon Pulsante',price:2900,className:'fx-frame-neon',slot:'frame'},
+  frame_thorns:{name:'Espinhos',price:3600,className:'fx-frame-thorns',slot:'frame'},
+  name_fire:{name:'Nome em Chamas',price:2500,className:'fx-name-fire',slot:'name'},
+  name_prism:{name:'Prisma',price:2800,className:'fx-name-prism',slot:'name'},
+  name_glitch:{name:'Glitch',price:3000,className:'fx-name-glitch',slot:'name'},
+  aura_gold:{name:'Aura Dourada',price:2000,className:'fx-aura-gold',slot:'aura'},
+  aura_storm:{name:'Tempestade',price:3300,className:'fx-aura-storm',slot:'aura'},
+  effect_fireflies:{name:'Vagalumes',price:2200,className:'fx-effect-fireflies',slot:'effect'},
+  effect_rain:{name:'Chuva Noturna',price:1900,className:'fx-effect-rain',slot:'effect'},
+  effect_hearts:{name:'Corações',price:1600,className:'fx-effect-hearts',slot:'effect'},
+  theme_sakura:{name:'Sakura',price:2800,className:'fx-theme-sakura',slot:'theme'},
+  theme_emerald:{name:'Esmeralda',price:2700,className:'fx-theme-emerald',slot:'theme'},
+  theme_gold:{name:'Ouro Velho',price:3400,className:'fx-theme-gold',slot:'theme'},
+  badge_crown:{name:'Coroa Gremory',price:3800,className:'fx-badge-crown',slot:'badge'},
   profile_motion_crimson:{name:'Motion Carmesim',price:3600,className:'fx-profile-motion-crimson',slot:'cover',mediaKind:'local-gif',mediaUrl:'/assets/img/background.gif'},
   gif_profile_1:{name:'GIF Especial',price:3900,className:'fx-gif-profile-1',slot:'cover',mediaKind:'gif',assetKey:'gif_profile_1'},
   sprite_profile_1:{name:'Sprite Especial',price:4300,className:'fx-sprite-profile-1',slot:'decor',mediaKind:'sprite',assetKey:'sprite_profile_1'}
@@ -1618,9 +1633,9 @@ function equippedCustomizationIds(){
 function renderAmbientCustomization(){
   document.getElementById('gremoryFxLayer')?.remove();
   const active=equippedCustomizationIds().filter(id=>ownedCustomization(id));
-  const kind=active.includes('effect_petals')?'petals':active.includes('effect_snow')?'snow':active.includes('effect_stars')?'stars':active.includes('effect_embers')?'embers':active.includes('effect_nebula')?'nebula':'';if(!kind)return;
+  const kind=active.includes('effect_fireflies')?'fireflies':active.includes('effect_rain')?'rain':active.includes('effect_hearts')?'hearts':active.includes('effect_petals')?'petals':active.includes('effect_snow')?'snow':active.includes('effect_stars')?'stars':active.includes('effect_embers')?'embers':active.includes('effect_nebula')?'nebula':'';if(!kind)return;
   const layer=document.createElement('div');layer.id='gremoryFxLayer';layer.className=`ambient-fx ambient-${kind}`;layer.setAttribute('aria-hidden','true');
-  const glyph={petals:'❀',snow:'❄',stars:'✦',embers:'•',nebula:'✧'}[kind]||'✦';const total=kind==='embers'?34:kind==='nebula'?18:24;for(let i=0;i<total;i++){const s=document.createElement('span');s.textContent=glyph;s.style.setProperty('--left',`${Math.random()*100}%`);s.style.setProperty('--delay',`${-Math.random()*12}s`);s.style.setProperty('--dur',`${7+Math.random()*9}s`);s.style.setProperty('--size',`${10+Math.random()*15}px`);s.style.setProperty('--drift',`${-35+Math.random()*70}px`);layer.appendChild(s)}document.body.appendChild(layer)
+  const glyph={petals:'❀',snow:'❄',stars:'✦',embers:'•',nebula:'✧',fireflies:'●',rain:'│',hearts:'♥'}[kind]||'✦';const total=kind==='embers'?34:kind==='nebula'?18:kind==='rain'?60:kind==='fireflies'?28:24;for(let i=0;i<total;i++){const s=document.createElement('span');s.textContent=glyph;s.style.setProperty('--left',`${Math.random()*100}%`);s.style.setProperty('--delay',`${-Math.random()*12}s`);s.style.setProperty('--dur',`${7+Math.random()*9}s`);s.style.setProperty('--size',`${10+Math.random()*15}px`);s.style.setProperty('--drift',`${-35+Math.random()*70}px`);layer.appendChild(s)}document.body.appendChild(layer)
 }
 function applyCustomization(){
   Object.values(STORE_CATALOG).forEach(x=>document.body.classList.remove(x.className));

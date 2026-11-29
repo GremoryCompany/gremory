@@ -69,3 +69,54 @@
 .fr-pill{font-size:11px}
 @media(max-width:1000px){.friends-layout.fr-layout{grid-template-columns:minmax(0,1fr)!important}.fr-discover{position:static}.fr-people{max-height:none}}
 @media(max-width:600px){.fr-head{flex-direction:column;align-items:flex-start}.fr-filter input{width:100%}.fr-friends .panel-head label{flex:1 1 100%}.fr-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.fr-card .person-actions{flex-wrap:wrap}}
+
+/* ---- Personalizar: itens novos ---- */
+.store-new{font-style:normal;margin-left:6px;padding:1px 6px;border-radius:999px;background:linear-gradient(90deg,var(--red),#b8324d);color:#fff;font-size:9px;letter-spacing:.1em;vertical-align:1px}
+.store-item{transition:transform .2s cubic-bezier(.3,1.4,.5,1),border-color .2s ease,box-shadow .2s ease}
+.store-item:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.35)}
+.store-preview.frame-gold{box-shadow:inset 0 0 0 3px #efc982,inset 0 0 24px rgba(239,201,130,.25);color:var(--gold)}
+.store-preview.frame-neon{box-shadow:inset 0 0 0 3px #66e8e0;color:#9ffaf3;animation:fx-neon 1.6s ease-in-out infinite}
+.store-preview.frame-thorns{box-shadow:inset 0 0 0 3px #6e1b30,inset 0 0 0 6px #1a0a0f,inset 0 0 0 8px #8a2a3a;color:#d5455f}
+.store-preview.name-fire,.store-preview.name-prism,.store-preview.name-glitch{font-size:38px}
+.store-preview.name-fire{background-image:linear-gradient(0deg,#ff3d28,#ff9a3c,#ffe08a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fx-flame 1.2s ease-in-out infinite alternate;background-color:#120a08}
+.store-preview.name-prism{background:linear-gradient(90deg,#ff6b82,#efc982,#66e8e0,#b363ff,#ff6b82) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fx-prism 3s linear infinite}
+.store-preview.name-glitch{color:#fff;text-shadow:2px 0 #ff2a6d,-2px 0 #05d9e8;animation:fx-glitch 2.2s steps(1) infinite}
+.store-preview.aura-gold{box-shadow:0 0 30px rgba(239,201,130,.3),inset 0 0 34px rgba(239,201,130,.2);color:var(--gold)}
+.store-preview.aura-storm{background:radial-gradient(circle,#1b2340,#0a0d16);color:#9fc3ff;text-shadow:0 0 14px #6ea6ff;animation:fx-storm 3s infinite}
+.store-preview.effect-fireflies{background:radial-gradient(circle at 30% 40%,#e9ff8a 0 2px,transparent 4px),radial-gradient(circle at 70% 60%,#e9ff8a 0 2px,transparent 4px),radial-gradient(circle at 55% 25%,#e9ff8a 0 1.5px,transparent 3px),#0b1310;color:#d8ff6b;text-shadow:0 0 10px #c8ff40}
+.store-preview.effect-rain{background:repeating-linear-gradient(100deg,transparent 0 9px,rgba(150,190,255,.22) 9px 10px),linear-gradient(#0b1020,#070910);color:#9cc0ff}
+.store-preview.effect-hearts{background:radial-gradient(circle at 50% 60%,rgba(255,107,130,.2),transparent 70%),#120b10;color:#ff6b82}
+.store-preview.theme-sakura{background:linear-gradient(135deg,#2a1420,#3d1830);color:#ffb7cf;text-shadow:0 0 14px #ff8fb6}
+.store-preview.theme-emerald{background:linear-gradient(135deg,#071a14,#0d2a20);color:#5fe3a8;text-shadow:0 0 14px #2fbf83}
+.store-preview.theme-gold{background:linear-gradient(135deg,#1c150a,#2b1f0c);color:#efc982;text-shadow:0 0 14px #d9a94a}
+.store-preview.badge-crown{color:#efc982;text-shadow:0 0 18px rgba(239,201,130,.6)}
+:is(body.fx-frame-gold :is(.avatar-button,.profile-summary img,.account-mini img),.profile-public-card.fx-frame-gold .public-profile-hero img){box-shadow:0 0 0 3px #efc982,0 0 30px rgba(239,201,130,.4)!important}
+:is(body.fx-frame-neon :is(.avatar-button,.profile-summary img,.account-mini img),.profile-public-card.fx-frame-neon .public-profile-hero img){animation:fx-neon 1.6s ease-in-out infinite;box-shadow:0 0 0 3px #66e8e0,0 0 24px rgba(102,232,224,.6)!important}
+:is(body.fx-frame-thorns :is(.avatar-button,.profile-summary img,.account-mini img),.profile-public-card.fx-frame-thorns .public-profile-hero img){box-shadow:0 0 0 2px #8a2a3a,0 0 0 5px #1a0a0f,0 0 0 7px #d5455f,0 0 26px rgba(213,69,95,.45)!important}
+:is(body.fx-name-fire :is(#sideName,#profileNameView),.profile-public-card.fx-name-fire #publicProfileName){background:linear-gradient(0deg,#ff3d28,#ff9a3c,#ffe08a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fx-flame 1.2s ease-in-out infinite alternate}
+:is(body.fx-name-prism :is(#sideName,#profileNameView),.profile-public-card.fx-name-prism #publicProfileName){background:linear-gradient(90deg,#ff6b82,#efc982,#66e8e0,#b363ff,#ff6b82) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fx-prism 3s linear infinite}
+:is(body.fx-name-glitch :is(#sideName,#profileNameView),.profile-public-card.fx-name-glitch #publicProfileName){color:#fff!important;text-shadow:2px 0 #ff2a6d,-2px 0 #05d9e8;animation:fx-glitch 2.2s steps(1) infinite}
+:is(body.fx-aura-gold :is(.account-mini,.profile-summary,.home-emblem-core)){box-shadow:0 0 45px rgba(239,201,130,.32)!important}
+.profile-public-card.fx-aura-gold{box-shadow:0 0 0 1px rgba(239,201,130,.35),0 26px 80px rgba(239,201,130,.18)}
+:is(body.fx-aura-storm :is(.account-mini,.profile-summary,.home-emblem-core)),.profile-public-card.fx-aura-storm{animation:fx-storm 3s infinite}
+body.fx-badge-crown #profileNameView::after,body.fx-badge-crown #sideName::after{content:" ♛";color:#efc982;font-size:.85em;-webkit-text-fill-color:#efc982}
+.profile-public-card.fx-badge-crown #publicProfileStatus::before{content:"♛ ";color:#efc982}
+body.fx-theme-sakura{--red:#e86a92;--red2:#ffa3c2;--wine:#3a1426;--gold:#ffd1e0}
+body.fx-theme-sakura::before{background:radial-gradient(circle at 12% 0%,rgba(255,140,180,.2),transparent 32%),radial-gradient(circle at 90% 12%,rgba(200,90,140,.14),transparent 24%),linear-gradient(180deg,#0d080b,#08070a)}
+body.fx-theme-emerald{--red:#2fbf83;--red2:#5fe3a8;--wine:#0d2a20;--gold:#c9f2a4}
+body.fx-theme-emerald::before{background:radial-gradient(circle at 12% 0%,rgba(47,191,131,.18),transparent 32%),radial-gradient(circle at 90% 12%,rgba(30,120,90,.14),transparent 24%),linear-gradient(180deg,#070c0a,#060807)}
+body.fx-theme-gold{--red:#c99a3e;--red2:#efc982;--wine:#2b1f0c;--gold:#ffe3a3}
+body.fx-theme-gold::before{background:radial-gradient(circle at 12% 0%,rgba(217,169,74,.2),transparent 32%),radial-gradient(circle at 90% 12%,rgba(150,100,30,.14),transparent 24%),linear-gradient(180deg,#0c0a07,#080706)}
+:is(#accountDrawerCard.fx-theme-sakura .profile-own-cover,.profile-public-card.fx-theme-sakura .public-profile-cover){background:radial-gradient(circle at 28% 22%,#7a2a4e,#2a1020 55%,#0a0709)}
+:is(#accountDrawerCard.fx-theme-emerald .profile-own-cover,.profile-public-card.fx-theme-emerald .public-profile-cover){background:radial-gradient(circle at 28% 22%,#1f6a4e,#0d2a20 55%,#060907)}
+:is(#accountDrawerCard.fx-theme-gold .profile-own-cover,.profile-public-card.fx-theme-gold .public-profile-cover){background:radial-gradient(circle at 28% 22%,#7a5a1e,#2b1f0c 55%,#0a0806)}
+.ambient-fireflies span{color:#e9ff8a;text-shadow:0 0 10px #c8ff40,0 0 18px #9fe020;opacity:.7;animation-name:fx-firefly!important}
+.ambient-rain span{color:rgba(160,195,255,.45);font-size:14px!important;animation-duration:calc(var(--dur) / 8)!important}
+.ambient-hearts span{color:#ff6b82;text-shadow:0 0 8px rgba(255,107,130,.6);animation-name:ambientRise}
+@keyframes fx-neon{50%{filter:brightness(1.4) drop-shadow(0 0 6px #66e8e0)}}
+@keyframes fx-flame{to{filter:brightness(1.25) drop-shadow(0 -2px 6px rgba(255,90,40,.6))}}
+@keyframes fx-prism{to{background-position:-200% 0}}
+@keyframes fx-glitch{0%,100%{transform:none}92%{transform:translate(2px,-1px) skewX(8deg)}94%{transform:translate(-2px,1px)}96%{transform:none}}
+@keyframes fx-storm{0%,86%,100%{box-shadow:0 0 30px rgba(110,166,255,.25)}88%{box-shadow:0 0 60px rgba(200,225,255,.9)}90%{box-shadow:0 0 20px rgba(110,166,255,.2)}92%{box-shadow:0 0 70px rgba(220,235,255,.95)}}
+@keyframes fx-firefly{0%{transform:translate(0,0);opacity:0}10%{opacity:.8}50%{transform:translate(var(--drift),50vh);opacity:.3}70%{opacity:.9}100%{transform:translate(calc(var(--drift) * -1),105vh);opacity:0}}
+@media(prefers-reduced-motion:reduce){.store-preview,[class*="fx-"] *{animation:none!important}}
