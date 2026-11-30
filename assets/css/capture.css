@@ -1,4 +1,4 @@
-/* Caçada Gremory */
+/* Pokémon */
 body.cg-lock{overflow:hidden}
 .cg-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;align-items:center;margin:0 0 16px;padding:22px!important;overflow:hidden;position:relative;background:radial-gradient(circle at 85% 30%,rgba(95,209,122,.12),transparent 50%),radial-gradient(circle at 10% 100%,rgba(213,69,95,.18),transparent 55%),linear-gradient(135deg,#141a16,#11141b)!important;border-color:#2b3a30!important}
 .cg-card h3{font-size:26px;margin:6px 0}
@@ -45,3 +45,66 @@ body.cg-lock{overflow:hidden}
 @keyframes cg-in{from{opacity:0}to{opacity:1}}
 @keyframes cg-enc{0%{clip-path:circle(0% at 50% 50%)}100%{clip-path:circle(75% at 50% 50%)}}
 @keyframes cg-toast{0%{opacity:0;transform:translate(-50%,-12px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+
+
+/* A aventura Pokémon usa o mesmo mapa, com interface de batalha por turnos. */
+.cg-root[hidden], .cg-panel[hidden], .cg-enc[hidden] { display: none !important; }
+.cg-campaign-note { display: block; margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.cg-card-preview canvas, .cg-dex-card canvas, .cg-starter-choice canvas { image-rendering: pixelated; }
+.cg-enc { grid-template-rows: auto minmax(110px,1fr) auto auto auto; gap: 10px; }
+.cg-enc-canvas { min-height: 0; height: 100%; }
+.cg-battle-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; width: min(780px,100%); margin: auto; }
+.cg-battle-status { display: grid; gap: 3px; padding: 10px 14px; background: #ecf1dd; color: #263d30; border: 3px solid #526949; border-radius: 8px; box-shadow: 4px 4px 0 #12271b; }
+.cg-battle-status b { font-size: 17px; }
+.cg-battle-status small, .cg-battle-status span { font: 12px ui-monospace,monospace; }
+.cg-battle-status progress { width: 100%; height: 12px; accent-color: #499848; }
+.cg-enc-msg { width: min(780px,100%); margin: 0 auto; min-height: 3.5em; padding: 10px 14px; border: 2px solid #859b6e; border-radius: 8px; background: #102418; text-align: left; color: #f0f5da; font: 14px/1.5 ui-monospace,monospace; }
+.cg-moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; width: min(780px,100%); margin: auto; }
+.cg-move { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-left: 5px solid var(--move-color); text-align: left; }
+.cg-move b { font-size: 14px; }
+.cg-move small { color: var(--move-color); white-space: nowrap; font-size: 11px; }
+.cg-enc-actions .cg-btn { min-height: 44px; padding: 0 15px; font-size: 14px; }
+.cg-enc-actions .cg-btn.primary { background: linear-gradient(#d64c4c 0 46%,#252d2c 46% 54%,#c4cec0 54%); color: #fff; text-shadow: 0 1px 4px #000; }
+.cg-dex-card .cg-btn { width: 100%; margin-top: 5px; font-size: 12px; }
+#cgPanelTools:not(:empty) { margin: 0 0 14px; }
+.cg-starter-card { max-width: 700px; text-align: center; padding: 24px; }
+.cg-starter-card p, .cg-starter-card > small { display: block; color: #b9c9ba; line-height: 1.5; }
+.cg-starters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 22px 0; }
+.cg-starter-choice { min-width: 0; display: grid; justify-items: center; padding: 10px 4px 16px; gap: 4px; border: 2px solid #4a6b48; border-radius: 12px; background: #182c1c; color: #f2f5df; cursor: pointer; }
+.cg-starter-choice:hover, .cg-starter-choice:focus-visible { border-color: #d5e87b; background: #2c4429; }
+.cg-starter-choice:disabled { opacity: .6; cursor: wait; }
+.cg-starter-choice canvas { width: 100%; max-width: 120px; height: auto; }
+.cg-starter-choice small { color: #bbcfac; }
+.cg-root button:focus-visible { outline: 3px solid #f3e28c; outline-offset: 3px; }
+@media (max-width: 480px) {
+  .cg-hud { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .cg-title b { font-size: 15px; }
+  .cg-title small { font-size: 10px; }
+  .cg-actions { gap: 4px; }
+  .cg-actions .cg-btn { min-width: 36px; min-height: 40px; padding: 0 7px; font-size: 12px; }
+  .cg-enc { padding-left: 8px; padding-right: 8px; gap: 8px; }
+  .cg-battle-stats { gap: 8px; }
+  .cg-battle-status { padding: 7px; }
+  .cg-battle-status b { font-size: 13px; }
+  .cg-battle-status small, .cg-battle-status span { font-size: 10px; }
+  .cg-enc-msg { font-size: 12px; min-height: 4em; padding: 8px; }
+  .cg-move { padding: 0 8px; }
+  .cg-move b { font-size: 12px; }
+  .cg-move small { font-size: 10px; }
+  .cg-enc-actions { gap: 6px; }
+  .cg-enc-actions .cg-btn { padding: 0 9px; font-size: 12px; }
+  .cg-starters { gap: 6px; }
+  .cg-starter-card { padding: 16px 10px; }
+  .cg-starter-choice b { font-size: 12px; }
+  .cg-starter-choice small { font-size: 10px; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .cg-enc { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; padding-top: 58px; padding-bottom: 8px; gap: 8px 16px; }
+  .cg-battle-stats { grid-column: 1; grid-row: 1; gap: 8px; }
+  .cg-enc-canvas { grid-column: 1; grid-row: 2 / 4; }
+  .cg-enc-msg { grid-column: 2; grid-row: 1; font-size: 11px; padding: 6px; min-height: 0; }
+  .cg-moves { grid-column: 2; grid-row: 2; }
+  .cg-enc-actions { grid-column: 2; grid-row: 3; }
+  .cg-move { min-height: 42px; }
+}
+

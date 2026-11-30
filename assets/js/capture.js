@@ -1,27 +1,18 @@
-// Caçada Gremory — jogo original de exploração e captura (criaturas, nomes e arte próprios).
-// Tela cheia, WASD/setas + mouse no PC, joystick por arrasto no celular.
+// Pokémon — exploração de Kanto e batalhas por turnos dentro do mapa existente.
+// Esta aventura guarda seu próprio progresso; não altera a economia nem a equipe da Charlotte.
 import {getApps,getApp} from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js';
 import {getDatabase,ref,get,set} from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
+import {SPECIES,SPECIES_BY_DEX,TYPES} from './pokemon-data.js';
+import {STARTER_DEX,TEAM_SIZE,MOVES,createPokemon,normalizeAdventure,mergeAdventure,addCaughtPokemon,beginBattle,takeTurn,nextHealthy,pickEncounter} from './pokemon-battle.js';
+import {drawPokemon as drawCreature,preloadSprites,onSpritesReady} from './pokemon-sprites.js';
 
-const TILE=48;
-const TYPES={brasa:{name:'Brasa',color:'#ff7a45'},mare:{name:'Maré',color:'#4aa8ff'},folha:{name:'Folha',color:'#5fd17a'},faisca:{name:'Faísca',color:'#ffd84a'},sombra:{name:'Sombra',color:'#a77cff'},cristal:{name:'Cristal',color:'#7ff3ff'},gremory:{name:'Gremory',color:'#ff4d6d'}};
-const RARITY={comum:{name:'Comum',w:60,catch:.7,color:'#c9c4c8'},incomum:{name:'Incomum',w:26,catch:.5,color:'#6fe0a0'},raro:{name:'Raro',w:10,catch:.32,color:'#6fb6ff'},epico:{name:'Épico',w:3.4,catch:.18,color:'#c68cff'},lendario:{name:'Lendário',w:.6,catch:.07,color:'#efc982'}};
-const SPECIES=[
- {id:'brasilho',name:'Brasilho',type:'brasa',rarity:'comum',shape:'fox',c1:'#ff8a3d',c2:'#ffd27a',habitat:'sand',desc:'Raposinha com a cauda em brasa. Esquenta as mãos de quem faz carinho.'},
- {id:'fornalha',name:'Fornalha',type:'brasa',rarity:'raro',shape:'golem',c1:'#c4352b',c2:'#ffb347',habitat:'sand',desc:'Carrega uma fornalha no peito e ronca como lareira.'},
- {id:'gotinho',name:'Gotinho',type:'mare',rarity:'comum',shape:'blob',c1:'#4aa8ff',c2:'#bfe6ff',habitat:'shore',desc:'Uma gota curiosa que pula de poça em poça.'},
- {id:'marujo',name:'Marujo',type:'mare',rarity:'incomum',shape:'seal',c1:'#2f8f9d',c2:'#bdf1ef',habitat:'shore',desc:'Nada de costas e assobia canções de navegação.'},
- {id:'brotim',name:'Brotim',type:'folha',rarity:'comum',shape:'blob',c1:'#5fd17a',c2:'#e6ffb8',habitat:'grass',sprout:true,desc:'Pãozinho verde com um broto na cabeça. Cresce quando toma sol.'},
- {id:'musgoso',name:'Musgoso',type:'folha',rarity:'incomum',shape:'bear',c1:'#3f7d4a',c2:'#a6d68a',habitat:'forest',desc:'Urso de musgo que dorme abraçado às árvores.'},
- {id:'faiscara',name:'Faíscara',type:'faisca',rarity:'incomum',shape:'moth',c1:'#ffd84a',c2:'#fff4b8',habitat:'grass',desc:'Mariposa elétrica atraída por telas acesas.'},
- {id:'zunido',name:'Zunido',type:'faisca',rarity:'raro',shape:'beetle',c1:'#e0b400',c2:'#3a3320',habitat:'forest',desc:'Besouro com casco que acumula raios de tempestade.'},
- {id:'sombrio',name:'Sombrio',type:'sombra',rarity:'incomum',shape:'wisp',c1:'#7d5cff',c2:'#e3d8ff',habitat:'night',desc:'Brilha fraquinho no escuro e some quando é encarado.'},
- {id:'lumimor',name:'Lumimor',type:'sombra',rarity:'epico',shape:'batcat',c1:'#3b2a6b',c2:'#ffcf5c',habitat:'night',desc:'Metade gato, metade morcego. Só aparece de madrugada.'},
- {id:'quartzo',name:'Quartzo',type:'cristal',rarity:'epico',shape:'crystal',c1:'#6ff0ff',c2:'#ffffff',habitat:'any',desc:'Pequeno guardião de cristal que reflete o céu.'},
- {id:'gremorinho',name:'Gremorinho',type:'gremory',rarity:'lendario',shape:'imp',c1:'#d5455f',c2:'#1a0f16',habitat:'any',desc:'Pequeno demônio da Gremory. Dizem que traz sorte a quem o captura.'}
-];
-const SP=Object.fromEntries(SPECIES.map(s=>[s.id,s]));
+const TILE = 48;
+const RARITY = {
+  comum:{name:'Comum',color:'#c9c4c8'}, incomum:{name:'Incomum',color:'#6fe0a0'},
+  raro:{name:'Raro',color:'#6fb6ff'}, epico:{name:'Épico',color:'#c68cff'},
+  lendario:{name:'Lendário',color:'#efc982'}
+};
 
 // ---------- ruído / mundo ----------
 const hash=(x,y,s=0)=>{let h=(x*374761393+y*668265263+s*982451653)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967296};
@@ -37,128 +28,569 @@ function tileAt(tx,ty){const k=tx+','+ty;let t=tileCache.get(k);if(t)return t;
  else if(m>.53)t='tall';else if(r<.05)t='flower';else if(h>.72&&r<.15)t='rock';else t='grass';
  if(tileCache.size>40000)tileCache.clear();tileCache.set(k,t);return t}
 const solid=t=>t==='water'||t==='tree'||t==='rock';
-function habitatOf(tx,ty,night){const here=tileAt(tx,ty);let shore=false,forest=false;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const t=tileAt(tx+dx,ty+dy);if(t==='water')shore=true;if(t==='tree')forest=true}
- return{here,shore,forest,night,sand:here==='sand'}}
-function pickSpecies(hb,rand){const pool=SPECIES.filter(s=>s.habitat==='any'||(s.habitat==='shore'&&hb.shore)||(s.habitat==='forest'&&hb.forest)||(s.habitat==='sand'&&(hb.sand||hb.shore))||(s.habitat==='grass'&&!hb.sand)||(s.habitat==='night'&&hb.night));
- const tot=pool.reduce((a,s)=>a+RARITY[s.rarity].w*(s.habitat==='night'&&hb.night?2:1),0);let r=rand*tot;for(const s of pool){r-=RARITY[s.rarity].w*(s.habitat==='night'&&hb.night?2:1);if(r<=0)return s}return pool[0]}
-
-// ---------- desenho das criaturas ----------
-function shade(hex,amt){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;r=Math.max(0,Math.min(255,r+amt));g=Math.max(0,Math.min(255,g+amt));b=Math.max(0,Math.min(255,b+amt));return'#'+((1<<24)|(r<<16)|(g<<8)|b).toString(16).slice(1)}
-function drawCreature(c,sp,x,y,s,t,shiny=false,blink=false){c.save();c.translate(x,y);c.scale(s,s);const bob=Math.sin(t*3)*2;c.translate(0,bob);
- const c1=shiny?shade(sp.c1,60):sp.c1,c2=sp.c2;
- c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.ellipse(0,26-bob,22,6,0,0,7);c.fill();
- const eye=(ex,ey,r=4)=>{c.fillStyle='#fff';c.beginPath();c.ellipse(ex,ey,r,blink?.6:r*1.15,0,0,7);c.fill();if(!blink){c.fillStyle='#1a1420';c.beginPath();c.arc(ex+1,ey+1,r*.6,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(ex+2,ey-1,r*.22,0,7);c.fill()}};
- const body=(rx,ry,cy=6,col=c1)=>{const g=c.createRadialGradient(-rx*.3,cy-ry*.4,2,0,cy,Math.max(rx,ry));g.addColorStop(0,shade(col,40));g.addColorStop(1,col);c.fillStyle=g;c.beginPath();c.ellipse(0,cy,rx,ry,0,0,7);c.fill()};
- const cheeks=()=>{c.fillStyle='rgba(255,120,140,.45)';c.beginPath();c.ellipse(-12,10,4,2.5,0,0,7);c.ellipse(12,10,4,2.5,0,0,7);c.fill()};
- switch(sp.shape){
-  case'fox':{c.fillStyle=c1;c.save();c.rotate(Math.sin(t*4)*.2);c.beginPath();c.moveTo(14,12);c.quadraticCurveTo(40,4,34,-16);c.quadraticCurveTo(26,6,12,4);c.fill();c.fillStyle='#ffd27a';c.beginPath();c.moveTo(34,-16);c.quadraticCurveTo(30,-4,26,-2);c.quadraticCurveTo(36,-6,38,-22);c.fill();c.restore();body(18,16,8);c.fillStyle=c1;c.beginPath();c.moveTo(-14,-2);c.lineTo(-18,-22);c.lineTo(-4,-8);c.moveTo(14,-2);c.lineTo(18,-22);c.lineTo(4,-8);c.fill();c.fillStyle=c2;c.beginPath();c.ellipse(0,14,10,7,0,0,7);c.fill();eye(-7,2);eye(7,2);cheeks();break}
-  case'golem':{body(22,20,6);c.fillStyle='#2a1410';c.beginPath();c.ellipse(0,10,9,8,0,0,7);c.fill();c.fillStyle=`rgba(255,${150+Math.sin(t*6)*60|0},60,.95)`;c.beginPath();c.ellipse(0,10,6,5,0,0,7);c.fill();c.fillStyle=shade(c1,-30);c.fillRect(-28,0,8,16);c.fillRect(20,0,8,16);eye(-8,-6,3.5);eye(8,-6,3.5);break}
-  case'blob':{body(20,17,8);c.fillStyle='rgba(255,255,255,.35)';c.beginPath();c.ellipse(-8,-2,5,3,-.5,0,7);c.fill();if(sp.sprout){c.strokeStyle='#3c8c4a';c.lineWidth=3;c.beginPath();c.moveTo(0,-8);c.lineTo(0,-18);c.stroke();c.fillStyle='#8be07a';c.save();c.rotate(Math.sin(t*2)*.15);c.beginPath();c.ellipse(-6,-20,7,4,-.5,0,7);c.ellipse(6,-20,7,4,.5,0,7);c.fill();c.restore()}else{c.fillStyle=c1;c.beginPath();c.moveTo(-6,-8);c.quadraticCurveTo(0,-26,6,-8);c.fill()}eye(-7,4);eye(7,4);cheeks();break}
-  case'seal':{body(24,14,10);c.fillStyle=shade(c1,-20);c.beginPath();c.ellipse(-20,18,8,4,.6,0,7);c.ellipse(20,18,8,4,-.6,0,7);c.fill();c.fillStyle=c2;c.beginPath();c.ellipse(0,14,12,6,0,0,7);c.fill();c.fillStyle=c1;c.beginPath();c.moveTo(-12,-2);c.lineTo(-16,-12);c.lineTo(-6,-4);c.moveTo(12,-2);c.lineTo(16,-12);c.lineTo(6,-4);c.fill();eye(-8,4);eye(8,4);c.fillStyle='#1a1420';c.beginPath();c.arc(0,10,2,0,7);c.fill();break}
-  case'bear':{c.fillStyle=c1;c.beginPath();c.arc(-14,-10,7,0,7);c.arc(14,-10,7,0,7);c.fill();body(22,20,6);c.fillStyle=c2;c.beginPath();c.ellipse(0,12,10,8,0,0,7);c.fill();for(let i=0;i<5;i++){c.fillStyle='rgba(166,214,138,.6)';c.beginPath();c.arc(-16+i*8,-12+Math.sin(i)*3,3,0,7);c.fill()}eye(-8,0);eye(8,0);c.fillStyle='#1a1420';c.beginPath();c.ellipse(0,8,3,2,0,0,7);c.fill();break}
-  case'moth':{const fl=Math.sin(t*12)*.35;c.save();c.fillStyle='rgba(255,240,170,.85)';for(const sd of[-1,1]){c.save();c.scale(sd,1);c.rotate(fl);c.beginPath();c.ellipse(18,-4,18,12,-.4,0,7);c.fill();c.fillStyle=c1;c.beginPath();c.arc(20,-6,5,0,7);c.fill();c.fillStyle='rgba(255,240,170,.85)';c.restore()}c.restore();body(10,16,6);c.strokeStyle='#5a4a10';c.lineWidth=2;c.beginPath();c.moveTo(-4,-8);c.quadraticCurveTo(-10,-22,-14,-20);c.moveTo(4,-8);c.quadraticCurveTo(10,-22,14,-20);c.stroke();eye(-4,0,3.2);eye(4,0,3.2);if(Math.random()<.3){c.strokeStyle='#fff6a0';c.lineWidth=1.5;c.beginPath();const a=Math.random()*7;c.moveTo(Math.cos(a)*22,Math.sin(a)*22);c.lineTo(Math.cos(a)*30,Math.sin(a)*30);c.stroke()}break}
-  case'beetle':{c.fillStyle='#2a2414';for(let i=-1;i<=1;i++){c.fillRect(-26,6+i*7,10,2.5);c.fillRect(16,6+i*7,10,2.5)}body(20,18,6,c1);c.strokeStyle='#3a3320';c.lineWidth=2;c.beginPath();c.moveTo(0,-12);c.lineTo(0,24);c.stroke();c.fillStyle='#fff8';c.beginPath();c.moveTo(-6,-4);c.lineTo(2,4);c.lineTo(-2,6);c.lineTo(6,16);c.lineTo(-4,6);c.lineTo(0,4);c.fill();c.fillStyle='#2a2414';c.beginPath();c.ellipse(0,-12,10,7,0,0,7);c.fill();eye(-5,-13,3);eye(5,-13,3);break}
-  case'wisp':{c.globalAlpha=.75+Math.sin(t*3)*.2;const g=c.createRadialGradient(0,0,2,0,0,30);g.addColorStop(0,c2);g.addColorStop(.5,c1);g.addColorStop(1,'rgba(125,92,255,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,30,0,7);c.fill();c.fillStyle=c1;c.beginPath();c.moveTo(-14,4);c.quadraticCurveTo(-14,-18,0,-18);c.quadraticCurveTo(14,-18,14,4);for(let i=0;i<4;i++)c.quadraticCurveTo(10-i*7,14+Math.sin(t*5+i)*3,7-i*7,6);c.fill();c.globalAlpha=1;eye(-5,-4,3.2);eye(5,-4,3.2);break}
-  case'batcat':{const fl=Math.sin(t*9)*.25;c.fillStyle=shade(c1,-15);for(const sd of[-1,1]){c.save();c.scale(sd,1);c.rotate(fl);c.beginPath();c.moveTo(10,0);c.lineTo(34,-14);c.lineTo(30,-2);c.lineTo(36,4);c.lineTo(26,6);c.lineTo(28,12);c.closePath();c.fill();c.restore()}body(16,16,6);c.fillStyle=c1;c.beginPath();c.moveTo(-12,-4);c.lineTo(-14,-20);c.lineTo(-4,-10);c.moveTo(12,-4);c.lineTo(14,-20);c.lineTo(4,-10);c.fill();c.fillStyle=c2;c.beginPath();c.ellipse(-6,2,3.5,4.5,0,0,7);c.ellipse(6,2,3.5,4.5,0,0,7);c.fill();c.fillStyle='#1a1420';c.fillRect(-7,-1,2,6);c.fillRect(5,-1,2,6);break}
-  case'crystal':{const g=c.createLinearGradient(-20,-20,20,20);g.addColorStop(0,'#fff');g.addColorStop(.4,c1);g.addColorStop(1,shade(c1,-70));c.fillStyle=g;c.beginPath();c.moveTo(0,-26);c.lineTo(18,-4);c.lineTo(12,24);c.lineTo(-12,24);c.lineTo(-18,-4);c.closePath();c.fill();c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=1.5;c.beginPath();c.moveTo(0,-26);c.lineTo(0,24);c.moveTo(-18,-4);c.lineTo(18,-4);c.stroke();c.fillStyle=c1;c.beginPath();c.moveTo(-18,6);c.lineTo(-28,0);c.lineTo(-22,14);c.moveTo(18,6);c.lineTo(28,0);c.lineTo(22,14);c.fill();eye(-6,4,3);eye(6,4,3);if(Math.sin(t*2)>.9){c.fillStyle='#fff';c.beginPath();c.arc(10,-12,2.5,0,7);c.fill()}break}
-  case'imp':{const fl=Math.sin(t*7)*.3;c.fillStyle='#2a0f18';for(const sd of[-1,1]){c.save();c.scale(sd,1);c.rotate(fl);c.beginPath();c.moveTo(12,-2);c.quadraticCurveTo(30,-26,40,-8);c.quadraticCurveTo(30,-8,34,4);c.quadraticCurveTo(24,0,14,8);c.fill();c.restore()}c.strokeStyle=c1;c.lineWidth=3;c.beginPath();c.moveTo(10,18);c.quadraticCurveTo(30,26,26,8);c.stroke();c.fillStyle=c1;c.beginPath();c.moveTo(26,8);c.lineTo(32,4);c.lineTo(28,12);c.fill();body(17,17,6);c.fillStyle='#efc982';c.beginPath();c.moveTo(-10,-6);c.quadraticCurveTo(-18,-16,-12,-26);c.quadraticCurveTo(-10,-14,-4,-10);c.moveTo(10,-6);c.quadraticCurveTo(18,-16,12,-26);c.quadraticCurveTo(10,-14,4,-10);c.fill();eye(-6,2);eye(6,2);c.fillStyle='#fff';c.beginPath();c.moveTo(-3,11);c.lineTo(-1,14);c.lineTo(1,11);c.fill();break}
- }
- if(shiny){c.fillStyle='#fff';for(let i=0;i<3;i++){const a=t*2+i*2.1;c.save();c.translate(Math.cos(a)*30,Math.sin(a)*22);c.rotate(a);c.fillRect(-1,-5,2,10);c.fillRect(-5,-1,10,2);c.restore()}}
- c.restore()}
+function habitatOf(tx, ty, night) {
+  const here = tileAt(tx, ty);
+  let shore = false, forest = false, rock = false;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const terrain = tileAt(tx + dx, ty + dy);
+    if (terrain === 'water') shore = true;
+    if (terrain === 'tree') forest = true;
+    if (terrain === 'rock') rock = true;
+  }
+  return { here, shore, forest, rock, night, sand: here === 'sand' };
+}
+function pickSpecies(habitat, random) { return pickEncounter(SPECIES, habitat, () => random); }
 
 // ---------- som ----------
 let actx=null,muted=localStorage.getItem('gremory:captureMute')==='1';
 function tone(f,d,{type='sine',g=.06,at=0,slide=0}={}){if(muted)return;if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;actx=new C()}if(actx.state==='suspended')actx.resume();const t=actx.currentTime+at,o=actx.createOscillator(),gn=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(f*slide,t+d);gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(g,t+.01);gn.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(gn).connect(actx.destination);o.start(t);o.stop(t+d+.05)}
 const SFX={step:()=>tone(180+Math.random()*40,.05,{type:'triangle',g:.015}),appear:()=>{tone(660,.12,{g:.05});tone(990,.18,{g:.04,at:.1})},encounter:()=>[392,523,659,784].forEach((f,i)=>tone(f,.14,{type:'square',g:.035,at:i*.07})),throw:()=>tone(300,.4,{type:'triangle',g:.05,slide:2.6}),shake:()=>tone(140,.12,{type:'square',g:.04}),caught:()=>[523,659,784,1046,1318].forEach((f,i)=>tone(f,.22,{type:'triangle',g:.06,at:i*.08})),fail:()=>tone(330,.35,{type:'sawtooth',g:.04,slide:.5}),flee:()=>tone(500,.3,{type:'sine',g:.04,slide:.4})};
 
-// ---------- estado ----------
-const G={open:false,root:null,cv:null,ctx:null,dpr:1,w:0,h:0,last:0,raf:0,t:0,px:0,py:0,vx:0,vy:0,face:1,walk:0,stepAcc:0,target:null,keys:new Set(),joy:null,spawns:[],nextId:1,enc:null,dex:{},uid:'',save:0,toast:null,lastSpawn:0};
-const DEX_KEY=()=>'gremory:captureDex:'+(G.uid||'anon');
-function loadLocal(){try{G.dex=JSON.parse(localStorage.getItem(DEX_KEY())||'{}')||{}}catch{G.dex={}}}
-function fbdb(){try{const app=getApps().length?getApp():null;return app?getDatabase(app):null}catch{return null}}
-async function loadRemote(){const db=fbdb();if(!db||!G.uid)return;try{const sn=await get(ref(db,`captureDex/${G.uid}/species`));const remote=sn.val()||{};for(const [id,v] of Object.entries(remote)){if(!SP[id])continue;const l=G.dex[id]||{};G.dex[id]={count:Math.max(l.count||0,v.count||0),shiny:Math.max(l.shiny||0,v.shiny||0),seen:Math.max(l.seen||0,v.seen||0),firstAt:Math.min(l.firstAt||Infinity,v.firstAt||Infinity)}}saveLocal();renderPanel()}catch(e){console.info('[CAÇADA] coleção só local:',e?.code||e?.message)}}
-function saveLocal(){try{localStorage.setItem(DEX_KEY(),JSON.stringify(G.dex))}catch{}}
-function persist(){saveLocal();clearTimeout(G.save);G.save=setTimeout(async()=>{const db=fbdb();if(!db||!G.uid)return;const species={};for(const [id,v] of Object.entries(G.dex))species[id]={count:Math.min(99999,v.count||0),shiny:Math.min(99999,v.shiny||0),seen:Math.min(99999,v.seen||0),firstAt:Number.isFinite(v.firstAt)?v.firstAt:Date.now()};try{await set(ref(db,`captureDex/${G.uid}`),{species,total:Object.values(species).reduce((a,v)=>a+v.count,0),updatedAt:Date.now()})}catch(e){console.info('[CAÇADA] salvo só neste aparelho:',e?.code||e?.message)}},1200)}
-const caughtTotal=()=>Object.values(G.dex).reduce((a,v)=>a+(v.count||0),0);
-const speciesCaught=()=>SPECIES.filter(s=>G.dex[s.id]?.count).length;
-const isNight=()=>{const h=new Date().getHours();return h>=19||h<6};
+// ---------- progresso da aventura ----------
+const G = {
+  open: false, root: null, cv: null, ctx: null, dpr: 1, w: 0, h: 0, last: 0, raf: 0, t: 0,
+  px: 0, py: 0, vx: 0, vy: 0, face: 1, walk: 0, stepAcc: 0, target: null,
+  keys: new Set(), joy: null, spawns: [], nextId: 1, enc: null, dex: {},
+  adventure: normalizeAdventure(), uid: '', save: 0, toast: null, lastSpawn: 0,
+  encounterDistance: 0, encounterCooldown: 0, panelMode: 'dex', authEpoch: 0,
+  remoteReady: false, remoteLoading: false
+};
+const storageKey = kind => 'gremory:' + kind + ':' + (G.uid || 'anon');
+const knownSpecies = () => SPECIES.filter(species => G.dex[species.id]?.count > 0);
+const caughtTotal = () => knownSpecies().reduce((sum, species) => sum + G.dex[species.id].count, 0);
+const speciesCaught = () => knownSpecies().length;
+const isNight = () => { const hour = new Date().getHours(); return hour >= 19 || hour < 6; };
+const $ = id => G.root?.querySelector('#' + id);
 
-// ---------- UI ----------
-function el(tag,cls,html){const n=document.createElement(tag);if(cls)n.className=cls;if(html!=null)n.innerHTML=html;return n}
-function build(){if(G.root)return;
- const root=el('div','cg-root');root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-label','Caçada Gremory');
- root.innerHTML=`<canvas class="cg-canvas"></canvas>
- <div class="cg-hud"><div class="cg-title"><b>Caçada Gremory</b><small id="cgCount">0 capturas</small></div><div class="cg-actions"><button type="button" class="cg-btn" id="cgDexBtn" aria-label="Coleção">▦ <span>Coleção</span></button><button type="button" class="cg-btn" id="cgMuteBtn" aria-label="Som">${muted?'🔇':'🔊'}</button><button type="button" class="cg-btn" id="cgCloseBtn" aria-label="Sair">✕</button></div></div>
- <div class="cg-hint" id="cgHint">WASD ou setas para andar · clique no chão para ir até lá · encoste nas criaturas</div>
- <div class="cg-toast" id="cgToast" hidden></div>
- <div class="cg-enc" id="cgEnc" hidden><canvas class="cg-enc-canvas" id="cgEncCanvas"></canvas><div class="cg-enc-info" id="cgEncInfo"></div><div class="cg-enc-msg" id="cgEncMsg"></div><div class="cg-enc-actions"><button type="button" class="cg-btn big primary" id="cgThrowBtn">◓ Lançar orbe <small>(espaço / clique)</small></button><button type="button" class="cg-btn big" id="cgRunBtn">Fugir</button></div></div>
- <div class="cg-panel" id="cgPanel" hidden><div class="cg-panel-card"><div class="cg-panel-head"><b>Coleção</b><span id="cgPanelStats"></span><button type="button" class="cg-btn" id="cgPanelClose">✕</button></div><div class="cg-dex" id="cgDex"></div></div></div>`;
- document.body.append(root);G.root=root;G.cv=root.querySelector('.cg-canvas');G.ctx=G.cv.getContext('2d');
- const $=id=>root.querySelector('#'+id);
- $('cgCloseBtn').onclick=close;$('cgDexBtn').onclick=()=>{renderPanel();$('cgPanel').hidden=false};$('cgPanelClose').onclick=()=>$('cgPanel').hidden=true;
- $('cgPanel').onclick=e=>{if(e.target.id==='cgPanel')$('cgPanel').hidden=true};
- $('cgMuteBtn').onclick=()=>{muted=!muted;localStorage.setItem('gremory:captureMute',muted?'1':'0');$('cgMuteBtn').textContent=muted?'🔇':'🔊'};
- $('cgThrowBtn').onclick=throwOrb;$('cgRunBtn').onclick=()=>endEncounter('run');
- $('cgEncCanvas').addEventListener('pointerdown',e=>{e.preventDefault();throwOrb()});
- // entrada
- addEventListener('keydown',e=>{if(!G.open)return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' '].includes(k)){e.preventDefault()}if(k==='escape'){if(!root.querySelector('#cgPanel').hidden)root.querySelector('#cgPanel').hidden=true;else if(G.enc)endEncounter('run');else close();return}if(k===' '&&G.enc){throwOrb();return}if(k==='c'||k==='tab'){e.preventDefault();$('cgDexBtn').click();return}G.keys.add(k);G.target=null});
- addEventListener('keyup',e=>G.keys.delete(e.key.toLowerCase()));
- addEventListener('blur',()=>G.keys.clear());
- const cv=G.cv;
- cv.addEventListener('pointerdown',e=>{if(G.enc)return;cv.setPointerCapture(e.pointerId);const touch=e.pointerType!=='mouse';if(touch){G.joy={id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY}}else{const w=screenToWorld(e.clientX,e.clientY);G.target=w;G.clickFx={x:w.x,y:w.y,t:0}}});
- cv.addEventListener('pointermove',e=>{if(G.joy&&G.joy.id===e.pointerId){G.joy.x=e.clientX;G.joy.y=e.clientY}else if(e.buttons&1&&e.pointerType==='mouse'&&!G.enc){G.target=screenToWorld(e.clientX,e.clientY)}});
- const up=e=>{if(G.joy&&G.joy.id===e.pointerId){const moved=Math.hypot(G.joy.x-G.joy.x0,G.joy.y-G.joy.y0);if(moved<8){const w=screenToWorld(e.clientX,e.clientY);G.target=w;G.clickFx={x:w.x,y:w.y,t:0}}G.joy=null}};
- cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
- addEventListener('resize',resize);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)G.keys.clear()});
+function safeCount(value) {
+  return Number.isFinite(Number(value)) ? Math.max(0, Math.min(99999, Math.floor(Number(value)))) : 0;
 }
-function resize(){if(!G.cv)return;G.dpr=Math.min(2,devicePixelRatio||1);G.w=innerWidth;G.h=innerHeight;G.cv.width=G.w*G.dpr;G.cv.height=G.h*G.dpr;const ec=G.root.querySelector('#cgEncCanvas');const r=ec.getBoundingClientRect();ec.width=Math.max(1,r.width*G.dpr);ec.height=Math.max(1,r.height*G.dpr)}
-const screenToWorld=(sx,sy)=>({x:G.px+(sx-G.w/2),y:G.py+(sy-G.h/2)});
-function showToast(text){const t=G.root.querySelector('#cgToast');t.textContent=text;t.hidden=false;t.classList.remove('show');void t.offsetWidth;t.classList.add('show');clearTimeout(G.toast);G.toast=setTimeout(()=>t.hidden=true,2600)}
-function renderHud(){G.root.querySelector('#cgCount').textContent=`${caughtTotal()} capturas · ${speciesCaught()}/${SPECIES.length} espécies`}
-function renderPanel(){if(!G.root)return;const box=G.root.querySelector('#cgDex');box.innerHTML='';G.root.querySelector('#cgPanelStats').textContent=`${speciesCaught()}/${SPECIES.length} espécies · ${caughtTotal()} capturas`;
- for(const s of SPECIES){const d=G.dex[s.id]||{};const known=d.count>0,seen=d.seen>0;const card=el('div','cg-dex-card'+(known?' known':''));const cv=el('canvas');cv.width=120;cv.height=110;const c=cv.getContext('2d');c.scale(1,1);if(known||seen){drawCreature(c,s,60,52,1.25,performance.now()/1000,false)}if(!known){c.globalCompositeOperation='source-atop';c.fillStyle=seen?'rgba(10,8,14,.75)':'#16131b';c.fillRect(0,0,120,110)}
-  card.append(cv);card.append(el('b',null,known?s.name:seen?s.name:'???'));card.append(el('small',null,known?`${TYPES[s.type].name} · <i style="color:${RARITY[s.rarity].color}">${RARITY[s.rarity].name}</i>`:seen?'Visto, não capturado':'Não encontrado'));
-  if(known)card.append(el('span','cg-dex-count',`×${d.count}${d.shiny?` · ✦${d.shiny}`:''}`));if(known)card.title=s.desc;box.append(card)}}
 
-// ---------- spawns ----------
-function spawnAround(){const now=G.t;if(now-G.lastSpawn<1.2)return;G.lastSpawn=now;
- G.spawns=G.spawns.filter(s=>Math.hypot(s.x-G.px,s.y-G.py)<1400&&now-s.born<180);
- if(G.spawns.length>=7)return;
- for(let tries=0;tries<12;tries++){const a=Math.random()*Math.PI*2,d=360+Math.random()*700,x=G.px+Math.cos(a)*d,y=G.py+Math.sin(a)*d,tx=Math.floor(x/TILE),ty=Math.floor(y/TILE),t=tileAt(tx,ty);if(solid(t))continue;if(t!=='tall'&&t!=='flower'&&t!=='sand'&&Math.random()<.6)continue;
-  const hb=habitatOf(tx,ty,isNight());const sp=pickSpecies(hb,Math.random());const shiny=Math.random()<1/96;G.spawns.push({id:G.nextId++,sp,x:tx*TILE+TILE/2,y:ty*TILE+TILE/2,born:now,shiny,level:1+Math.floor(Math.random()*(sp.rarity==='lendario'?10:20))+((sp.rarity==='epico')?10:0),wander:Math.random()*7});break}}
+function normalizeDex(value) {
+  const dex = {};
+  for (const [id, row] of Object.entries(value || {})) {
+    // As capturas antigas do jogo original ficam guardadas sem virar Pokémon inventados.
+    if (!/^[a-z]{3,20}$/.test(id) || !row || typeof row !== 'object') continue;
+    dex[id] = {
+      count: safeCount(row.count), shiny: safeCount(row.shiny), seen: safeCount(row.seen),
+      firstAt: Number.isFinite(row.firstAt) ? row.firstAt : 0
+    };
+  }
+  return dex;
+}
 
-// ---------- encontro / captura ----------
-function startEncounter(s){G.enc={s,ring:1,phase:'idle',tries:0,orb:null,shakes:0,time:0,msg:''};G.target=null;G.keys.clear();G.joy=null;const d=G.dex[s.sp.id]||(G.dex[s.sp.id]={count:0,shiny:0,seen:0});d.seen=(d.seen||0)+1;persist();
- const enc=G.root.querySelector('#cgEnc');enc.hidden=false;enc.classList.remove('in');void enc.offsetWidth;enc.classList.add('in');resize();
- G.root.querySelector('#cgEncInfo').innerHTML=`<b>${s.shiny?'✦ ':''}${s.sp.name}</b><span class="cg-type" style="--tc:${TYPES[s.sp.type].color}">${TYPES[s.sp.type].name}</span><span class="cg-rar" style="color:${RARITY[s.sp.rarity].color}">${RARITY[s.sp.rarity].name}</span><small>Nv. ${s.level}</small>`;
- setMsg(s.shiny?'Uma criatura brilhante apareceu!':'Lance quando o anel estiver pequeno!');SFX.encounter();toggleButtons(true)}
-function setMsg(m){G.root.querySelector('#cgEncMsg').textContent=m}
-function toggleButtons(on){G.root.querySelector('#cgThrowBtn').disabled=!on;G.root.querySelector('#cgRunBtn').disabled=!on}
-function throwOrb(){const e=G.enc;if(!e||e.phase!=='idle')return;e.phase='throw';e.tries++;e.throwRing=e.ring;e.orb={t:0};toggleButtons(false);SFX.throw()}
-function resolveThrow(){const e=G.enc,r=e.throwRing,base=RARITY[e.s.sp.rarity].catch;const mult=r<.38?1.9:r<.6?1.35:r<.8?1:.7;const chance=Math.min(.97,base*mult*(e.s.shiny?.8:1)+Math.min(.15,(e.tries-1)*.04));
- const ok=Math.random()<chance;e.success=ok;e.shakes=ok?3:Math.floor(Math.random()*3);e.phase='shake';e.shakeT=0;e.shakeN=0;setMsg(r<.38?'Arremesso perfeito!':r<.6?'Ótimo arremesso!':'Arremesso…')}
-function endEncounter(kind){const e=G.enc;if(!e)return;G.spawns=G.spawns.filter(x=>x!==e.s);G.enc=null;const enc=G.root.querySelector('#cgEnc');enc.hidden=true;
- if(kind==='caught'){const d=G.dex[e.s.sp.id];d.count=(d.count||0)+1;if(e.s.shiny)d.shiny=(d.shiny||0)+1;if(!d.firstAt)d.firstAt=Date.now();persist();renderHud();showToast(`${e.s.shiny?'✦ ':''}${e.s.sp.name} capturado!${d.count===1?' Nova espécie na coleção!':''}`)}
- else if(kind==='flee')showToast(`${e.s.sp.name} fugiu…`);else if(kind==='run')showToast('Você fugiu.')}
-function updateEncounter(dt){const e=G.enc;if(!e)return;e.time+=dt;if(e.phase==='idle'){e.ring=.25+.75*(.5+.5*Math.cos(e.time*2.6))}
- if(e.phase==='throw'){e.orb.t+=dt/.7;if(e.orb.t>=1){e.phase='absorb';e.absorb=0}}
- else if(e.phase==='absorb'){e.absorb+=dt/.35;if(e.absorb>=1)resolveThrow()}
- else if(e.phase==='shake'){e.shakeT+=dt;if(e.shakeT>.85){e.shakeT=0;if(e.shakeN<e.shakes){e.shakeN++;SFX.shake()}else if(e.success){e.phase='done';e.doneT=0;SFX.caught();setMsg(`Capturado! ${e.s.sp.name} entrou para a coleção.`)}else{e.phase='break';e.breakT=0;SFX.fail();setMsg('Escapou da orbe!')}}}
- else if(e.phase==='done'){e.doneT+=dt;if(e.doneT>1.6)endEncounter('caught')}
- else if(e.phase==='break'){e.breakT+=dt;if(e.breakT>.9){const fleeChance=e.tries>=3?.5:.12;if(Math.random()<fleeChance){SFX.flee();endEncounter('flee')}else{e.phase='idle';setMsg('Tente de novo!');toggleButtons(true)}}}}
-function drawEncounter(){const e=G.enc;if(!e)return;const cv=G.root.querySelector('#cgEncCanvas'),c=cv.getContext('2d'),W=cv.width,H=cv.height,d=G.dpr;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.scale(d,d);const w=W/d,h=H/d;
- const g=c.createRadialGradient(w/2,h*.62,10,w/2,h*.62,w*.6);g.addColorStop(0,'rgba(255,255,255,.08)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h);
- c.fillStyle='rgba(90,160,90,.35)';c.beginPath();c.ellipse(w/2,h*.72,Math.min(160,w*.35),30,0,0,7);c.fill();
- const cx=w/2,cy=h*.55,sc=Math.min(3.2,Math.min(w,h)/110);const hidden=e.phase==='shake'||e.phase==='done'||(e.phase==='absorb'&&e.absorb>.5);
- if(!hidden){c.save();if(e.phase==='absorb'){c.globalAlpha=1-e.absorb*2;c.translate(cx,cy);c.scale(1-e.absorb,1-e.absorb);c.translate(-cx,-cy)}if(e.phase==='break'){const k=Math.min(1,e.breakT*3);c.globalAlpha=k;c.translate(cx,cy);c.scale(.4+.6*k,.4+.6*k);c.translate(-cx,-cy)}drawCreature(c,e.s.sp,cx,cy,sc,G.t,e.s.shiny,Math.sin(G.t*1.3)>.97);c.restore()}
- if(e.phase==='idle'){const R=40*sc*e.ring+10;const col=e.ring<.38?'#6fe0a0':e.ring<.6?'#efc982':'#ff6b82';c.strokeStyle=col;c.lineWidth=4;c.beginPath();c.arc(cx,cy,R,0,7);c.stroke();c.strokeStyle='rgba(255,255,255,.25)';c.lineWidth=2;c.beginPath();c.arc(cx,cy,40*sc+10,0,7);c.stroke()}
- const orbAt=(x,y,r,rot=0)=>{c.save();c.translate(x,y);c.rotate(rot);c.fillStyle='#d5455f';c.beginPath();c.arc(0,0,r,Math.PI,0);c.fill();c.fillStyle='#f3eef1';c.beginPath();c.arc(0,0,r,0,Math.PI);c.fill();c.fillStyle='#1a0f16';c.fillRect(-r,-r*.12,r*2,r*.24);c.beginPath();c.arc(0,0,r*.32,0,7);c.fill();c.fillStyle='#efc982';c.beginPath();c.arc(0,0,r*.18,0,7);c.fill();c.restore()};
- if(e.phase==='throw'){const t=e.orb.t,sx=w/2,sy=h+20,ex=cx,ey=cy;const x=lerp(sx,ex,t),y=lerp(sy,ey,t)-Math.sin(t*Math.PI)*h*.35;orbAt(x,y,16-6*t,t*12)}
- if(e.phase==='absorb'){orbAt(cx,cy,10,0);c.fillStyle=`rgba(255,255,255,${.6*(1-e.absorb)})`;c.beginPath();c.arc(cx,cy,60*e.absorb+10,0,7);c.fill()}
- if(e.phase==='shake'){const wob=Math.sin(e.shakeT*18)*Math.max(0,.5-Math.abs(e.shakeT-.25))*1.2;orbAt(cx,cy+30,12,wob);for(let i=0;i<3;i++){c.fillStyle=i<e.shakeN?'#efc982':'rgba(255,255,255,.2)';c.beginPath();c.arc(cx-16+i*16,cy+62,4,0,7);c.fill()}}
- if(e.phase==='done'){orbAt(cx,cy+30,12,0);for(let i=0;i<12;i++){const a=i/12*Math.PI*2+e.doneT,r=30+e.doneT*70;c.fillStyle=i%2?'#efc982':'#ff6b82';c.globalAlpha=Math.max(0,1-e.doneT/1.4);c.fillText('✦',cx+Math.cos(a)*r,cy+30+Math.sin(a)*r)}c.globalAlpha=1}
- if(e.phase==='break'){orbAt(cx-30-e.breakT*60,cy+40,10,e.breakT*10);orbAt(cx+30+e.breakT*60,cy+40,10,-e.breakT*10)}}
+function loadLocal() {
+  try { G.dex = normalizeDex(JSON.parse(localStorage.getItem(storageKey('captureDex')) || '{}')); }
+  catch { G.dex = {}; }
+  try { G.adventure = normalizeAdventure(JSON.parse(localStorage.getItem(storageKey('pokemonAdventure')) || '{}')); }
+  catch { G.adventure = normalizeAdventure(); }
+}
+
+function saveLocal() {
+  try {
+    localStorage.setItem(storageKey('captureDex'), JSON.stringify(G.dex));
+    localStorage.setItem(storageKey('pokemonAdventure'), JSON.stringify(G.adventure));
+  } catch { showToast('Armazenamento do aparelho cheio. Não feche o jogo antes de sincronizar.'); }
+}
+
+function fbdb() {
+  try { return getApps().length ? getDatabase(getApp()) : null; } catch { return null; }
+}
+
+async function loadRemote() {
+  const db = fbdb(), uid = G.uid, epoch = G.authEpoch;
+  if (!db || !uid) return;
+  G.remoteLoading = true;
+  refreshInterface();
+  let timer;
+  try {
+    const snapshot = await Promise.race([
+      get(ref(db, 'captureDex/' + uid)),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Sincronização indisponível')), 8000); })
+    ]);
+    if (uid !== G.uid || epoch !== G.authEpoch) return;
+    const remote = snapshot.val() || {};
+    for (const [id, row] of Object.entries(normalizeDex(remote.species))) {
+      const local = G.dex[id] || {};
+      const dates = [local.firstAt, row.firstAt].filter(value => value > 0);
+      G.dex[id] = {
+        count: Math.max(local.count || 0, row.count), shiny: Math.max(local.shiny || 0, row.shiny),
+        seen: Math.max(local.seen || 0, row.seen), firstAt: dates.length ? Math.min(...dates) : 0
+      };
+    }
+    G.adventure = mergeAdventure(G.adventure, remote.adventure);
+    G.remoteReady = true;
+    persist();
+  } catch (error) {
+    console.info('[POKÉMON] Progresso disponível neste aparelho:', error?.code || error?.message);
+    if (uid === G.uid && epoch === G.authEpoch && G.open) showToast('Sem sincronização agora. Sua aventura será salva neste aparelho.');
+  } finally {
+    clearTimeout(timer);
+    if (uid === G.uid && epoch === G.authEpoch) {
+      G.remoteLoading = false;
+      if (G.adventure.team.length && G.root) $('cgStarter').hidden = true;
+      refreshInterface();
+    }
+  }
+}
+
+function persist() {
+  G.adventure.savedAt = Date.now();
+  saveLocal();
+  clearTimeout(G.save);
+  const uid = G.uid, epoch = G.authEpoch;
+  const payload = {
+    species: normalizeDex(G.dex),
+    total: Object.values(G.dex).reduce((sum, row) => sum + (row.count || 0), 0),
+    updatedAt: Date.now(), adventure: normalizeAdventure(G.adventure)
+  };
+  G.save = setTimeout(async () => {
+    const db = fbdb();
+    if (!db || !uid || !G.remoteReady || uid !== G.uid || epoch !== G.authEpoch) return;
+    try { await set(ref(db, 'captureDex/' + uid), payload); }
+    catch (error) {
+      console.info('[POKÉMON] Progresso salvo neste aparelho:', error?.code || error?.message);
+      if (G.open) showToast('Salvo neste aparelho. A sincronização com a conta está indisponível.');
+    }
+  }, 1200);
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function showToast(text) {
+  if (!G.root) return;
+  const node = $('cgToast');
+  node.textContent = text;
+  node.hidden = false;
+  node.classList.remove('show');
+  void node.offsetWidth;
+  node.classList.add('show');
+  clearTimeout(G.toast);
+  G.toast = setTimeout(() => { node.hidden = true; }, 3200);
+}
+
+function stopMovement() {
+  G.keys.clear(); G.target = null; G.joy = null; G.vx = 0; G.vy = 0;
+}
+
+function build() {
+  if (G.root) return;
+  const root = el('div', 'cg-root');
+  root.hidden = true;
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', 'Pokémon');
+  root.innerHTML = [
+    '<canvas class="cg-canvas" aria-label="Mapa Pokémon"></canvas>',
+    '<div class="cg-hud"><div class="cg-title"><b>Pokémon</b><small id="cgCount"></small></div>',
+    '<div class="cg-actions"><button type="button" class="cg-btn" id="cgTeamBtn">Equipe</button>',
+    '<button type="button" class="cg-btn" id="cgDexBtn">Pokédex</button>',
+    '<button type="button" class="cg-btn" id="cgMuteBtn" aria-label="Alternar som"></button>',
+    '<button type="button" class="cg-btn" id="cgCloseBtn" aria-label="Sair do jogo">✕</button></div></div>',
+    '<div class="cg-hint" id="cgHint">WASD/setas para andar · explore o mato para encontrar Pokémon</div>',
+    '<div class="cg-toast" id="cgToast" role="status" hidden></div>',
+    '<section class="cg-enc" id="cgEnc" aria-label="Batalha Pokémon" hidden>',
+    '<div class="cg-battle-stats"><div id="cgPlayerStatus"></div><div id="cgWildStatus"></div></div>',
+    '<canvas class="cg-enc-canvas" id="cgEncCanvas" aria-label="Seu Pokémon e o Pokémon selvagem"></canvas>',
+    '<div class="cg-enc-msg" id="cgEncMsg" role="status" aria-live="polite"></div>',
+    '<div class="cg-moves" id="cgMoves"></div><div class="cg-enc-actions">',
+    '<button type="button" class="cg-btn big primary" id="cgThrowBtn">◓ Pokébola</button>',
+    '<button type="button" class="cg-btn big" id="cgSwitchBtn">Trocar Pokémon</button>',
+    '<button type="button" class="cg-btn big" id="cgRunBtn">Fugir</button></div></section>',
+    '<div class="cg-panel" id="cgPanel" hidden><div class="cg-panel-card">',
+    '<div class="cg-panel-head"><b id="cgPanelTitle">Pokédex</b><span id="cgPanelStats"></span>',
+    '<button type="button" class="cg-btn" id="cgPanelClose" aria-label="Fechar painel">✕</button></div>',
+    '<div id="cgPanelTools"></div><div class="cg-dex" id="cgDex"></div></div></div>',
+    '<div class="cg-panel" id="cgStarter" hidden><div class="cg-panel-card cg-starter-card">',
+    '<span class="tag">SUA AVENTURA COMEÇA AQUI</span><h2>Escolha seu Pokémon inicial</h2>',
+    '<p>Explore o mato, enfraqueça Pokémon em batalhas por turnos e tente capturá-los.</p>',
+    '<p id="cgStarterLoad" role="status" hidden></p>',
+    '<div class="cg-starters" id="cgStarterChoices"></div>',
+    '<small>Esta aventura tem coleção própria. Seus Pokémon e saldo da Charlotte são preservados.</small>',
+    '</div></div>'
+  ].join('\n');
+  document.body.append(root);
+  G.root = root;
+  G.cv = root.querySelector('.cg-canvas');
+  G.ctx = G.cv.getContext('2d');
+  $('cgCloseBtn').onclick = close;
+  $('cgDexBtn').onclick = () => openPanel('dex');
+  $('cgTeamBtn').onclick = () => openPanel('team');
+  $('cgPanelClose').onclick = closePanel;
+  $('cgPanel').onclick = event => { if (event.target.id === 'cgPanel') closePanel(); };
+  $('cgMuteBtn').onclick = () => {
+    muted = !muted;
+    localStorage.setItem('gremory:captureMute', muted ? '1' : '0');
+    $('cgMuteBtn').textContent = muted ? '🔇' : '🔊';
+  };
+  $('cgMuteBtn').textContent = muted ? '🔇' : '🔊';
+  $('cgThrowBtn').onclick = () => doBattleAction({ type: 'ball' });
+  $('cgRunBtn').onclick = () => doBattleAction({ type: 'run' });
+  $('cgSwitchBtn').onclick = () => openPanel('team');
+  addEventListener('keydown', handleKeyDown);
+  addEventListener('keyup', event => G.keys.delete(event.key.toLowerCase()));
+  addEventListener('blur', stopMovement);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopMovement(); });
+  addEventListener('resize', resize);
+  G.cv.addEventListener('pointerdown', event => {
+    if (overlayOpen()) return;
+    G.cv.setPointerCapture(event.pointerId);
+    if (event.pointerType !== 'mouse') {
+      G.joy = { id: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY };
+    } else G.target = screenToWorld(event.clientX, event.clientY);
+  });
+  G.cv.addEventListener('pointermove', event => {
+    if (G.joy?.id === event.pointerId) { G.joy.x = event.clientX; G.joy.y = event.clientY; }
+    else if (event.buttons & 1 && event.pointerType === 'mouse' && !overlayOpen()) {
+      G.target = screenToWorld(event.clientX, event.clientY);
+    }
+  });
+  const pointerUp = event => {
+    if (G.joy?.id !== event.pointerId) return;
+    if (Math.hypot(G.joy.x - G.joy.x0, G.joy.y - G.joy.y0) < 8) G.target = screenToWorld(event.clientX, event.clientY);
+    G.joy = null;
+  };
+  G.cv.addEventListener('pointerup', pointerUp);
+  G.cv.addEventListener('pointercancel', pointerUp);
+}
+
+function overlayOpen() {
+  return Boolean(G.enc || !$('cgPanel')?.hidden || !$('cgStarter')?.hidden);
+}
+
+function handleKeyDown(event) {
+  if (!G.open) return;
+  const key = event.key.toLowerCase();
+  if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' ','tab','escape'].includes(key)) event.preventDefault();
+  if (key === 'escape') {
+    if (!$('cgPanel').hidden) closePanel();
+    else if (G.enc) doBattleAction({ type: 'run' });
+    else close();
+    return;
+  }
+  if (!$('cgStarter').hidden) return;
+  if (!$('cgPanel').hidden) return;
+  if (G.enc) {
+    if (event.repeat) return;
+    if (/^[1-4]$/.test(key)) doBattleAction({ type: 'move', moveIndex: Number(key) - 1 });
+    if (key === ' ') doBattleAction({ type: 'ball' });
+    return;
+  }
+  if (key === 'c' || key === 'tab') { event.preventDefault(); openPanel('dex'); return; }
+  G.keys.add(key);
+  G.target = null;
+}
+
+function resize() {
+  if (!G.cv) return;
+  G.dpr = Math.min(2, devicePixelRatio || 1);
+  G.w = innerWidth; G.h = innerHeight;
+  G.cv.width = G.w * G.dpr; G.cv.height = G.h * G.dpr;
+  const canvas = $('cgEncCanvas'), bounds = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, bounds.width * G.dpr);
+  canvas.height = Math.max(1, bounds.height * G.dpr);
+}
+const screenToWorld = (x, y) => ({ x: G.px + x - G.w / 2, y: G.py + y - G.h / 2 });
+
+function renderHud() {
+  if (G.root) $('cgCount').textContent = speciesCaught() + '/151 na Pokédex · ' + caughtTotal() + ' obtidos';
+}
+
+function refreshInterface() {
+  renderCard();
+  if (!G.root) return;
+  renderHud();
+  if (!$('cgPanel').hidden) renderPanel();
+  if (G.open && !G.adventure.team.length) renderStarters();
+}
+
+function renderStarters() {
+  stopMovement();
+  $('cgStarter').hidden = false;
+  $('cgStarterLoad').hidden = !G.remoteLoading;
+  $('cgStarterLoad').textContent = G.remoteLoading ? 'Carregando seu progresso salvo…' : '';
+  const container = $('cgStarterChoices');
+  container.replaceChildren();
+  for (const dex of STARTER_DEX) {
+    const species = SPECIES_BY_DEX[dex];
+    const button = el('button', 'cg-starter-choice');
+    button.type = 'button';
+    button.disabled = G.remoteLoading;
+    button.dataset.dex = String(dex);
+    const canvas = el('canvas');
+    canvas.width = 120; canvas.height = 110;
+    drawCreature(canvas.getContext('2d'), species, 60, 55, 1.3, 0);
+    button.append(canvas, el('b', '', species.name), el('small', '', species.types.map(type => TYPES[type].name).join(' / ')));
+    button.onclick = () => chooseStarter(dex);
+    container.append(button);
+  }
+}
+
+function chooseStarter(dex) {
+  if (G.adventure.team.length || G.remoteLoading || !STARTER_DEX.includes(dex)) return;
+  const pokemon = createPokemon(dex, 5);
+  G.adventure.team = [pokemon];
+  const species = SPECIES_BY_DEX[dex];
+  const row = G.dex[species.id] || { count: 0, seen: 0, shiny: 0 };
+  G.dex[species.id] = { ...row, count: row.count + 1, seen: row.seen + 1, firstAt: row.firstAt || Date.now() };
+  $('cgStarter').hidden = true;
+  persist(); renderHud(); renderCard();
+  showToast(species.name + ' está na sua equipe. Vá explorar o mato!');
+}
+
+function openPanel(mode) {
+  if (!G.adventure.team.length) { renderStarters(); return; }
+  if (G.enc?.busy) return;
+  stopMovement();
+  G.panelMode = mode;
+  renderPanel();
+  $('cgPanel').hidden = false;
+}
+
+function closePanel() { $('cgPanel').hidden = true; stopMovement(); }
+
+function pokemonCard(species, pokemon, label, onSelect) {
+  const card = el('div', 'cg-dex-card known');
+  const canvas = el('canvas');
+  canvas.width = 120; canvas.height = 110;
+  drawCreature(canvas.getContext('2d'), species, 60, 55, 1.2, 0, pokemon.shiny);
+  card.append(canvas, el('b', '', species.name));
+  card.append(el('small', '', 'Nv. ' + pokemon.level + ' · HP ' + pokemon.hp + '/' + pokemon.maxHp));
+  const button = el('button', 'cg-btn', label);
+  button.type = 'button'; button.disabled = !pokemon.hp;
+  button.onclick = onSelect; card.append(button);
+  return card;
+}
+
+function renderPanel() {
+  if (!G.root) return;
+  const box = $('cgDex'), tools = $('cgPanelTools');
+  box.replaceChildren(); tools.replaceChildren();
+  $('cgPanelTitle').textContent = G.panelMode === 'team' ? 'Sua equipe' : 'Pokédex de Kanto';
+  if (G.panelMode === 'team') {
+    $('cgPanelStats').textContent = G.adventure.team.length + '/6 na equipe · ' + G.adventure.box.length + ' no PC';
+    const heal = el('button', 'cg-btn primary', 'Descansar e curar a equipe');
+    heal.type = 'button'; heal.disabled = Boolean(G.enc); heal.onclick = () => { healTeam(); renderPanel(); };
+    tools.append(heal);
+    G.adventure.team.forEach((pokemon, index) => {
+      const active = G.enc ? G.enc.battle.player.uid === pokemon.uid : index === 0;
+      const card = pokemonCard(SPECIES_BY_DEX[pokemon.dex], pokemon, active ? 'Ativo' : 'Usar Pokémon', () => selectTeam(index));
+      if (active) card.querySelector('button').disabled = true;
+      box.append(card);
+    });
+    G.adventure.box.forEach((pokemon, index) => {
+      box.append(pokemonCard(SPECIES_BY_DEX[pokemon.dex], pokemon, 'PC → equipe', () => selectBox(index)));
+    });
+    return;
+  }
+  $('cgPanelStats').textContent = speciesCaught() + '/151 espécies · ' + caughtTotal() + ' obtidos';
+  for (const species of SPECIES) {
+    const row = G.dex[species.id] || {}, known = row.count > 0, seen = row.seen > 0;
+    const card = el('div', 'cg-dex-card' + (known ? ' known' : ''));
+    const canvas = el('canvas'); canvas.width = 120; canvas.height = 110;
+    const context = canvas.getContext('2d');
+    if (known || seen) {
+      drawCreature(context, species, 60, 55, 1.2, 0, false);
+      if (!known) { context.globalCompositeOperation = 'source-atop'; context.fillStyle = 'rgba(10,15,15,.7)'; context.fillRect(0,0,120,110); }
+    } else {
+      context.fillStyle = '#64735e'; context.font = '40px monospace'; context.textAlign = 'center'; context.fillText('?',60,65);
+    }
+    card.append(canvas, el('small', '', '#' + String(species.dex).padStart(3, '0')));
+    card.append(el('b', '', known || seen ? species.name : '???'));
+    card.append(el('small', '', known ? species.types.map(type => TYPES[type].name).join(' / ') : seen ? 'Visto, não capturado' : 'Não encontrado'));
+    if (known) card.append(el('span', 'cg-dex-count', '×' + row.count + (row.shiny ? ' · ✦' + row.shiny : '')));
+    box.append(card);
+  }
+}
+
+function healTeam(showMessage = true) {
+  if (G.enc) return;
+  G.adventure.team.forEach(pokemon => { pokemon.hp = pokemon.maxHp; });
+  persist();
+  if (showMessage) showToast('Sua equipe foi curada. Pronta para explorar!');
+}
+
+function selectTeam(index) {
+  const pokemon = G.adventure.team[index];
+  if (!pokemon?.hp) return;
+  closePanel();
+  if (G.enc) doBattleAction({ type: 'switch', pokemon });
+  else { G.adventure.team.splice(index,1); G.adventure.team.unshift(pokemon); persist(); }
+}
+
+function selectBox(index) {
+  if (G.enc) { showToast('Troque os Pokémon do PC fora da batalha.'); return; }
+  const pokemon = G.adventure.box[index];
+  if (!pokemon?.hp) return;
+  if (G.adventure.team.length < TEAM_SIZE) G.adventure.team.push(pokemon);
+  else G.adventure.box.push(G.adventure.team.pop());
+  G.adventure.box.splice(index,1);
+  persist(); renderPanel();
+}
+
+// ---------- encontros no mundo ----------
+function spawnLevel() {
+  const active = nextHealthy(G.adventure.team);
+  return Math.max(2, Math.min(100, (active?.level || 5) - 2 + Math.floor(Math.random() * 5)));
+}
+
+function spawnAround() {
+  if (G.t - G.lastSpawn < 1.2) return;
+  G.lastSpawn = G.t;
+  G.spawns = G.spawns.filter(spawn => Math.hypot(spawn.x-G.px,spawn.y-G.py) < 1400 && G.t-spawn.born < 180);
+  if (G.spawns.length >= 7) return;
+  for (let tries=0; tries<12; tries++) {
+    const angle = Math.random() * Math.PI * 2, distance = 300 + Math.random() * 650;
+    const tx = Math.floor((G.px + Math.cos(angle)*distance)/TILE), ty = Math.floor((G.py + Math.sin(angle)*distance)/TILE);
+    if (solid(tileAt(tx,ty))) continue;
+    const species = pickSpecies(habitatOf(tx,ty,isNight()), Math.random());
+    G.spawns.push({
+      id:G.nextId++, sp:species, x:tx*TILE+TILE/2, y:ty*TILE+TILE/2,
+      born:G.t, shiny:Math.random()<1/4096, level:spawnLevel(), wander:Math.random()*7
+    });
+    break;
+  }
+}
+
+function checkGrassEncounter(distance) {
+  if (G.t < G.encounterCooldown || distance <= 0) return;
+  G.encounterDistance += distance;
+  if (G.encounterDistance < TILE) return;
+  G.encounterDistance %= TILE;
+  const tx=Math.floor(G.px/TILE), ty=Math.floor(G.py/TILE);
+  if (tileAt(tx,ty)!=='tall' || Math.random()>=.18) return;
+  const species=pickSpecies(habitatOf(tx,ty,isNight()),Math.random());
+  startEncounter({
+    id:G.nextId++, sp:species, x:G.px, y:G.py, born:G.t,
+    shiny:Math.random()<1/4096, level:spawnLevel(), wander:0
+  });
+}
+
+function startEncounter(spawn) {
+  if (G.enc || !G.adventure.team.length || G.t < G.encounterCooldown) return;
+  const player = nextHealthy(G.adventure.team);
+  if (!player) { healTeam(); return; }
+  stopMovement();
+  const wild = createPokemon(spawn.sp.dex, spawn.level, { shiny:spawn.shiny });
+  G.enc = { s:spawn, battle:beginBattle(player,wild), busy:false, timer:0 };
+  const row=G.dex[spawn.sp.id]||(G.dex[spawn.sp.id]={count:0,shiny:0,seen:0});
+  row.seen++; persist();
+  $('cgEnc').hidden=false; $('cgEnc').classList.remove('in'); void $('cgEnc').offsetWidth; $('cgEnc').classList.add('in');
+  resize(); renderBattle();
+  setMsg('Um ' + (spawn.shiny ? 'Pokémon brilhante, ' : '') + spawn.sp.name + ' selvagem apareceu!');
+  SFX.encounter();
+}
+
+function setMsg(message) { $('cgEncMsg').textContent = message; }
+
+function statusCard(container, pokemon, wild) {
+  const species = SPECIES_BY_DEX[pokemon.dex];
+  container.replaceChildren();
+  container.className='cg-battle-status';
+  container.append(el('b','', (pokemon.shiny?'✦ ':'') + species.name + (wild?' selvagem':'')));
+  container.append(el('small','', 'Nv. ' + pokemon.level + ' · ' + species.types.map(type=>TYPES[type].name).join(' / ')));
+  const bar=el('progress'); bar.max=pokemon.maxHp; bar.value=pokemon.hp;
+  bar.setAttribute('aria-label','HP de '+species.name); container.append(bar,el('span','','HP '+pokemon.hp+'/'+pokemon.maxHp));
+}
+
+function renderBattle() {
+  const encounter=G.enc;
+  if (!encounter) return;
+  statusCard($('cgPlayerStatus'),encounter.battle.player,false);
+  statusCard($('cgWildStatus'),encounter.battle.wild,true);
+  const moves=$('cgMoves'); moves.replaceChildren();
+  encounter.battle.player.moves.forEach((id,index)=>{
+    const move=MOVES[id], button=el('button','cg-btn cg-move');
+    button.type='button'; button.style.setProperty('--move-color',TYPES[move.type].color);
+    button.append(el('b','',move.name),el('small','',TYPES[move.type].name+' · '+(index+1)));
+    button.disabled=encounter.busy || Boolean(encounter.battle.result);
+    button.onclick=()=>doBattleAction({type:'move',moveIndex:index}); moves.append(button);
+  });
+  for (const id of ['cgThrowBtn','cgSwitchBtn','cgRunBtn']) $(id).disabled=encounter.busy || Boolean(encounter.battle.result);
+}
+
+function saveBattlePlayer(player) {
+  const index=G.adventure.team.findIndex(pokemon=>pokemon.uid===player.uid);
+  if (index>=0) G.adventure.team[index]=player;
+}
+
+function doBattleAction(action) {
+  const encounter=G.enc;
+  if (!encounter || encounter.busy || !$('cgPanel').hidden) return;
+  const battle=takeTurn(encounter.battle,action);
+  if (battle===encounter.battle) return;
+  encounter.busy=true; encounter.battle=battle;
+  saveBattlePlayer(battle.player);
+  // A captura é salva antes da animação terminar, para sobreviver a recarregar a página.
+  if (battle.result==='caught') recordCapture(encounter);
+  if (action.type==='switch') {
+    const index=G.adventure.team.findIndex(pokemon=>pokemon.uid===battle.player.uid);
+    if (index>0) G.adventure.team.unshift(G.adventure.team.splice(index,1)[0]);
+  }
+  persist(); renderBattle(); setMsg(battle.log.join(' '));
+  if (action.type==='ball') SFX.throw(); else tone(130,.12,{type:'square',g:.025});
+  encounter.timer=setTimeout(()=>{
+    if (G.enc!==encounter) return;
+    if (battle.result==='fainted') {
+      const next=nextHealthy(G.adventure.team);
+      if (next) {
+        encounter.battle={...battle,player:next,result:null};
+        setMsg('Vai, '+SPECIES_BY_DEX[next.dex].name+'!'); encounter.busy=false; renderBattle(); return;
+      }
+      finishBattle('defeat'); return;
+    }
+    if (battle.result) { finishBattle(battle.result); return; }
+    encounter.busy=false; renderBattle();
+  },battle.result?1400:850);
+}
+
+function recordCapture(encounter) {
+  if (encounter.caughtRecorded) return;
+  const species=encounter.s.sp;
+  const row=G.dex[species.id];
+  row.count++; if (encounter.s.shiny) row.shiny++;
+  if (!row.firstAt) row.firstAt=Date.now();
+  G.adventure=addCaughtPokemon(G.adventure,encounter.battle.wild);
+  encounter.caughtRecorded=true;
+}
+
+function finishBattle(result) {
+  const encounter=G.enc;
+  if (!encounter) return;
+  clearTimeout(encounter.timer);
+  const species=encounter.s.sp;
+  G.spawns=G.spawns.filter(spawn=>spawn.id!==encounter.s.id);
+  G.enc=null; $('cgEnc').hidden=true; G.encounterCooldown=G.t+3; G.encounterDistance=0;
+  stopMovement();
+  if (result==='caught') {
+    recordCapture(encounter);
+    SFX.caught(); showToast(species.name+' capturado! '+(G.adventure.team.length>=TEAM_SIZE?'Confira a equipe e o PC.':'Entrou na sua equipe.'));
+  } else if (result==='victory') showToast('Você venceu! Seu Pokémon ganhou experiência.');
+  else if (result==='defeat') {
+    G.px=0; G.py=0; healTeam(false); SFX.fail();
+    showToast('Sua equipe desmaiou. Você voltou ao início e seus Pokémon foram curados.');
+  } else showToast('Você fugiu do encontro.');
+  persist(); renderHud(); renderCard();
+}
+
+function drawEncounter() {
+  if (!G.enc) return;
+  const canvas=$('cgEncCanvas'), context=canvas.getContext('2d'), d=G.dpr;
+  const width=canvas.width/d, height=canvas.height/d;
+  context.setTransform(d,0,0,d,0,0); context.clearRect(0,0,width,height);
+  const scale=Math.max(.8,Math.min(2.7,width/220,height/130));
+  const battle=G.enc.battle;
+  context.fillStyle='rgba(122,162,85,.28)';
+  context.beginPath(); context.ellipse(width*.72,height*.34,width*.22,20,0,0,Math.PI*2); context.fill();
+  context.beginPath(); context.ellipse(width*.27,height*.79,width*.24,24,0,0,Math.PI*2); context.fill();
+  drawCreature(context,SPECIES_BY_DEX[battle.wild.dex],width*.72,height*.28,scale,G.t,battle.wild.shiny);
+  drawCreature(context,SPECIES_BY_DEX[battle.player.dex],width*.27,height*.68,scale*1.2,G.t,battle.player.shiny,true);
+}
 
 // ---------- mundo ----------
 const mix=(a,b,k)=>{const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)],A=p(a),B=p(b);return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')})`};
@@ -191,7 +623,7 @@ function drawPlayer(){const c=G.ctx,x=G.w/2,y=G.h/2,step=Math.sin(G.walk*10),mov
  c.fillStyle='#1a1420';const fx=G.face*3;c.fillRect(fx-4,-45+by,2.5,3);c.fillRect(fx+2,-45+by,2.5,3);
  c.fillStyle='#d5455f';c.beginPath();c.arc(-G.face*13,-24+by,5,0,7);c.fill();c.fillStyle='#f3eef1';c.beginPath();c.arc(-G.face*13,-22+by,5,0,Math.PI);c.fill();c.restore()}
 
-function update(dt){G.t+=dt;if(G.enc){updateEncounter(dt);return}
+function update(dt){G.t+=dt;if(overlayOpen())return;const previousX=G.px,previousY=G.py;
  let ix=0,iy=0;const k=G.keys;if(k.has('a')||k.has('arrowleft'))ix--;if(k.has('d')||k.has('arrowright'))ix++;if(k.has('w')||k.has('arrowup'))iy--;if(k.has('s')||k.has('arrowdown'))iy++;
  if(G.joy){const dx=G.joy.x-G.joy.x0,dy=G.joy.y-G.joy.y0,m=Math.hypot(dx,dy);if(m>8){ix=dx/Math.max(54,m)*Math.min(1,m/54)*1.0;iy=dy/Math.max(54,m)*Math.min(1,m/54);const n=Math.hypot(ix,iy);if(n>0){ix/=Math.max(1,n);iy/=Math.max(1,n)}}}
  if(!ix&&!iy&&G.target){const dx=G.target.x-G.px,dy=G.target.y-G.py,m=Math.hypot(dx,dy);if(m<6)G.target=null;else{ix=dx/m;iy=dy/m}}
@@ -200,25 +632,119 @@ function update(dt){G.t+=dt;if(G.enc){updateEncounter(dt);return}
  const nx=G.px+G.vx*dt,ny=G.py+G.vy*dt,free=(x,y)=>!solid(tileAt(Math.floor(x/TILE),Math.floor(y/TILE)));
  if(free(nx,G.py)&&free(nx+(ix>0?10:-10),G.py))G.px=nx;else G.target=null;if(free(G.px,ny)&&free(G.px,ny+(iy>0?6:-6)))G.py=ny;else G.target=null;
  if(n){G.walk+=dt*run;G.stepAcc+=dt*run;if(G.stepAcc>.32){G.stepAcc=0;SFX.step()}}
+ checkGrassEncounter(Math.hypot(G.px-previousX,G.py-previousY));
+ if(G.enc)return;
  spawnAround();
- for(const s of G.spawns){s.x+=Math.cos(G.t*.7+s.wander)*.15;if(Math.hypot(s.x-G.px,s.y-G.py)<34){startEncounter(s);break}
+ for(const s of G.spawns){s.x+=Math.cos(G.t*.7+s.wander)*.15;if(G.t>=G.encounterCooldown&&Math.hypot(s.x-G.px,s.y-G.py)<34){startEncounter(s);break}
   if(!s.announced&&Math.hypot(s.x-G.px,s.y-G.py)<420){s.announced=true;if(s.sp.rarity!=='comum'){SFX.appear();showToast(`${s.shiny?'✦ ':''}${RARITY[s.sp.rarity].name} por perto!`)}}}}
 function frame(now){if(!G.open)return;const dt=Math.min(.05,(now-(G.last||now))/1000);G.last=now;update(dt);drawWorld();drawEncounter();G.raf=requestAnimationFrame(frame)}
 
-function open(){build();G.open=true;G.root.hidden=false;document.body.classList.add('cg-lock');resize();renderHud();G.last=0;cancelAnimationFrame(G.raf);G.raf=requestAnimationFrame(frame);
- const fs=G.root.requestFullscreen||G.root.webkitRequestFullscreen;if(fs&&matchMedia('(pointer:coarse)').matches)try{fs.call(G.root).catch?.(()=>{})}catch{}
- if(!G.spawns.length)G.lastSpawn=-9;setTimeout(()=>{const h=G.root.querySelector('#cgHint');h.classList.add('fade')},6000);
- if(matchMedia('(pointer:coarse)').matches)G.root.querySelector('#cgHint').textContent='Arraste o dedo para andar · toque para ir até um lugar · encoste nas criaturas'}
-function close(){G.open=false;cancelAnimationFrame(G.raf);if(G.enc){G.enc=null;G.root.querySelector('#cgEnc').hidden=true}G.root.hidden=true;document.body.classList.remove('cg-lock');G.keys.clear();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});renderCard()}
 
-// ---------- cartão na aba ----------
-function renderCard(){const box=document.getElementById('cgCard');if(!box)return;const prev=box.querySelector('.cg-card-preview');const total=caughtTotal(),sp=speciesCaught();box.querySelector('#cgCardStats').textContent=total?`${total} capturas · ${sp}/${SPECIES.length} espécies`:'Nenhuma captura ainda';
- if(prev&&!prev.dataset.drawn){prev.dataset.drawn='1';const cv=prev.querySelector('canvas'),c=cv.getContext('2d');let t=0;const showcase=['brasilho','gotinho','brotim','sombrio','faiscara','gremorinho'].map(id=>SP[id]);const loop=()=>{if(!cv.isConnected)return;t+=1/60;c.clearRect(0,0,cv.width,cv.height);showcase.forEach((s,i)=>{const x=40+i*((cv.width-80)/(showcase.length-1));drawCreature(c,s,x,cv.height/2+6,.95,t+i,false)});if(document.querySelector('[data-view="pokemon"].active')&&!G.open)requestAnimationFrame(loop);else setTimeout(()=>requestAnimationFrame(loop),400)};loop()}}
-function mountCard(){const view=document.querySelector('[data-view="pokemon"]');if(!view||document.getElementById('cgCard'))return;const head=view.querySelector('.section-head');const card=el('article','panel cg-card');card.id='cgCard';
- card.innerHTML=`<div class="cg-card-copy"><span class="tag">NOVO · JOGO ORIGINAL</span><h3>Caçada Gremory</h3><p class="muted">Explore um mundo aberto em tela cheia, encontre criaturas originais e capture com a orbe. WASD e mouse no PC, joystick no celular.</p><small id="cgCardStats" class="cg-card-stats"></small><div class="cg-card-actions"><button type="button" class="btn primary" id="cgPlayBtn">▶ Jogar em tela cheia</button><button type="button" class="btn" id="cgCardDex">Coleção</button></div></div><div class="cg-card-preview"><canvas width="520" height="120" aria-hidden="true"></canvas></div>`;
- head.after(card);card.querySelector('#cgPlayBtn').onclick=open;card.querySelector('#cgCardDex').onclick=()=>{open();setTimeout(()=>{renderPanel();G.root.querySelector('#cgPanel').hidden=false},50)};renderCard()}
+function open() {
+  build(); G.open=true; G.root.hidden=false; document.body.classList.add('cg-lock');
+  resize(); renderHud(); stopMovement(); G.last=0;
+  cancelAnimationFrame(G.raf); G.raf=requestAnimationFrame(frame);
+  if (!G.adventure.team.length) renderStarters();
+  const fullscreen=G.root.requestFullscreen||G.root.webkitRequestFullscreen;
+  if (fullscreen&&matchMedia('(pointer:coarse)').matches) {
+    try { fullscreen.call(G.root).catch?.(()=>{}); } catch {}
+  }
+  if (!G.spawns.length) G.lastSpawn=-9;
+  const hint=$('cgHint');
+  hint.classList.remove('fade');
+  hint.textContent=matchMedia('(pointer:coarse)').matches
+    ? 'Arraste para andar · explore o mato · toque em um Pokémon para batalhar'
+    : 'WASD/setas para andar · explore o mato · encoste nos Pokémon para batalhar';
+  setTimeout(()=>hint.classList.add('fade'),7000);
+}
 
-function init(){mountCard();loadLocal();renderCard();let tries=0;const hook=()=>{try{if(getApps().length){onAuthStateChanged(getAuth(getApp()),u=>{G.uid=u?.uid||'';loadLocal();renderCard();loadRemote().then(renderCard)});return}}catch{}if(++tries<40)setTimeout(hook,500)};hook()
- if(/[?&]cgdebug/.test(location.search))window.__cg={G,open,SPECIES,startEncounter}}
-if(document.readyState==='loading')addEventListener('DOMContentLoaded',()=>setTimeout(init,400));else setTimeout(init,400);
+function close() {
+  G.open=false; cancelAnimationFrame(G.raf); stopMovement();
+  if (G.enc?.battle.result==='caught') finishBattle('caught');
+  if (G.enc) {
+    clearTimeout(G.enc.timer); saveBattlePlayer(G.enc.battle.player); G.enc=null; $('cgEnc').hidden=true;
+  }
+  closePanel(); $('cgStarter').hidden=true; G.root.hidden=true;
+  document.body.classList.remove('cg-lock');
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+  if (G.adventure.team.length) persist();
+  renderCard();
+}
+
+function renderCard() {
+  const card=document.getElementById('cgCard');
+  if (!card) return;
+  card.querySelector('#cgCardStats').textContent=speciesCaught()+'/151 na Pokédex · '+caughtTotal()+' obtidos';
+  const preview=card.querySelector('.cg-card-preview');
+  if (preview.dataset.drawn) return;
+  preview.dataset.drawn='1';
+  const canvas=preview.querySelector('canvas'), context=canvas.getContext('2d');
+  const showcase=[1,4,7,25,133,150].map(dex=>SPECIES_BY_DEX[dex]);
+  preloadSprites(showcase);
+  let time=0;
+  const draw=()=>{
+    if (!canvas.isConnected) return;
+    time+=1/60; context.clearRect(0,0,canvas.width,canvas.height);
+    showcase.forEach((species,index)=>drawCreature(context,species,42+index*(canvas.width-84)/5,canvas.height/2+6,.85,time+index));
+    if (document.querySelector('[data-view="pokemon"].active')&&!G.open) requestAnimationFrame(draw);
+    else setTimeout(()=>requestAnimationFrame(draw),400);
+  };
+  draw();
+}
+
+function mountCard() {
+  const view=document.querySelector('[data-view="pokemon"]');
+  if (!view||document.getElementById('cgCard')) return;
+  const card=el('article','panel cg-card'); card.id='cgCard';
+  card.innerHTML=[
+    '<div class="cg-card-copy"><span class="tag">KANTO · BATALHAS POR TURNOS</span><h3>Pokémon</h3>',
+    '<p class="muted">Escolha seu inicial, explore o mato, enfrente Pokémon selvagens e complete a Pokédex.',
+    ' Sprites em pixel art, golpes, captura e equipe de até seis Pokémon.</p>',
+    '<small id="cgCardStats" class="cg-card-stats"></small><div class="cg-card-actions">',
+    '<button type="button" class="btn primary" id="cgPlayBtn">▶ Jogar Pokémon</button>',
+    '<button type="button" class="btn" id="cgCardDex">Pokédex</button></div>',
+    '<small class="cg-campaign-note">Aventura com coleção própria, salva neste aparelho e sincronizada com sua conta quando disponível.</small></div>',
+    '<div class="cg-card-preview"><canvas width="520" height="120" aria-hidden="true"></canvas></div>'
+  ].join('');
+  view.querySelector('.section-head').after(card);
+  card.querySelector('#cgPlayBtn').onclick=open;
+  card.querySelector('#cgCardDex').onclick=()=>{open();if(G.adventure.team.length)openPanel('dex');};
+  renderCard();
+}
+
+function init() {
+  loadLocal(); mountCard(); renderCard();
+  preloadSprites(STARTER_DEX.map(dex=>SPECIES_BY_DEX[dex]));
+  onSpritesReady(()=>{
+    if (!G.root||!G.open) return;
+    if (!$('cgStarter').hidden) renderStarters();
+    if (!$('cgPanel').hidden) renderPanel();
+  });
+  let tries=0;
+  const hookAuth=()=>{
+    try {
+      if (getApps().length) {
+        onAuthStateChanged(getAuth(getApp()),user=>{
+          const uid=user?.uid||'';
+          if (uid!==G.uid) {
+            if (G.open) close();
+            clearTimeout(G.save); G.authEpoch++; G.uid=uid; G.remoteReady=false; G.remoteLoading=false;
+            G.spawns=[]; G.px=0; G.py=0;
+            loadLocal(); refreshInterface();
+          }
+          loadRemote();
+        });
+        return;
+      }
+    } catch {}
+    if (++tries<40) setTimeout(hookAuth,500);
+  };
+  hookAuth();
+  if (/[?&]cgdebug/.test(location.search)) {
+    window.__cg={G,open,close,SPECIES,startEncounter,chooseStarter,doBattleAction,openPanel,checkGrassEncounter,tileAt};
+  }
+}
+if (document.readyState==='loading') addEventListener('DOMContentLoaded',()=>setTimeout(init,400));
+else setTimeout(init,400);
 export {SPECIES,drawCreature,open};
+
