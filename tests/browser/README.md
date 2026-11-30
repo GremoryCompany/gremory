@@ -15,3 +15,12 @@ PLAYWRIGHT_MODULE=/tmp/gremory-browser-tools/node_modules/playwright-core FIREBA
 ```
 
 Add `EXPECT_BLOCKED=1` to reproduce the previous CSP: it rejects Firebase long-poll scripts, no request reaches the simulated server and the operation times out. The normal run must complete reads and both writes, with no CSP errors. Long polling is forced only inside this regression test; production retains both SDK transports. The test does not verify production credentials, Firebase rules, or the user's physical phone/Wi-Fi.
+
+## Aventura Pokémon
+
+`node tests/browser/pokemon-adventure.cjs` testa o jogo real em Chromium instalado, sem dependências de teste adicionais. No Windows, o padrão é o Google Chrome; use `CHROMIUM_PATH` para outro executável. `POKEMON_SCREENSHOTS` altera a pasta das capturas de tela.
+
+O teste verifica inicial, movimento, encontro no mato, turnos, clique duplo, captura, troca, fuga, vitória/XP, derrota/cura, Pokédex e persistência após recarregar, em computador, celular e paisagem. O Firebase é simulado e as sprites de teste vêm de `tests/fixtures/pokemon`: nenhum usuário, saldo ou dado de produção é acessado.
+
+O jogo continua usando `captureDex` para a própria coleção. A verificação não confirma a sincronização com uma conta real do Firebase nem substitui um teste em iPhone físico.
+

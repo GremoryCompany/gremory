@@ -1,5 +1,10 @@
-const CACHE='gremory-v18-20261031-community-v8';
+const CACHE='gremory-v19-20261130-pokemon-01';
 const CORE=[
+  '/assets/css/capture.css?v=20261130-pokemon-01',
+  '/assets/js/capture.js?v=20261130-pokemon-01',
+  '/assets/js/pokemon-data.js',
+  '/assets/js/pokemon-battle.js',
+  '/assets/js/pokemon-sprites.js',
   '/',
   '/index.html',
   '/assets/css/app.css?v=20261031-community-v8',
@@ -25,3 +30,4 @@ self.addEventListener('fetch',e=>{
   if(u.pathname.endsWith('.js')||u.pathname.endsWith('.css')||u.pathname.startsWith('/assets/audio/custom/')){e.respondWith(fetch(r).then(x=>{if(x.ok)caches.open(CACHE).then(c=>c.put(r,x.clone()));return x}).catch(()=>caches.match(r)));return}
   e.respondWith(caches.match(r).then(hit=>{const fresh=fetch(r).then(x=>{if(x.ok)caches.open(CACHE).then(c=>c.put(r,x.clone()));return x}).catch(()=>hit);return hit||fresh}))
 });
+
