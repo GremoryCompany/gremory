@@ -324,7 +324,7 @@ class Race{
     this.stats=carStats(o.me.model,o.me.upgrades);this.me=o.me;
     // No solo o jogador larga atrás dos bots; online, os humanos largam na frente.
     const solo=o.mode==='solo',slot=solo?o.bots:Math.max(0,o.grid.indexOf(o.me.id));const g=this.gridPos(slot);
-    this.p={z:g.z,x:g.x,speed:0,nitro:1,lap:0,lapStart:0,lastLap:0,bestLap:0,finished:false,finishTime:0,steer:0,brake:false,boost:false,offroad:false,bump:0};
+    this.p={z:g.z,x:g.x,speed:0,nitro:1,lap:0,lapStart:0,lastLap:0,bestLap:0,finished:false,finishTime:0,steer:0,brake:false,boost:false,offroad:false,bump:0,drift:0};
     const r=rng(hashStr(o.seed));this.bots=[];const names=[...BOT_NAMES].sort(()=>r()-.5);
     for(let i=0;i<o.bots;i++){const slotB=solo?i:o.grid.length+i,gp=this.gridPos(slotB),ids=Object.keys(MODELS),model=ids[Math.floor(r()*ids.length)],paint=PAINTS[Math.floor(r()*PAINTS.length)];
       const diff=DIFFICULTY[o.diff]||DIFFICULTY.normal,skill=.94+r()*.1;
@@ -359,14 +359,19 @@ class Race{
     const auto=p.finished,seg=this.segAt(p.z),pct=p.speed/MAX_SPEED,dx=dt*2*pct;
     let left=inp.left,right=inp.right,up=inp.up,down=inp.down,nitro=inp.nitro;
     if(auto){left=p.x>.1;right=p.x<-.1;up=p.speed<st.top*.5;down=false;nitro=false}
-    if(left)p.x-=dx;else if(right)p.x+=dx;
+    // Drift: freio + direção em alta velocidade. Escorrega, perde pouca velocidade e enche o nitro.
+    const drifting=!auto&&down&&(left||right)&&pct>.38&&!p.offroad;
+    p.drift=lerp(p.drift||0,drifting?(left?-1:1):0,drifting?.14:.08);
+    const dk=drifting?1.3:1;
+    if(left)p.x-=dx*dk;else if(right)p.x+=dx*dk;
     p.steer=lerp(p.steer,left?-1:right?1:0,.2);
-    p.x-=dx*pct*seg.curve*CENTRIFUGAL/st.grip;
+    p.x-=dx*pct*seg.curve*CENTRIFUGAL/st.grip*(drifting?.5:1);
     p.boost=nitro&&p.nitro>0&&p.speed>MAX_SPEED*.1;
-    if(p.boost)p.nitro=Math.max(0,p.nitro-dt*.32/st.nitroCap);else p.nitro=Math.min(1,p.nitro+dt*.045);
+    if(p.boost)p.nitro=Math.max(0,p.nitro-dt*.32/st.nitroCap);else p.nitro=Math.min(1,p.nitro+dt*(drifting?.2:.045));
     const top=st.top*(p.boost?1.22:1),acc=st.accel*(p.boost?1.9:1);
     p.brake=down;
-    if(up)p.speed+=acc*dt;else if(down)p.speed-=MAX_SPEED*dt;else p.speed-=MAX_SPEED/5*dt;
+    if(drifting){p.speed-=MAX_SPEED*.14*dt;if(up)p.speed+=acc*.45*dt}
+    else if(up)p.speed+=acc*dt;else if(down)p.speed-=MAX_SPEED*dt;else p.speed-=MAX_SPEED/5*dt;
     if(p.speed>top)p.speed=Math.max(top,p.speed-MAX_SPEED*.5*dt);
     p.offroad=Math.abs(p.x)>1;
     if(p.offroad){if(p.speed>MAX_SPEED/4)p.speed-=MAX_SPEED/2*dt*(1.05-st.grip*.35);
@@ -466,12 +471,29 @@ window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
 window.addEventListener('blur',()=>{for(const k in input)input[k]=false});
 
 let loopRaf=0;
+function make3d(race){
+  if(!race||race.r3d||!C3||!R3D||/[?&]gr2d/.test(location.search))return;
+  try{
+    let gl=$('grGl');if(!gl){gl=document.createElement('canvas');gl.id='grGl';gl.className='gr-gl';$('grCanvas').before(gl)}
+    race.r3d=R3D.createRace3D({race,C3,SPR,SEG,ROAD_W,MAX_SPEED,RUMBLE,touch:isTouch(),canvas:gl,layers:race.layers});
+    $('grStage').classList.add('gr-3d');
+  }catch(e){console.warn('[racing] 3D indisponível na corrida',e);race.r3d=null;$('grGl')?.remove();$('grStage')?.classList.remove('gr-3d')}
+}
+// Camada 2D por cima do 3D: linhas de velocidade, vinheta e aviso de drift.
+function overlay3d(c,w,h,info,race){
+  c.clearRect(0,0,w,h);
+  if(info.boost||info.pct>.85){const k=info.boost?1:Math.min(1,(info.pct-.85)/.3);c.save();c.globalAlpha=.22*k;c.strokeStyle='#e4f3ff';c.lineWidth=Math.max(1.5,w/700);for(let i=0;i<(info.boost?26:12);i++){const a=Math.random()*Math.PI*2,m=Math.min(w,h),r1=m*(.32+Math.random()*.15),r2=r1+m*(.25+Math.random()*.3);c.beginPath();c.moveTo(w/2+Math.cos(a)*r1*1.4,h*.46+Math.sin(a)*r1);c.lineTo(w/2+Math.cos(a)*r2*1.4,h*.46+Math.sin(a)*r2);c.stroke()}c.restore()}
+  const vg=c.createRadialGradient(w/2,h*.5,Math.min(w,h)*.35,w/2,h*.5,Math.max(w,h)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,info.boost?'rgba(10,30,80,.45)':'rgba(0,0,0,.38)');c.fillStyle=vg;c.fillRect(0,0,w,h);
+  if(info.drift>.05){const m=Math.min(w,h);c.save();c.globalAlpha=info.drift;c.font=`900 ${Math.round(m*.06)}px system-ui,sans-serif`;c.textAlign='center';c.fillStyle='#efc982';c.shadowColor='#ff6b82';c.shadowBlur=18;c.fillText('DRIFT',w/2,h*.22);c.font=`800 ${Math.round(m*.03)}px system-ui,sans-serif`;c.fillStyle='#bfe3ff';c.shadowBlur=8;c.fillText('+ NITRO',w/2,h*.22+m*.05);c.restore()}
+}
 function startLoop(){
   const cv=$('grCanvas'),c=cv.getContext('2d');let last=performance.now(),acc=0;
-  const resize=()=>{const dpr=Math.min(window.devicePixelRatio||1,isTouch()?1.5:2),r=cv.getBoundingClientRect();cv.width=Math.max(320,Math.round(r.width*dpr));cv.height=Math.max(200,Math.round(r.height*dpr));c.imageSmoothingEnabled=true;$('grRotate')?.classList.toggle('show',isTouch()&&r.height>r.width)};
+  make3d(S.race);
+  const resize=()=>{S.race?.r3d?.resize();const dpr=Math.min(window.devicePixelRatio||1,isTouch()?1.5:2),r=cv.getBoundingClientRect();cv.width=Math.max(320,Math.round(r.width*dpr));cv.height=Math.max(200,Math.round(r.height*dpr));c.imageSmoothingEnabled=true;$('grRotate')?.classList.toggle('show',isTouch()&&r.height>r.width)};
   resize();window.addEventListener('resize',resize);S.stageResize=resize;
   const frame=now=>{const race=S.race;if(!race){loopRaf=0;return}let dt=Math.min(.1,(now-last)/1000);last=now;acc+=dt;let n=0;while(acc>=STEP&&n<8){race.update(STEP);acc-=STEP;n++}if(n>=8)acc=0;
-    race.render(c,cv.width,cv.height);
+    if(race.r3d){let info=null;try{info=race.r3d.render(dt)}catch(e){console.warn('[racing] 3D falhou, voltando ao 2D',e);try{race.r3d.dispose()}catch{}race.r3d=null;$('grGl')?.remove();$('grStage')?.classList.remove('gr-3d')}if(info)overlay3d(c,cv.width,cv.height,info,race);else race.render(c,cv.width,cv.height)}
+    else race.render(c,cv.width,cv.height);
     race.hudT-=dt;if(race.hudT<=0){race.hudT=.08;updateHud(race)}
     if(race.mode==='online'){race.sendT-=dt;if(race.sendT<=0){race.sendT=.1;sendState(race)}}
     if(race.p.finished&&!race.results){const humans=race.opponents().filter(o=>o.remote&&!o.gone);if(race.finishWait>(humans.every(o=>o.finished)?2.2:22))showResults(race)}
@@ -520,6 +542,7 @@ function startRace(o){
 }
 function closeRace(toHub){
   const race=S.race;S.race=null;Sound.silence();cancelAnimationFrame(loopRaf);loopRaf=0;
+  if(race?.r3d){try{race.r3d.dispose()}catch{}race.r3d=null}$('grGl')?.remove();$('grStage')?.classList.remove('gr-3d');
   if(S.stageResize)window.removeEventListener('resize',S.stageResize);
   const stage=$('grStage');if(stage)stage.hidden=true;document.body.classList.remove('gr-playing');
   const fsEl=document.fullscreenElement||document.webkitFullscreenElement;if(fsEl)(document.exitFullscreen||document.webkitExitFullscreen)?.call(document)?.catch?.(()=>{});
@@ -697,8 +720,8 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261129-3d-02';
-function load3d(){import('./car3d.js?v='+(/[?&]grdebug/.test(location.search)?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub()}).catch(e=>console.warn('[racing] 3D indisponível',e))}
+const CAR3D_VER='20261129-3d-02',RACE3D_VER='20261201-r3d-01';let R3D=null;
+function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
   try{onAuthStateChanged(fb().auth,u=>onUser(u).catch(e=>console.warn('[racing]',e)))}catch(e){console.warn('[racing] firebase',e);onUser(null)}
