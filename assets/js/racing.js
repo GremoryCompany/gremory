@@ -720,7 +720,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261129-3d-02',RACE3D_VER='20261201-r3d-01';let R3D=null;
+const CAR3D_VER='20261129-3d-02',RACE3D_VER='20261201-r3d-02';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
