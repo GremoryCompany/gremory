@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gremory</string>
+    <string name="choose_file">Escolher arquivo</string>
+    <string name="exit_hint">Toque em voltar de novo para sair</string>
+</resources>

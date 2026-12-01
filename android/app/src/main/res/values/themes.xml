@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gremory_bg">#09090D</color>
+    <color name="gremory_wine">#2A0E18</color>
+
+    <style name="Theme.Gremory" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/gremory_bg</item>
+        <item name="android:statusBarColor">@color/gremory_bg</item>
+        <item name="android:navigationBarColor">@color/gremory_bg</item>
+        <item name="colorPrimary">@color/gremory_wine</item>
+        <item name="colorAccent">#D5455F</item>
+    </style>
+
+    <style name="Theme.Gremory.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/gremory_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.Gremory</item>
+    </style>
+</resources>

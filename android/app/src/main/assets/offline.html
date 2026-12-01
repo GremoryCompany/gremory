@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sem conexão</title>
+<style>
+  html,body{margin:0;height:100%;background:#09090d;color:#f4eef1;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,rgba(213,69,95,.22),transparent 55%),#09090d}
+  main{text-align:center;padding:28px;max-width:340px}
+  .mark{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#3a1426,#16080e);box-shadow:0 0 40px rgba(213,69,95,.35);animation:pulse 2.4s ease-in-out infinite;font-size:40px}
+  h1{font-size:22px;margin:0 0 8px}
+  p{color:#bfb3ba;line-height:1.5;margin:0 0 22px}
+  button{border:0;border-radius:14px;padding:14px 26px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#d5455f,#8f2a52);box-shadow:0 10px 26px rgba(213,69,95,.35)}
+  button:active{transform:scale(.96)}
+  @keyframes pulse{50%{box-shadow:0 0 70px rgba(213,69,95,.6);transform:scale(1.04)}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mark">✦</div>
+  <h1>Sem conexão</h1>
+  <p>A Gremory precisa de internet. Confira o Wi-Fi ou os dados móveis e tente de novo.</p>
+  <button onclick="location.href='https://gremory2.vercel.app/'">Tentar de novo</button>
+</main>
+</body>
+</html>

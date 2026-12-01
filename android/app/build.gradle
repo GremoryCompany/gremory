@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ciVersionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+def keystorePath = System.getenv('GREMORY_KEYSTORE')
+
+android {
+    namespace 'com.gremory.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.gremory.app'
+        minSdk 24
+        targetSdk 34
+        versionCode ciVersionCode
+        versionName "1.0.${ciVersionCode}"
+        buildConfigField 'String', 'SITE_URL', '"https://gremory2.vercel.app/"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('GREMORY_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('GREMORY_KEY_ALIAS') ?: 'gremory'
+                keyPassword System.getenv('GREMORY_KEY_PASSWORD') ?: System.getenv('GREMORY_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+}
