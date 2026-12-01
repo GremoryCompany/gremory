@@ -120,3 +120,20 @@ body.fx-theme-gold::before{background:radial-gradient(circle at 12% 0%,rgba(217,
 @keyframes fx-storm{0%,86%,100%{box-shadow:0 0 30px rgba(110,166,255,.25)}88%{box-shadow:0 0 60px rgba(200,225,255,.9)}90%{box-shadow:0 0 20px rgba(110,166,255,.2)}92%{box-shadow:0 0 70px rgba(220,235,255,.95)}}
 @keyframes fx-firefly{0%{transform:translate(0,0);opacity:0}10%{opacity:.8}50%{transform:translate(var(--drift),50vh);opacity:.3}70%{opacity:.9}100%{transform:translate(calc(var(--drift) * -1),105vh);opacity:0}}
 @media(prefers-reduced-motion:reduce){.store-preview,[class*="fx-"] *{animation:none!important}}
+
+/* ---- Baixar app Android ---- */
+.app-get{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;margin:0 0 16px;padding:18px!important;background:radial-gradient(circle at 0% 50%,rgba(213,69,95,.22),transparent 55%),linear-gradient(135deg,#17101a,#0f0d13)!important;border-color:rgba(239,201,130,.22)!important;animation:appGetIn .45s cubic-bezier(.2,1,.3,1) both}
+.app-get-icon{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;background:radial-gradient(circle,#3a1426,#16080e);box-shadow:0 0 30px rgba(213,69,95,.35);animation:appGetGlow 3s ease-in-out infinite}
+.app-get-icon img{width:52px;height:52px}
+.app-get-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.app-get-copy strong{font-size:18px}.app-get-copy small{color:var(--muted)}
+.app-get-actions{display:flex;flex-direction:column;align-items:center;gap:6px}
+.app-get-help{grid-column:1/-1;margin:4px 0 0;padding-left:20px;color:#d9ced4;line-height:1.7}
+.app-get.compact{padding:14px!important}
+.app-get-out{animation:appGetOut .25s ease both}
+@keyframes appGetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes appGetOut{to{opacity:0;transform:scale(.97)}}
+@keyframes appGetGlow{50%{box-shadow:0 0 46px rgba(213,69,95,.55)}}
+@media(max-width:640px){.app-get{grid-template-columns:auto 1fr}.app-get-actions{grid-column:1/-1;flex-direction:row;justify-content:space-between}.app-get-actions .btn{flex:1}}
+html.in-app .app-get{display:none!important}
+.app-get a.btn{text-decoration:none;color:#fff!important;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px}

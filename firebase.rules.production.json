@@ -176,6 +176,19 @@
           "$uid": {
             ".write": "auth != null && (auth.uid === $uid || root.child('rpgRooms').child($code).child('meta').child('ownerUid').val() === auth.uid)"
           }
+        },
+        "map": {
+          "tokens": {
+            "$tid": {
+              ".write": "auth != null && (root.child('rpgRooms').child($code).child('meta').child('ownerUid').val() === auth.uid || (root.child('rpgRooms').child($code).child('members').child(auth.uid).exists() && (data.exists() ? data.child('owner').val() === auth.uid : newData.child('owner').val() === auth.uid) && (!newData.exists() || newData.child('owner').val() === auth.uid)))",
+              ".validate": "!newData.exists() || (newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('label').isString() && newData.child('label').val().length <= 24)"
+            }
+          },
+          "ping": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rpgRooms').child($code).child('members').child(auth.uid).exists()"
+            }
+          }
         }
       }
     },
