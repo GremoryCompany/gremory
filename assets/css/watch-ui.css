@@ -1,0 +1,63 @@
+/* Watch Party — clima de cinema */
+.wc-frame{position:relative;padding:34px 26px 18px;border-radius:24px;background:radial-gradient(ellipse at 50% 0%,rgba(239,201,130,.14),transparent 60%),linear-gradient(180deg,#1a0c12,#0b0709);border:1px solid rgba(239,201,130,.18);box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden;isolation:isolate}
+.wc-frame::after{content:"";position:absolute;left:10%;right:10%;bottom:-30px;height:60px;background:radial-gradient(ellipse,rgba(213,69,95,.35),transparent 70%);filter:blur(10px);z-index:-1;animation:wcGlow 6s ease-in-out infinite}
+.wc-marquee{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:5px 16px;border-radius:0 0 14px 14px;background:linear-gradient(180deg,#3a1420,#22090f);border:1px solid rgba(239,201,130,.35);border-top:0;z-index:3}
+.wc-marquee b{font-size:11px;letter-spacing:.32em;color:#efc982;text-shadow:0 0 10px rgba(239,201,130,.6)}
+.wc-bulbs{width:46px;height:6px;background:radial-gradient(circle,#ffe7a8 0 2px,transparent 3px) 0 0/9px 6px repeat-x;animation:wcBulbs 1.2s steps(2) infinite}
+.wc-curtain{position:absolute;top:0;bottom:0;width:30px;z-index:2;pointer-events:none;background:repeating-linear-gradient(90deg,#6e1b30 0 6px,#4a0f1f 6px 12px,#8a2440 12px 15px);box-shadow:inset -8px 0 14px rgba(0,0,0,.5)}
+.wc-curtain.l{left:0;border-radius:24px 0 0 24px;transform-origin:left;animation:wcSway 7s ease-in-out infinite}
+.wc-curtain.r{right:0;border-radius:0 24px 24px 0;transform:scaleX(-1);transform-origin:right;animation:wcSwayR 7s ease-in-out infinite}
+.wc-frame #watchPlayerShell{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.6),0 0 40px rgba(255,220,180,.08)}
+.wc-fx{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.wc-emoji{position:absolute;bottom:-10px;font-size:calc(32px * var(--s,1));animation:wcRise 3s cubic-bezier(.2,.7,.4,1) forwards;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.wc-chatline{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;max-width:min(70%,460px)}
+.wc-chatmsg{padding:7px 12px;border-radius:14px;background:rgba(8,6,10,.72);backdrop-filter:blur(6px);color:#fff;font-size:13px;line-height:1.35;animation:wcIn .3s ease both;box-shadow:0 6px 16px rgba(0,0,0,.35);overflow:hidden;text-overflow:ellipsis}
+.wc-chatmsg b{color:#efc982}
+.wc-chatmsg.out{animation:wcOut .4s ease forwards}
+.wc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 4px}
+.wc-reacts{display:flex;gap:6px;flex-wrap:wrap;padding:5px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08)}
+.wc-reacts button{width:40px;height:40px;border-radius:50%;border:0;background:transparent;font-size:20px;cursor:pointer;transition:transform .15s ease,background .15s ease}
+.wc-reacts button:hover{background:rgba(255,255,255,.08);transform:translateY(-3px) scale(1.12)}
+.wc-reacts button.pop{animation:wcPop .35s cubic-bezier(.3,1.8,.5,1)}
+.wc-tools{display:flex;gap:6px}
+.wc-tool{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;font-weight:800;cursor:pointer}
+.wc-tool:hover{background:rgba(213,69,95,.3)}
+.wc-tool[aria-pressed="true"]{background:linear-gradient(135deg,#d5455f,#8f2a52);border-color:#ff6b82}
+/* plateia */
+.wc-audience{margin:6px 0 14px;padding:14px 10px 6px;border-radius:18px;background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(58,15,31,.25));overflow-x:auto;scrollbar-width:thin}
+.wc-row{display:flex;justify-content:center;gap:10px;min-width:max-content;padding:0 6px}
+.wc-seat{position:relative;width:62px;display:flex;flex-direction:column;align-items:center;animation:wcIn .35s ease both}
+.wc-chair{display:block;width:58px;height:40px;margin-top:-14px;border-radius:16px 16px 8px 8px;background:linear-gradient(180deg,#8a2440,#5a1324);box-shadow:inset 0 -6px 0 rgba(0,0,0,.25),0 6px 10px rgba(0,0,0,.4);position:relative}
+.wc-chair::before,.wc-chair::after{content:"";position:absolute;bottom:2px;width:8px;height:22px;border-radius:5px;background:#3d0d19}
+.wc-chair::before{left:-4px}.wc-chair::after{right:-4px}
+.wc-seat.empty .wc-chair{opacity:.45}
+.wc-head{position:relative;z-index:1;width:38px;height:38px;border-radius:50%;overflow:hidden;border:2px solid #1a0c12;box-shadow:0 4px 10px rgba(0,0,0,.4);animation:wcBob 3s var(--d,0s) ease-in-out infinite}
+.wc-head img{width:100%;height:100%;object-fit:cover}
+.wc-seat small{margin-top:4px;max-width:66px;font-size:10.5px;color:#d9ced4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wc-seat.voice .wc-head{border-color:#43c46d;box-shadow:0 0 0 3px rgba(67,196,109,.3),0 4px 10px rgba(0,0,0,.4)}
+.wc-seat.muted .wc-head{border-color:#8a8f99;box-shadow:none}
+.wc-seat.live .wc-head{border-color:#ff6b82;box-shadow:0 0 0 3px rgba(255,107,130,.35)}
+.wc-mic{position:absolute;top:24px;right:6px;z-index:2;font-size:12px}
+.wc-seat.jump .wc-head{animation:wcJump .5s ease}
+.wc-seat-react{position:absolute;top:-6px;left:50%;transform:translateX(-50%);font-size:22px;z-index:3;animation:wcSeatReact 1.5s ease forwards}
+/* apagar as luzes */
+body.wc-lights-off::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:40;pointer-events:none;animation:wcIn .5s ease both}
+body.wc-lights-off .wc-frame{position:relative;z-index:41}
+body.wc-lights-off .wc-bar{position:relative;z-index:41}
+.wc-frame:fullscreen{padding:0;border-radius:0;display:grid;place-items:center;background:#000}
+.wc-frame:fullscreen .wc-curtain,.wc-frame:fullscreen .wc-marquee{display:none}
+.wc-frame:fullscreen #watchPlayerShell{width:100vw;height:100vh;border-radius:0}
+.wc-frame:fullscreen #watchPlayerShell iframe,.wc-frame:fullscreen #watchPlayerShell video{width:100%;height:100%}
+@keyframes wcRise{0%{transform:translate(0,0) scale(.6);opacity:0}12%{opacity:1;transform:translate(0,-40px) scale(1.1)}100%{transform:translate(var(--x),-340px) scale(1);opacity:0}}
+@keyframes wcIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes wcOut{to{opacity:0;transform:translateX(-20px)}}
+@keyframes wcPop{50%{transform:scale(1.45)}}
+@keyframes wcBob{50%{transform:translateY(-2px)}}
+@keyframes wcJump{40%{transform:translateY(-12px) scale(1.08)}}
+@keyframes wcSeatReact{0%{opacity:0;transform:translate(-50%,0) scale(.5)}20%{opacity:1;transform:translate(-50%,-14px) scale(1.2)}100%{opacity:0;transform:translate(-50%,-44px)}}
+@keyframes wcBulbs{50%{filter:brightness(.4)}}
+@keyframes wcGlow{50%{opacity:.5}}
+@keyframes wcSway{50%{transform:scaleX(1.12)}}
+@keyframes wcSwayR{50%{transform:scaleX(-1.12)}}
+@media(max-width:700px){.wc-frame{padding:28px 10px 10px;border-radius:18px}.wc-curtain{width:12px}.wc-reacts button{width:36px;height:36px;font-size:18px}.wc-bar{justify-content:center}.wc-row{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.wc-frame *,.wc-audience *{animation:none!important}}

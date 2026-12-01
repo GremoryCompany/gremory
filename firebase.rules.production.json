@@ -322,6 +322,15 @@
         "musicActivationLock": {
           ".write": false,
           ".validate": false
+        },
+        "reactions": {
+          ".indexOn": [
+            "at"
+          ],
+          "$rid": {
+            ".write": "auth != null && !data.exists() && root.child('watchRooms').child($code).child('members').child(auth.uid).exists() && !root.child('watchRooms').child($code).child('bans').child(auth.uid).exists()",
+            ".validate": "newData.child('uid').val() === auth.uid && newData.child('e').isString() && newData.child('e').val().length <= 8 && newData.child('at').isNumber()"
+          }
         }
       }
     },
