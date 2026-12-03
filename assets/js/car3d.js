@@ -1,7 +1,9 @@
 // Gremory Racing — carros 3D (Three.js). Gera os modelos a partir de medidas
-// reais, renderiza os sprites da corrida (vista traseira) e a garagem giratória.
+// aproximadas, renderiza os sprites da corrida (vista traseira) e a garagem giratória.
 import * as T from '../vendor/three/three.module.js';
 import {RoomEnvironment} from '../vendor/three/RoomEnvironment.js';
+import {STREET_SPECS} from './car-catalog.js';
+import {addCarDetails} from './car-details.js';
 
 const SPECS={
   kei:{L:3.7,W:1.68,R:.30,wb:2.38,ride:.15,hood:.80,cowl:.80,rf:.40,rr:-1.48,roof:1.46,deck:-1.80,trunk:1.02,nose:.70,cab:.88,light:'round',exh:[[-.42,1]],hatch:true},
@@ -10,6 +12,7 @@ const SPECS={
   bravo:{L:4.75,W:1.90,R:.34,wb:2.8,ride:.15,hood:.94,cowl:.40,rf:-.06,rr:-.98,roof:1.36,deck:-1.80,trunk:1.0,nose:.82,cab:.80,light:'full',exh:[[-.62,1.25],[.62,1.25]]},
   dragao:{L:4.5,W:1.95,R:.33,wb:2.7,ride:.11,hood:.70,cowl:1.02,rf:.26,rr:-.52,roof:1.14,deck:-1.82,trunk:.92,nose:.58,cab:.74,light:'led',exh:[[-.2,1],[-.07,1],[.07,1],[.2,1]]}
 };
+Object.assign(SPECS,STREET_SPECS);
 const RIDE={stock:0,sport:-.03,low:-.065,slammed:-.105};
 const TINT={clear:[0x9fb3c6,.35],smoke:[0x3b4552,.2],dark:[0x07080a,.08]};
 const LOOK0={paint:'#d5455f',wheels:'stock',rim:'#c8ccd6',height:'stock',spoiler:'none',neon:'none',neonColor:'#ff2d75',stripes:'none',stripeColor:'#ffffff',tint:'clear'};
@@ -109,12 +112,38 @@ export function buildCar(modelId,look){
   SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();
   const s=SPECS[modelId]||SPECS.kei,L={...LOOK0,...look},M=materials(L),root=new T.Group(),body=new T.Group();
   // hx: face real da frente/traseira (o chanfro da carroceria avança bev*.8 além do perfil).
-  const W=s.W,bev=.09,h=s.L/2,bs=bev*.8,hx=h+bs,tk=s.trunk+bs;
+  const W=s.W,bev=s.bevel??.09,h=s.L/2,bs=bev*.8,hx=h+bs,tk=s.trunk+bs;
   body.add(extrude(lowerShape(s),W-bev*2,bev,M.paint));
-  const Wc=W*s.cab;body.add(extrude(cabinShape(s),Wc-.16,.08,M.paint));
-  // vidros
-  const win=extrude(sideWindowShape(s),Wc+.005,0,M.glass);body.add(win);
-  const P=cabinPts(s);body.add(glassPanel(P.a,P.b,Wc*.84,M.glass));body.add(glassPanel(P.d,[P.c[0]-.04,P.c[1]-.05],Wc*.82,M.glass,.014));
+  const Wc=W*s.cab,P=cabinPts(s);
+  if(s.face){
+    // Laterais vazadas e teto separado: o vidro não cobre um bloco opaco.
+    const frame=cabinShape(s);
+    frame.holes.push(new T.Path(sideWindowShape(s).getPoints()));
+    for(const side of [-1,1]){
+      const sideFrame=extrude(frame,.025,.012,M.paint);
+      sideFrame.position.z=side*(Wc/2-.025);body.add(sideFrame);
+      const window=new T.Mesh(new T.ShapeGeometry(sideWindowShape(s),24),M.glass);
+      window.position.z=side*(Wc/2+.002);body.add(window);
+    }
+    const roof=new T.Mesh(new T.BoxGeometry(Math.abs(P.b[0]-P.c[0]),.045,Wc-.035),M.paint);
+    roof.position.set((P.b[0]+P.c[0])/2,s.roof-.015,0);body.add(roof);
+    M.glass.color.set(0x41596a);M.glass.transparent=true;M.glass.opacity=L.tint==='dark' ? .93 : L.tint==='smoke' ? .70 : .46;
+    M.glass.depthWrite=false;M.glass.envMapIntensity=.65;M.glass.roughness=.14;
+    for(const side of [-1,1]){
+      const seat=new T.Mesh(new T.BoxGeometry(.32,.25,.34),M.dark);
+      seat.position.set(-.35,s.hood+.06,side*Wc*.24);body.add(seat);
+      const headrest=new T.Mesh(new T.BoxGeometry(.14,.13,.21),M.trim);
+      headrest.position.set(-.48,s.hood+.23,side*Wc*.24);body.add(headrest);
+    }
+    const dash=new T.Mesh(new T.BoxGeometry(.20,.12,Wc*.85),M.dark);
+    dash.position.set(s.cowl-.15,s.hood+.025,0);body.add(dash);
+    const steering=new T.Mesh(new T.TorusGeometry(.105,.014,6,20),M.trim);
+    steering.rotation.y=Math.PI/2;steering.position.set(s.cowl-.31,s.hood+.14,Wc*.25);body.add(steering);
+  }else{
+    body.add(extrude(cabinShape(s),Wc-.16,.08,M.paint));
+    body.add(extrude(sideWindowShape(s),Wc+.005,0,M.glass));
+  }
+  body.add(glassPanel(P.a,P.b,Wc*.84,M.glass));body.add(glassPanel(P.d,[P.c[0]-.04,P.c[1]-.05],Wc*.82,M.glass,.014));
   const bp=new T.Mesh(new T.BoxGeometry(.07,s.roof-s.hood-.12,Wc+.02),M.trim);bp.position.set((s.rf+s.rr)/2-.12,(s.roof+s.hood)/2,0);body.add(bp);
   // faixas
   if(L.stripes==='racing'){for(const z of [-.13,.13]){const st=extrude(lowerShape(s),.11,.006,M.stripe,bev*.8+.006);st.position.z=z;body.add(st);const roofShape=new T.Shape();roofShape.moveTo(s.rf-.12,s.roof-.05);roofShape.lineTo(s.rf-.12,s.roof+.071);roofShape.lineTo(s.rr+.12,s.roof+.071);roofShape.lineTo(s.rr+.12,s.roof-.05);roofShape.closePath();const rs=extrude(roofShape,.12,0,M.stripe);rs.position.z=z;body.add(rs)}}
@@ -126,20 +155,22 @@ export function buildCar(modelId,look){
   const addTail=(geo,z,y=ty)=>{const m=new T.Mesh(geo,M.tail);m.position.set(-hx-.006,y,z);body.add(m);tl.push(m)};
   if(s.light==='round'){for(const z of [-W/2+.2,W/2-.2]){const g=new T.CylinderGeometry(.075,.075,.04,24);g.rotateZ(Math.PI/2);addTail(g,z)}}
   else if(s.light==='quad'){for(const z of [-W/2+.17,-W/2+.36,W/2-.36,W/2-.17]){const g=new T.CylinderGeometry(.068,.068,.04,24);g.rotateZ(Math.PI/2);addTail(g,z)}}
+  else if(s.light==='vertical'){for(const z of [-W/2+.11,W/2-.11])addTail(new T.BoxGeometry(.04,.25,.12),z,ty+.015)}
   else if(s.light==='bar'){for(const z of [-W/2+.27,W/2-.27])addTail(new T.BoxGeometry(.04,.1,.42),z)}
   else if(s.light==='full')addTail(new T.BoxGeometry(.04,.09,W*.86),0);
   else{addTail(new T.BoxGeometry(.04,.035,W*.9),0,ty+.04)}
-  const plate=new T.Mesh(new T.PlaneGeometry(.46,.115),M.plate);plate.rotation.y=-Math.PI/2;plate.position.set(-hx-.012,s.ride+.3,0);body.add(plate);
+  const plate=new T.Mesh(new T.PlaneGeometry(.46,.115),M.plate);plate.rotation.y=-Math.PI/2;plate.position.set(-hx-.012,s.ride+(s.face ? .43 : .3),0);body.add(plate);
   const exhaust=[];
   for(const [z,k] of s.exh){const r=.04*k,g=new T.CylinderGeometry(r,r,.16,20,1,true);g.rotateZ(Math.PI/2);const pipe=new T.Mesh(g,M.chrome);pipe.position.set(-hx-.02,s.ride+.08,z);body.add(pipe);const cap=new T.Mesh(new T.CircleGeometry(r*.8,20),M.dark);cap.rotation.y=-Math.PI/2;cap.position.set(-hx-.09,s.ride+.08,z);body.add(cap);exhaust.push(new T.Vector3(-hx-.1,s.ride+.08,z))}
   // frente: grade, faróis e retrovisores
   const grille=new T.Mesh(new T.BoxGeometry(.05,.13,W*.5),M.trim);grille.position.set(hx+.005,s.ride+.26,0);body.add(grille);
-  for(const z of [-W/2+.28,W/2-.28]){const hl=new T.Mesh(new T.BoxGeometry(.05,.07,.32),M.head);hl.position.set(hx-.045,s.nose-.06,z);body.add(hl)}
+  if(!s.face)for(const z of [-W/2+.28,W/2-.28]){const hl=new T.Mesh(new T.BoxGeometry(.05,.07,.32),M.head);hl.position.set(hx-.045,s.nose-.06,z);body.add(hl)}
   for(const sd of [-1,1]){const mir=new T.Mesh(new T.BoxGeometry(.16,.09,.13),M.paint);mir.position.set(s.cowl-.12,s.hood+.13,sd*(Wc/2+.1));body.add(mir)}
   // aerofólios
   if(L.spoiler==='lip'){const lp=new T.Mesh(new T.BoxGeometry(.14,.035,W*.84),M.carbon);lp.position.set(s.hatch?s.rr-.06:-hx+.14,s.hatch?s.roof+.075:tk+.015,0);body.add(lp)}
   else if(L.spoiler==='duck'){const sh=new T.Shape();sh.moveTo(-hx+.04,tk-.03);sh.lineTo(-hx+.45,tk-.005);sh.lineTo(-hx+.02,tk+.09);sh.closePath();body.add(extrude(sh,W*.86,.015,M.paint))}
   else if(L.spoiler==='gt'){const x=s.hatch?s.rr-.12:-hx+.36,base=s.hatch?s.roof+.07:tk,hgt=s.hatch?.1:.26,wing=new T.Mesh(new T.BoxGeometry(.34,.035,W*1.02),M.carbon);wing.position.set(x,base+hgt,0);wing.rotation.z=.12;body.add(wing);for(const z of [-W*.3,W*.3]){const st=new T.Mesh(new T.BoxGeometry(.06,hgt,.035),M.carbon);st.position.set(x+.04,base+hgt/2,z);body.add(st)}for(const z of [-W*.51,W*.51]){const ep=new T.Mesh(new T.BoxGeometry(.38,.16,.018),M.paint);ep.position.set(x,base+hgt+.01,z);body.add(ep)}}
+  if(s.face)addCarDetails(body,s,L,M);
   // sombra de contato e neon
   const sh=new T.Mesh(new T.PlaneGeometry(s.L*1.18,W*1.45),M.shadow);sh.rotation.x=-Math.PI/2;sh.position.y=.004;root.add(sh);
   let glow=null;if(L.neon==='on'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
@@ -151,7 +182,16 @@ export function buildCar(modelId,look){
   root.traverse(o=>{if(o.isMesh&&o.material!==M.shadow&&o.material!==M.glow){o.castShadow=true}});
   return{root,body,wheels,tails:tl,M,spec:s,exhaust:exhaust.map(v=>v.clone().add(new T.Vector3(0,ride,0))),glow};
 }
-function disposeCar(car){car.root.traverse(o=>{if(o.isMesh){o.geometry.dispose()}});for(const m of Object.values(car.M))if(m.map!==SHADOW_TEX&&m.map!==GLOW_TEX&&m.map!==PLATE_TEX)m.dispose?.();else m.dispose?.()}
+export function disposeCar(car){
+  const geometries=new Set(),maps=new Set();
+  car.root.traverse(o=>{if(o.isMesh)geometries.add(o.geometry)});
+  for(const geometry of geometries)geometry.dispose();
+  for(const material of new Set(Object.values(car.M))){
+    if(material.map&&![SHADOW_TEX,GLOW_TEX,PLATE_TEX].includes(material.map))maps.add(material.map);
+    material.dispose();
+  }
+  for(const map of maps)map.dispose();
+}
 
 function makeEnv(renderer){const pm=new T.PMREMGenerator(renderer);const tex=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();return tex}
 function lightRig(scene,night=false){scene.add(new T.HemisphereLight(0xdfe6ff,0x1a1216,night?.7:1.0));const key=new T.DirectionalLight(0xffffff,night?1.6:2.4);key.position.set(-4,6,-3);scene.add(key);const rim=new T.DirectionalLight(0xff8fa3,.9);rim.position.set(5,3,4);scene.add(rim);return key}

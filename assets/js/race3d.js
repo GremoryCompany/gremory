@@ -186,7 +186,7 @@ export function createRace3D(o){
   let seaMesh=null;
   const rnd=(()=>{let a=(N*9301+49297)>>>0;return()=>{a=(a*1664525+1013904223)>>>0;return a/4294967296}})();
   // Asfalto molhado na cidade à noite: reflete as luzes.
-  if(night){roadMat.roughness=.38;roadMat.metalness=.35;roadMat.envMapIntensity=1.4}
+  if(night){roadMat.roughness=.48;roadMat.metalness=.18;roadMat.envMapIntensity=1.4}
   // Olhos de gato nas faixas (brilham com os faróis)
   {const list=[];for(let j=0;j<=TOT;j+=8)for(const u of [-1/3,1/3])list.push({j,x:u});
     const m=keep(new T.MeshStandardMaterial({color:0xffffff,emissive:night?0xffd27a:0xffe7b0,emissiveIntensity:night?2.2:.6}));
@@ -252,6 +252,98 @@ export function createRace3D(o){
     if(top){const pal=[0xff6b82,0xefc982,0x66e8e0,0xffffff,0xff8a3c];ums.forEach((it,k)=>top.setColorAt(k,new T.Color(pal[Math.floor(it.col*pal.length)])));top.instanceColor.needsUpdate=true}
   }
 
+  /* ───── acabamento das pistas e leitura das curvas ───── */
+  // Modelos repetidos usam instancing; não são criadas novas luzes por objeto.
+  const roadsideMetal=keep(new T.MeshStandardMaterial({color:0x747b86,metalness:.65,roughness:.48}));
+  const reflectorMat=keep(new T.MeshStandardMaterial({color:0xe3e9dc,emissive:night?0xcbd4bc:0x000000,emissiveIntensity:.55,roughness:.35}));
+  const railPosts=[];
+  for(let j=0;j<TOT;j+=low?18:12)for(const sd of [-1,1])railPosts.push({j,x:sd*BW/HW});
+  instanced(new T.BoxGeometry(.13,.92,.16).translate(0,.46,0),roadsideMetal,railPosts,it=>{
+    place(it);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+  });
+  instanced(new T.BoxGeometry(.07,.09,.24),reflectorMat,railPosts,it=>{
+    place(it,.81);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+  });
+
+  // Distâncias medidas na geometria da pista, antes das curvas fechadas.
+  const brakingMarkers=new Map([[80,[]],[50,[]],[25,[]]]),usedMarkers=new Set();
+  for(let j=PRE+1;j<PRE+N;j++){
+    const c=segAt(j-PRE).curve,previous=segAt(j-PRE-1).curve;
+    if(Math.abs(c)<3.5||Math.abs(previous)>=3.5)continue;
+    for(const [distance,list] of brakingMarkers){
+      const before=j-Math.round(distance/SEGM),sd=c>0?-1:1,key=before+':'+sd;
+      if(before<PRE||usedMarkers.has(key))continue;
+      usedMarkers.add(key);list.push({j:before,x:sd*1.38});
+    }
+  }
+  const markerPosts=[...brakingMarkers.values()].flat();
+  instanced(new T.CylinderGeometry(.045,.045,1.9,6).translate(0,.95,0),roadsideMetal,markerPosts,it=>{
+    place(it);Q.identity();Sc.set(1,1,1)
+  });
+  for(const [distance,list] of brakingMarkers){
+    const canvas=cv(128,160),ctx=canvas.getContext('2d');
+    ctx.fillStyle='#f1f3eb';ctx.fillRect(0,0,128,160);ctx.fillStyle='#161b22';ctx.fillRect(5,5,118,150);
+    ctx.fillStyle='#fff';ctx.font='800 57px sans-serif';ctx.textAlign='center';ctx.fillText(String(distance),64,85);
+    ctx.font='600 23px sans-serif';ctx.fillText('METROS',64,125);
+    const material=keep(new T.MeshStandardMaterial({map:keep(tex(canvas,{aniso})),side:T.DoubleSide,roughness:.7}));
+    instanced(new T.PlaneGeometry(.68,.86),material,list,it=>{
+      place(it,1.72);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+    });
+  }
+  // Vagas da largada dão referência de escala e alinhamento aos pilotos.
+  const gridMarks=[];
+  for(const j0 of [PRE,PRE+N])for(let row=0;row<3;row++)for(const sd of [-1,1])
+    if(j0-row*5-2>=0&&j0<TOT)gridMarks.push({j:j0-row*5-2,x:sd*.37});
+  const gridMat=keep(new T.MeshBasicMaterial({color:0xe6e8dc,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
+  for(const side of [-1,1])instanced(new T.BoxGeometry(.07,.018,2.6),gridMat,gridMarks,it=>{
+    place(it,.028);V.x+=Math.cos(H[it.j])*side*1.05;V.z+=Math.sin(H[it.j])*side*1.05;
+    E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+  });
+  instanced(new T.BoxGeometry(2.1,.018,.07),gridMat,gridMarks,it=>{
+    place(it,.028);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+  });
+
+  if(themeId==='neon'){
+    // Fachadas ao nível da rua: vitrines, marquises e acessos.
+    const storefronts=[];
+    for(const [,list] of items.bld)for(let i=0;i<list.length;i+=2)storefronts.push(list[i]);
+    const shopGlass=keep(new T.MeshStandardMaterial({color:0x253744,metalness:.55,roughness:.15}));
+    instanced(new T.BoxGeometry(.10,2.4,1),shopGlass,storefronts,it=>{
+      place(it,1.3);const sd=it.x>0?-1:1,w=it.w*SX*1.1;
+      V.x+=Math.cos(H[it.j])*sd*(w*.5+.08);V.z+=Math.sin(H[it.j])*sd*(w*.5+.08);
+      E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,w*.72)
+    });
+    instanced(new T.BoxGeometry(1,.13,1),roadsideMetal,storefronts,it=>{
+      place(it,2.8);const sd=it.x>0?-1:1,w=it.w*SX*1.1;
+      V.x+=Math.cos(H[it.j])*sd*w*.52;V.z+=Math.sin(H[it.j])*sd*w*.52;
+      E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1.4,1,w*.82)
+    });
+  }
+  if(themeId==='serra'){
+    const guidePosts=[];
+    for(let j=0;j<TOT;j+=18)for(const sd of [-1,1])guidePosts.push({j,x:sd*1.4});
+    const white=keep(new T.MeshStandardMaterial({color:0xd8d8ce,roughness:.8}));
+    instanced(new T.BoxGeometry(.12,.9,.13).translate(0,.45,0),white,guidePosts,it=>{
+      place(it);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+    });
+    instanced(new T.BoxGeometry(.135,.18,.14),reflectorMat,guidePosts,it=>{
+      place(it,.72);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+    });
+  }
+  if(themeId==='orla'){
+    const benches=[];
+    for(let j=PRE+20;j<TOT;j+=70)benches.push({j,x:1.9});
+    const wood=keep(new T.MeshStandardMaterial({color:0x9b6844,roughness:.85}));
+    for(const lift of [.46,.91])instanced(new T.BoxGeometry(.40,.08,2),wood,benches,it=>{
+      place(it,lift);E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+    });
+    for(const side of [-1,1])instanced(new T.BoxGeometry(.30,.45,.08),roadsideMetal,benches,it=>{
+      place(it,.23);V.x-=Math.sin(H[it.j])*side*.72;V.z+=Math.cos(H[it.j])*side*.72;
+      E.set(0,-H[it.j],0);Q.setFromEuler(E);Sc.set(1,1,1)
+    });
+  }
+
+
   /* ───── marcas de pneu e faíscas ───── */
   const skidMat=keep(new T.MeshBasicMaterial({color:0x050505,transparent:true,opacity:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}));
   const SKN=low?160:320,skid=new T.InstancedMesh(keep(new T.PlaneGeometry(.22,.9).rotateX(-Math.PI/2)),skidMat,SKN);skid.frustumCulled=false;skid.count=0;scene.add(skid);let skidK=0;
@@ -266,10 +358,15 @@ export function createRace3D(o){
   const cars=new Map();const flameTex=keep(tex(radial('rgba(235,250,255,1)','rgba(90,170,255,.8)','rgba(40,60,255,0)')));
   const smokeTex=keep(tex(radial('rgba(230,230,235,.55)','rgba(200,200,210,.25)','rgba(200,200,210,0)')));
   function tagSprite(name,remote){const c=cv(256,64),x=c.getContext('2d');x.font='800 30px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';const w=Math.min(250,x.measureText(name).width+28);x.fillStyle='rgba(10,8,14,.72)';x.beginPath();x.roundRect?.(128-w/2,8,w,48,22);x.fill();x.fillStyle=remote?'#ffd1da':'#ffffff';x.fillText(name,128,33);const s=new T.Sprite(keep(new T.SpriteMaterial({map:keep(tex(c)),depthWrite:false,transparent:true})));s.scale.set(2.6,.65,1);return s}
+  function releaseCar(c){
+    scene.remove(c.root);
+    C3.disposeCar(c.car);
+    for(const flame of c.flames)for(const sprite of flame.children)sprite.material.dispose();
+  }
   function carFor(id,model,look,name,isMe,remote){
     const key=model+'|'+JSON.stringify(look||{});let c=cars.get(id);
     if(c&&c.key===key)return c;
-    if(c){scene.remove(c.root)}
+    if(c){releaseCar(c)}
     const built=C3.buildCar(model,look);const root=new T.Group();root.add(built.root);built.root.rotation.y=0;
     // flamas do nitro
     const flames=built.exhaust.map(()=>{const g=new T.Group();for(let k=0;k<3;k++){const s=new T.Sprite(new T.SpriteMaterial({map:flameTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));s.visible=false;g.add(s)}root.add(g);return g});
@@ -318,7 +415,7 @@ export function createRace3D(o){
     for(const op of race.opponents()){if(op.gone)continue;let d=op.z-p.z;if(d>L/2)d-=L;if(d<-L/2)d+=L;const zU=p.z+d;
       const c=carFor(op.id,op.model,op.look,op.name,false,!!op.remote);seen.add(op.id);
       const ok=zU>-PRE*SEG+SEG&&zU<(N+POST-1)*SEG;c.root.visible=ok;if(ok)placeCar(c,zU,op.x,{steer:0,brake:op.brake,boost:!!op.boost,speed:op.speed})}
-    for(const [id,c] of cars)if(!seen.has(id)){scene.remove(c.root);cars.delete(id)}
+    for(const [id,c] of cars)if(!seen.has(id)){releaseCar(c);cars.delete(id)}
     // fumaça: drift, fora da pista ou largada queimando pneu
     const fwd=new T.Vector3(Math.sin(ps.h),0,-Math.cos(ps.h)),right=new T.Vector3(Math.cos(ps.h),0,Math.sin(ps.h));
     const smoking=(Math.abs(p.drift||0)>.35&&p.speed>MAX_SPEED*.2)||(p.offroad&&p.speed>MAX_SPEED*.15);
@@ -351,7 +448,7 @@ export function createRace3D(o){
     driftUI=lerp(driftUI,Math.abs(p.drift||0)>.35?1:0,.1);
     return{drift:driftUI,boost:p.boost,pct}
   }
-  function dispose(){for(const c of cars.values())scene.remove(c.root);cars.clear();for(const d of disposables)d.dispose?.();scene.environment?.dispose?.();renderer.dispose();renderer.forceContextLoss?.()}
+  function dispose(){for(const c of cars.values())releaseCar(c);cars.clear();for(const d of disposables)d.dispose?.();scene.environment?.dispose?.();renderer.dispose();renderer.forceContextLoss?.()}
   if(/[?&]grdebug/.test(location.search))window.__r3d={scene,camera,renderer,T};
   return{render,resize,dispose};
 }
