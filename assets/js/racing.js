@@ -7,6 +7,9 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
+import {STREET_CARS,engineTone} from './car-catalog.js';
+import {stepNitro} from './racing-nitro.js';
+
 /* ───────────────────────── utilidades ───────────────────────── */
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -39,6 +42,7 @@ const MODELS={
   bravo:{name:'Bravo V8',tag:'Muscle',price:9500,top:.95,accel:.97,grip:.86,nitro:1.15,shape:'muscle'},
   dragao:{name:'Dragão RS',tag:'Supercarro',price:16000,top:1,accel:1,grip:1,nitro:1.2,shape:'super'}
 };
+Object.assign(MODELS,STREET_CARS);
 const UPGRADES={
   engine:{name:'Motor',desc:'Velocidade máxima',prices:[800,1600,3200]},
   turbo:{name:'Turbo',desc:'Aceleração',prices:[700,1400,2800]},
@@ -280,11 +284,28 @@ function carSprite(modelId,look,brake,yaw=0){if(C3){try{return C3.rearSprite(mod
 const Sound={
   ctx:null,muted:localStorage.getItem('grMuted')==='1',
   init(){if(this.ctx)return;try{const C=window.AudioContext||window.webkitAudioContext;this.ctx=new C();const x=this.ctx;this.master=x.createGain();this.master.gain.value=this.muted?0:.5;this.master.connect(x.destination);
-    this.eGain=x.createGain();this.eGain.gain.value=0;this.eFilter=x.createBiquadFilter();this.eFilter.type='lowpass';this.eFilter.frequency.value=900;this.o1=x.createOscillator();this.o1.type='sawtooth';this.o2=x.createOscillator();this.o2.type='square';this.o2.detune.value=-1200;const g2=x.createGain();g2.gain.value=.35;this.o1.connect(this.eFilter);this.o2.connect(g2).connect(this.eFilter);this.eFilter.connect(this.eGain).connect(this.master);this.o1.start();this.o2.start();
+    this.eGain=x.createGain();this.eGain.gain.value=0;this.eFilter=x.createBiquadFilter();this.eFilter.type='lowpass';this.eFilter.frequency.value=900;this.o1=x.createOscillator();this.o1.type='sawtooth';this.o2=x.createOscillator();this.o2.type='square';this.o2.detune.value=-1200;const g2=x.createGain();this.subGain=g2;g2.gain.value=.35;this.o1.connect(this.eFilter);this.o2.connect(g2).connect(this.eFilter);this.eFilter.connect(this.eGain).connect(this.master);this.o1.start();this.o2.start();
     const len=x.sampleRate,buf=x.createBuffer(1,len,x.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;this.noiseBuf=buf;
     this.nSrc=x.createBufferSource();this.nSrc.buffer=buf;this.nSrc.loop=true;this.nFilter=x.createBiquadFilter();this.nFilter.type='bandpass';this.nFilter.frequency.value=1200;this.nGain=x.createGain();this.nGain.gain.value=0;this.nSrc.connect(this.nFilter).connect(this.nGain).connect(this.master);this.nSrc.start();
     this.sSrc=x.createBufferSource();this.sSrc.buffer=buf;this.sSrc.loop=true;this.sFilter=x.createBiquadFilter();this.sFilter.type='highpass';this.sFilter.frequency.value=2500;this.sGain=x.createGain();this.sGain.gain.value=0;this.sSrc.connect(this.sFilter).connect(this.sGain).connect(this.master);this.sSrc.start()}catch{this.ctx=null}},
-  engine(pct,throttle,nitro,offroad){if(!this.ctx)return;const t=this.ctx.currentTime,gears=5,g=Math.min(gears-1,Math.floor(pct*gears)),inG=pct*gears-g,rpm=.25+inG*.75;const f=38+g*9+rpm*95+(nitro?25:0);this.o1.frequency.setTargetAtTime(f,t,.04);this.o2.frequency.setTargetAtTime(f,t,.04);this.eFilter.frequency.setTargetAtTime(500+rpm*1500+(throttle?600:0),t,.06);this.eGain.gain.setTargetAtTime(.1+(throttle?.12:.04)+pct*.06,t,.08);this.nGain.gain.setTargetAtTime(nitro?.22:0,t,.08);this.sGain.gain.setTargetAtTime(offroad&&pct>.1?.08+pct*.1:0,t,.05)},
+  engine(pct,throttle,nitro,offroad,modelId='kei'){
+    if(!this.ctx)return;
+    const t=this.ctx.currentTime,tone=engineTone(modelId,pct,throttle,nitro),p=tone.profile;
+    if(this.engineModel!==modelId){
+      this.engineModel=modelId;
+      const real=new Float32Array(p.harmonics.length),imag=Float32Array.from(p.harmonics);
+      this.o1.setPeriodicWave(this.ctx.createPeriodicWave(real,imag));
+      this.o2.type='sine';
+      this.subGain.gain.setTargetAtTime(p.sub,t,.12);
+    }
+    this.o1.frequency.setTargetAtTime(tone.frequency,t,.045);
+    this.o2.frequency.setTargetAtTime(tone.frequency,t,.045);
+    this.eFilter.frequency.setTargetAtTime(tone.cutoff,t,.06);
+    this.eGain.gain.setTargetAtTime(.09+(throttle?.11:.025)+pct*.045,t,.08);
+    this.nFilter.frequency.setTargetAtTime(nitro?1600:700+tone.rpm*1600,t,.1);
+    this.nGain.gain.setTargetAtTime(nitro?.20:p.turbo&&throttle&&pct>.28?.035*tone.rpm:0,t,.08);
+    this.sGain.gain.setTargetAtTime(offroad&&pct>.1?.08+pct*.1:0,t,.05);
+  },
   silence(){if(!this.ctx)return;const t=this.ctx.currentTime;for(const g of [this.eGain,this.nGain,this.sGain])g.gain.setTargetAtTime(0,t,.1)},
   beep(freq=660,dur=.18,type='square',vol=.25){if(!this.ctx)return;const x=this.ctx,o=x.createOscillator(),g=x.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;g.gain.setTargetAtTime(0,x.currentTime+dur*.6,dur*.25);o.connect(g).connect(this.master);o.start();o.stop(x.currentTime+dur+.2)},
   crash(){if(!this.ctx)return;const x=this.ctx,s=x.createBufferSource(),f=x.createBiquadFilter(),g=x.createGain();s.buffer=this.noiseBuf;f.type='lowpass';f.frequency.value=500;g.gain.value=.5;g.gain.setTargetAtTime(0,x.currentTime+.05,.08);s.connect(f).connect(g).connect(this.master);s.start();s.stop(x.currentTime+.5);this.beep(70,.2,'sine',.5)},
@@ -354,7 +375,7 @@ class Race{
     if(this.mode==='solo'){if(!this.paused)this.t+=dt}else this.t=(serverNow()-this.o.startAt)/1000;
     this.simBots(this.t);
     const p=this.p,st=this.stats,pad=readGamepad(),inp=pad?{left:input.left||pad.left,right:input.right||pad.right,up:input.up||pad.up,down:input.down||pad.down,nitro:input.nitro||pad.nitro}:input;
-    const count=Math.ceil(-this.t);if(this.t<0){if(count!==this.lastCount&&count<=3){this.lastCount=count;Sound.beep(520,.16)}Sound.engine(inp.up?.35:.05,inp.up,false,false);return}
+    const count=Math.ceil(-this.t);if(this.t<0){if(count!==this.lastCount&&count<=3){this.lastCount=count;Sound.beep(520,.16)}Sound.engine(inp.up?.35:.05,inp.up,false,false,this.me.model);return}
     if(this.lastCount!==0){this.lastCount=0;Sound.beep(1040,.4);this.p.lapStart=0}
     const auto=p.finished,seg=this.segAt(p.z),pct=p.speed/MAX_SPEED,dx=dt*2*pct;
     let left=inp.left,right=inp.right,up=inp.up,down=inp.down,nitro=inp.nitro;
@@ -366,8 +387,7 @@ class Race{
     if(left)p.x-=dx*dk;else if(right)p.x+=dx*dk;
     p.steer=lerp(p.steer,left?-1:right?1:0,.2);
     p.x-=dx*pct*seg.curve*CENTRIFUGAL/st.grip*(drifting?.5:1);
-    p.boost=nitro&&p.nitro>0&&p.speed>MAX_SPEED*.1;
-    if(p.boost)p.nitro=Math.max(0,p.nitro-dt*.32/st.nitroCap);else p.nitro=Math.min(1,p.nitro+dt*(drifting?.2:.045));
+    stepNitro(p,nitro,dt,{capacity:st.nitroCap,speedRatio:p.speed/MAX_SPEED,drifting,throttle:up,braking:down});
     const top=st.top*(p.boost?1.22:1),acc=st.accel*(p.boost?1.9:1);
     p.brake=down;
     if(drifting){p.speed-=MAX_SPEED*.14*dt;if(up)p.speed+=acc*.45*dt}
@@ -385,7 +405,7 @@ class Race{
       else if(!p.finished)this.banner(p.lap===this.laps-1?'ÚLTIMA VOLTA':`VOLTA ${p.lap+1}`,1600)}
     if(p.finished)this.finishWait+=dt;
     const segP=seg;this.skyOffset+=.0008*segP.curve*p.speed*dt/SEG;this.nearOffset+=.0016*segP.curve*p.speed*dt/SEG;
-    Sound.engine(clamp(p.speed/st.top,0,1),up,p.boost,p.offroad);
+    Sound.engine(clamp(p.speed/st.top,0,1),up,p.boost,p.offroad,this.me.model);
   }
   banner(text,ms){const el=$('grBanner');if(!el)return;el.textContent=text;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(this.bannerT);this.bannerT=setTimeout(()=>el.classList.remove('show'),ms)}
   project(p,cx,cy,cz,w,h){p.camera.x=(p.world.x||0)-cx;p.camera.y=p.world.y-cy;p.camera.z=p.world.z-cz;p.screen.scale=CAM_DEPTH/p.camera.z;p.screen.x=Math.round(w/2+p.screen.scale*p.camera.x*w/2);p.screen.y=Math.round(h/2-p.screen.scale*p.camera.y*h/2);p.screen.w=Math.round(p.screen.scale*ROAD_W*w/2)}
@@ -446,7 +466,7 @@ function stageEl(){
   el.innerHTML=`<canvas id="grCanvas"></canvas>
   <div class="gr-hud">
     <div class="gr-hud-left"><div class="gr-pos"><b id="grPos">1</b><small id="grPosOf">/1</small></div><div class="gr-lap"><span>VOLTA</span><b id="grLap">1/3</b></div><div class="gr-time"><span id="grTime">0:00.00</span><small id="grBest">Melhor —</small></div></div>
-    <div class="gr-hud-right"><div class="gr-speed"><b id="grSpeed">0</b><small>km/h</small></div><div class="gr-nitro"><span>NITRO</span><i><em id="grNitro"></em></i></div></div>
+    <div class="gr-hud-right"><div class="gr-speed"><b id="grSpeed">0</b><small>km/h</small></div><div class="gr-nitro"><span id="grNitroStatus">NITRO</span><i><em id="grNitro"></em></i></div></div>
     <div class="gr-progress" id="grProgress"></div>
     <div class="gr-top-actions"><button type="button" class="gr-icon-btn" id="grMuteBtn" aria-label="Som">🔊</button><button type="button" class="gr-icon-btn" id="grFsBtn" aria-label="Tela cheia">⛶</button><button type="button" class="gr-icon-btn" id="grPauseBtn" aria-label="Pausar">❚❚</button></div>
   </div>
@@ -505,6 +525,7 @@ function updateHud(race){
   $('grPos').textContent=pos;$('grPosOf').textContent='/'+rows.length;$('grLap').textContent=`${Math.min(race.laps,p.lap+1)}/${race.laps}`;
   $('grTime').textContent=race.t<0?'0:00.00':fmtTime(p.finished?p.finishTime:race.t);$('grBest').textContent='Melhor '+(p.bestLap?fmtTime(p.bestLap):'—');
   $('grSpeed').textContent=Math.round(p.speed/MAX_SPEED*320);$('grNitro').style.width=Math.round(p.nitro*100)+'%';$('grNitro').parentElement.classList.toggle('on',p.boost);
+  $('grNitroStatus').textContent=p.nitroCooldown>0?'RECUPERANDO':p.nitroNeedsRelease?'SOLTE N₂O':p.nitro<.25?'RECARREGANDO':'NITRO';
   const cd=$('grCountdown');if(race.t<0){const n=Math.ceil(-race.t);cd.textContent=n>3?'PREPARAR':String(n);cd.className='gr-countdown show'+(n<=3?' num':'')}else if(race.t<1){cd.textContent='VAI!';cd.className='gr-countdown show go'}else cd.className='gr-countdown';
   const total=race.laps*race.L,bar=$('grProgress');bar.innerHTML=rows.map(r=>`<i class="${r.me?'me':''}" style="left:${clamp((r.finished?1:(r.progress/total)),0,1)*100}%;background:${esc((r.look||{}).paint||'#fff')}" title="${esc(r.name)}"></i>`).join('');
 }
@@ -648,7 +669,7 @@ function lobbyHtml(){
   </div>`;
 }
 function garageHtml(){
-  const g=S.garage,id=S.garageModel||g.selected,m=MODELS[id],owned=!!g.owned[id],up=g.upgrades[id]||{engine:0,turbo:0,tires:0,nitro:0},st=carStats(id,up),L=g.cars[id]||DEFAULT_LOOK;
+  const g=S.garage,id=S.garageModel||g.selected,m=MODELS[id],owned=!!g.owned[id],up=g.upgrades[id]||{engine:0,turbo:0,tires:0,nitro:0},st=carStats(id,up),L=g.cars[id]||{...DEFAULT_LOOK,paint:m.paint||DEFAULT_LOOK.paint};
   const bar=(label,v)=>`<div class="gr-stat"><span>${label}</span><i><em style="width:${Math.round(clamp(v,0,1)*100)}%"></em></i></div>`;
   const tabs=[['paint','Pintura'],...Object.entries(PARTS).map(([k,v])=>[k,v.label]),['perf','Desempenho']];
   let pane='';
@@ -671,11 +692,11 @@ function bindHub(root){
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{S.view=b.dataset.view==='home'&&S.room?'lobby':b.dataset.view;if(S.view==='garage')S.garageModel=S.garage.selected;renderHub()});
   const g=S.garage;
   if(S.view==='garage'){
-    const id=S.garageModel||g.selected,ids=Object.keys(MODELS),L=g.cars[id]||{...DEFAULT_LOOK};animatePreview(id,L);
+    const id=S.garageModel||g.selected,ids=Object.keys(MODELS),L=g.cars[id]||{...DEFAULT_LOOK,paint:MODELS[id].paint||DEFAULT_LOOK.paint};animatePreview(id,L);
     $('grPrevCar').onclick=()=>{S.garageModel=ids[(ids.indexOf(id)-1+ids.length)%ids.length];renderHub()};
     $('grNextCar').onclick=()=>{S.garageModel=ids[(ids.indexOf(id)+1)%ids.length];renderHub()};
     root.querySelectorAll('[data-gtab]').forEach(b=>b.onclick=()=>{S.garageTab=b.dataset.gtab;renderHub()});
-    if($('grBuyCar'))$('grBuyCar').onclick=()=>{const m=MODELS[id];if(!confirm(`Comprar ${m.name} por ${money(m.price)} créditos?`))return;if(!spend(m.price))return;g.owned[id]=true;g.cars[id]={...DEFAULT_LOOK,paint:PAINTS[ids.indexOf(id)%PAINTS.length]};g.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0};g.selected=id;saveGarage();toast(`${m.name} é seu!`);renderHub()};
+    if($('grBuyCar'))$('grBuyCar').onclick=()=>{const m=MODELS[id];if(!confirm(`Comprar ${m.name} por ${money(m.price)} créditos?`))return;if(!spend(m.price))return;g.owned[id]=true;g.cars[id]={...DEFAULT_LOOK,paint:m.paint||PAINTS[ids.indexOf(id)%PAINTS.length]};g.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0};g.selected=id;saveGarage();toast(`${m.name} é seu!`);renderHub()};
     if($('grSelectCar'))$('grSelectCar').onclick=()=>{g.selected=id;saveGarage();renderHub()};
     const setLook=(k,v)=>{g.cars[id]={...L,[k]:v};saveGarage();renderHub()};
     root.querySelectorAll('[data-paint]').forEach(b=>b.onclick=()=>setLook('paint',b.dataset.paint));
@@ -720,7 +741,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261129-3d-02',RACE3D_VER='20261201-r3d-02';let R3D=null;
+const CAR3D_VER='20261203-street-01',RACE3D_VER='20261203-track-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
