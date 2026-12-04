@@ -28,13 +28,45 @@ export function initPublications({app,db,getUser,isAdmin,toast}){
   for(const [id,target]of available){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=id;label.append(input,document.createTextNode(' '+target.label+' · '+target.platform));list.append(label);}
   dialog.showModal();$('publicationChooseCancel').onclick=()=>dialog.close();$('publicationChooseSend').onclick=async()=>{const ids=[...list.querySelectorAll('input:checked')].map(input=>input.value);if(!ids.length){status.textContent='Escolha pelo menos um destino.';return;}const button=$('publicationChooseSend');button.disabled=true;try{await enqueue(postId,ids);dialog.close();toast('Envio agendado. Acompanhe por destino na Administração.');}catch(error){status.textContent=error.code==='PUBLICATION_TIMEOUT'?'O banco ainda não confirmou. Confira o histórico antes de repetir.':'Não foi possível agendar. Confira se esta publicação já foi enviada a esse destino.';}finally{button.disabled=false;}};
  }
- $('publicationPlatform').addEventListener('change',()=>{$('publicationGuildField').hidden=$('publicationPlatform').value!=='discord';$('publicationGuild').required=$('publicationPlatform').value==='discord';});$('publicationGuild').required=true;
- $('publicationDestinationForm')?.addEventListener('submit',async event=>{
-  event.preventDefault();if(!isAdmin())return;const platform=$('publicationPlatform').value,label=$('publicationLabel').value.trim(),address=$('publicationAddress').value.trim(),guildId=$('publicationGuild').value.trim(),id=$('publicationDestinationId').value.trim();
-  if(!/^[a-z0-9_-]{3,40}$/.test(id))return toast('Use um ID com 3 a 40 letras minúsculas, números, hífen ou sublinhado.');
-  if(platform==='discord'&&(!/^\d{17,22}$/.test(address)||!/^\d{17,22}$/.test(guildId)))return toast('Informe os IDs do canal e do servidor Discord.');
-  if(platform==='whatsapp'&&!/^(?:[0-9-]{5,40}@g\.us|[0-9]{5,40}@newsletter)$/.test(address))return toast('Informe o identificador do grupo (@g.us) ou canal (@newsletter).');
-  try{await deadline(set(ref(db,`publicationDestinations/${id}`),{label,platform,address,guildId:platform==='discord'?guildId:'',enabled:true}),15000,'PUBLICATION_TIMEOUT');toast('Destino salvo. Ele poderá ser selecionado nas publicações.');}catch{toast('Não foi possível salvar o destino. Confira as regras e a conexão.');}
+ // Formulário de destino: escolhe a plataforma, cola o ID e pronto. Detecta a plataforma pelo
+ // que foi colado, mostra o erro na tela (antes o navegador bloqueava em silêncio) e cria o apelido sozinho.
+ const form=$('publicationDestinationForm'),formStatus=$('publicationFormStatus');
+ const say=(msg,bad=false)=>{if(formStatus){formStatus.textContent=msg;formStatus.classList.toggle('error',bad)}};
+ const slug=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,34);
+ function syncPlatform(){
+  const discord=$('publicationPlatform').value==='discord';
+  $('publicationGuildField').hidden=!discord;
+  $('publicationAddressLabel').textContent=discord?'ID do canal do Discord':'ID do grupo ou canal do WhatsApp';
+  $('publicationAddress').placeholder=discord?'ID numérico do canal (17 a 22 dígitos)':'120363000000000000@g.us';
+  $('publicationAddressHint').innerHTML=discord
+   ?'No Discord, ative o <b>Modo desenvolvedor</b> e clique com o botão direito no canal → <b>Copiar ID</b>. Faça o mesmo no servidor.'
+   :'No WhatsApp, mande <b>/idgrupo</b> no grupo e copie o código que termina em <b>@g.us</b>. Canais terminam em <b>@newsletter</b>.';
+ }
+ function cleanAddress(raw){return String(raw||'').trim().replace(/\s+/g,'').replace(/^<#?|>$/g,'')}
+ $('publicationPlatform').addEventListener('change',()=>{syncPlatform();say('')});
+ $('publicationAddress').addEventListener('input',()=>{
+  const v=cleanAddress($('publicationAddress').value);
+  if(/@(g\.us|newsletter)$/i.test(v)&&$('publicationPlatform').value!=='whatsapp'){$('publicationPlatform').value='whatsapp';syncPlatform();say('Detectei um ID do WhatsApp e troquei a plataforma.')}
+  else if(/^\d{17,22}$/.test(v)&&$('publicationPlatform').value!=='discord'){$('publicationPlatform').value='discord';syncPlatform();say('Detectei um ID do Discord e troquei a plataforma.')}
+  else if(/chat\.whatsapp\.com\//i.test(v))say('Esse é o link de convite. Mande /idgrupo no grupo e cole o código que termina em @g.us.',true);
+ });
+ syncPlatform();
+ form?.addEventListener('submit',async event=>{
+  event.preventDefault();if(!isAdmin())return say('Somente o administrador pode salvar destinos.',true);
+  const platform=$('publicationPlatform').value,address=cleanAddress($('publicationAddress').value),guildId=cleanAddress($('publicationGuild').value);
+  const label=$('publicationLabel').value.trim()||(platform==='discord'?'Canal Discord':'Grupo WhatsApp');
+  let id=$('publicationDestinationId').value.trim().toLowerCase()||`${platform==='discord'?'dc':'wa'}-${slug(label)||Date.now().toString(36)}`;
+  if(!/^[a-z0-9_-]{3,40}$/.test(id))return say('Apelido inválido: use só letras minúsculas, números, hífen ou sublinhado (3 a 40).',true);
+  if(platform==='discord'&&!/^\d{17,22}$/.test(address))return say('O ID do canal do Discord tem só números (17 a 22 dígitos).',true);
+  if(platform==='discord'&&!/^\d{17,22}$/.test(guildId))return say('Falta o ID do servidor do Discord (só números).',true);
+  if(platform==='whatsapp'&&!/^(?:[0-9-]{5,40}@g\.us|[0-9]{5,40}@newsletter)$/.test(address))return say('O ID do WhatsApp precisa terminar em @g.us (grupo) ou @newsletter (canal). Mande /idgrupo no grupo.',true);
+  const button=form.querySelector('button[type="submit"]');button.disabled=true;say('Salvando…');
+  try{
+   await deadline(set(ref(db,`publicationDestinations/${id}`),{label,platform,address,guildId:platform==='discord'?guildId:'',enabled:true}),15000,'PUBLICATION_TIMEOUT');
+   say(`✅ Destino "${label}" salvo. Ele já aparece ao publicar no Momentos.`);toast('Destino salvo.');
+   $('publicationAddress').value='';$('publicationGuild').value='';$('publicationLabel').value='';$('publicationDestinationId').value='';
+  }catch(error){say(error?.code==='PUBLICATION_TIMEOUT'?'O banco demorou para responder. Confira a lista abaixo antes de tentar de novo.':'Não foi possível salvar. Confira a conexão e as regras do Firebase.',true)}
+  finally{button.disabled=false}
  });
  onAuthStateChanged(getAuth(app),user=>{epoch++;unsubs.splice(0).forEach(fn=>fn());targets={};receipts={};administrator=!!user&&user.email===ADMIN&&user.emailVerified;$('feedPublicationOptions').hidden=true;$('publicationChooseDialog')?.close();if(!user||user.email!==ADMIN||!user.emailVerified)return;const version=epoch;unsubs.push(onValue(ref(db,'publicationDestinations'),snapshot=>{if(version!==epoch)return;targets=snapshot.val()||{};render()},()=>{if(version===epoch)$('feedPublicationTargets').textContent='Publique as regras atualizadas para configurar os destinos.'}));for(const platform of ['discord','whatsapp'])unsubs.push(onValue(query(ref(db,`publicationOutbox/${platform}`),limitToLast(40)),snapshot=>{if(version!==epoch)return;receipts[platform]=snapshot.val()||{};render()},()=>{}));});
  return{selected,enqueue,choose};

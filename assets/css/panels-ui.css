@@ -76,3 +76,14 @@
 [data-view="studio"] .panel:hover{border-color:rgba(239,201,130,.22)}
 @media(prefers-reduced-motion:reduce){.sp-hero,.sp-q,.admin-panel,.admin-stat,.sp-hero-art *{animation:none!important}}
 a.btn,a.btn:visited{color:#fff;text-decoration:none}
+
+/* Administração: mosaico — cada painel ocupa só a altura que tem (o JS calcula o span),
+   então não sobra "buraco" escuro quando um painel é mais baixo que o do lado. */
+@media(min-width:901px){
+  [data-view="admin"] .admin-grid.ad-masonry{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:4px;row-gap:0;column-gap:16px;align-items:start}
+  [data-view="admin"] .admin-grid.ad-masonry>.admin-panel{align-self:start;margin:0}
+}
+#publicationFormStatus:empty{display:none}
+#publicationFormStatus.error{color:#ff8a9a}
+#publicationDestinationForm>.field-hint,#publicationDestinationForm>#publicationFormStatus,#publicationDestinationForm>button{grid-column:1/-1}
+#publicationDestinationForm>.field-hint{margin:-4px 0 4px;font-size:12px;line-height:1.5;color:#b9a9b0}

@@ -34,19 +34,48 @@ function support(){
 }
 
 const STAT_ICONS={adminOpenReports:'⚑',adminUpdateCount:'✎',adminUserCount:'◉'};
+// Animação do número. O MutationObserver roda DEPOIS da escrita (microtask), então a antiga
+// "trava" síncrona não funcionava: cada quadro da animação disparava outra animação, sem fim,
+// travando o site e deixando o número errado (13 → 11 → 12...). Agora o valor real fica em
+// data-value e as escritas da própria animação são reconhecidas e ignoradas.
 function countUp(el){
-  const target=Number(String(el.textContent).replace(/\D/g,''))||0,prev=Number(el.dataset.shown||0);
-  if(target===prev)return;el.dataset.shown=String(target);
+  const raw=String(el.textContent);
+  if(el.dataset.anim!==undefined&&raw===el.dataset.anim)return;
+  const target=Number(raw.replace(/\D/g,''))||0;
+  const prev=Number(el.dataset.value||0);
+  el.dataset.value=String(target);
+  if(target===prev){el.dataset.anim=raw;return}
+  const token=String(Number(el.dataset.token||0)+1);el.dataset.token=token;
   const t0=performance.now(),dur=650;
-  const step=t=>{const k=Math.min(1,(t-t0)/dur),v=Math.round(prev+(target-prev)*(1-Math.pow(1-k,3)));el.dataset.lock='1';el.textContent=String(v);el.dataset.lock='';if(k<1)requestAnimationFrame(step)};
+  const step=t=>{
+    if(el.dataset.token!==token)return; // chegou valor novo: esta animação para
+    const k=Math.min(1,(t-t0)/dur),v=k>=1?target:Math.round(prev+(target-prev)*(1-Math.pow(1-k,3)));
+    el.dataset.anim=String(v);el.textContent=String(v);
+    if(k<1)requestAnimationFrame(step);
+  };
   requestAnimationFrame(step);
 }
 function admin(){
   const view=$('[data-view="admin"]');if(!view||view.dataset.ui)return;view.dataset.ui='1';
   const nav=$('.admin-workspace-nav',view),status=$('#adminAreaStatus',view),stats=$('.admin-summary-grid',view);
   if(stats&&status)status.after(stats);
+  // Painéis de largura total saem das colunas (senão deixam um buraco no fim da coluna menor).
+  const grid=$('.admin-grid',view);
+  if(grid){
+    $$('.admin-support-panel',grid).forEach(p=>{p.classList.add('ad-wide');grid.after(p)});
+    // Mosaico: cada painel "ocupa" só as linhas de 4px da sua altura real + 16px de espaço.
+    grid.classList.add('ad-masonry');
+    let queued=false;
+    const layout=()=>{queued=false;const on=innerWidth>900;
+      $$(':scope>.admin-panel',grid).forEach(p=>{p.style.gridRowEnd=on&&!p.hidden?`span ${Math.ceil((p.getBoundingClientRect().height+16)/4)}`:''})};
+    const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(layout)}};
+    const ro=new ResizeObserver(schedule);$$(':scope>.admin-panel',grid).forEach(p=>ro.observe(p));
+    addEventListener('resize',schedule);
+    new MutationObserver(schedule).observe(grid,{attributes:true,subtree:true,attributeFilter:['hidden','class']});
+    schedule();
+  }
   $$('.admin-stat',view).forEach(card=>{const s=$('strong',card);if(!s)return;card.dataset.icon=STAT_ICONS[s.id]||'✦';if(s.id==='adminOpenReports')card.classList.add('alert');
-    new MutationObserver(()=>{if(!s.dataset.lock){card.classList.toggle('hot',s.id==='adminOpenReports'&&Number(s.textContent)>0);countUp(s)}}).observe(s,{childList:true,characterData:true,subtree:true})});
+    new MutationObserver(()=>{countUp(s);card.classList.toggle('hot',s.id==='adminOpenReports'&&Number(s.dataset.value||0)>0)}).observe(s,{childList:true,characterData:true,subtree:true})});
   if(nav){
     const icons={all:'◈',accounts:'◉',moderation:'⚑',economy:'₹',operation:'⚙',support:'✉'};
     $$('[data-admin-area]',nav).forEach(b=>{if(!b.querySelector('.ad-ico'))b.insertAdjacentHTML('afterbegin',`<span class="ad-ico">${icons[b.dataset.adminArea]||'•'}</span>`)});
