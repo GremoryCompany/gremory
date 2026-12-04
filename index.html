@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
   <link rel="stylesheet" href="/assets/css/downloads.css?v=20261204-d01">
   <link rel="stylesheet" href="/assets/css/bj-table.css?v=20261201-b01">
-  <link rel="stylesheet" href="/assets/css/watch-ui.css?v=20261201-w01">
+  <link rel="stylesheet" href="/assets/css/watch-ui.css?v=20261204-nome">
   <link rel="stylesheet" href="/assets/css/capture.css?v=20261130-pokemon-01">
 </head>
 <body class="auth-loading">
@@ -768,8 +768,37 @@
                 </div>
 
                 <div class="watch-source-card">
-                  <form id="watchYoutubeSearch" class="stack-form"><label>Pesquisar no YouTube<input id="watchYoutubeQuery" maxlength="120" placeholder="Título do vídeo" required></label><button class="btn" type="submit">Pesquisar</button></form><div id="watchYoutubeResults" class="youtube-results"></div><form class="watch-media-form" id="watchMediaForm">
-                    <input id="watchMediaInput" placeholder="YouTube, Google Drive ou link de vídeo">
+                  <details class="watch-movie-search" open>
+                    <summary class="btn">Pesquisar filmes e séries</summary>
+                    <form id="watchRedeflixSearch" class="stack-form">
+                      <label>Nome do filme ou da série<input id="watchRedeflixQuery" type="search" maxlength="120" placeholder="Ex.: Cidade de Deus"></label>
+                      <div class="watch-catalog-filters">
+                        <label>Categoria
+                          <select id="watchRedeflixCategory">
+                            <option value="movie">Filmes</option>
+                            <option value="tv">Séries</option>
+                            <option value="anime">Animes</option>
+                            <option value="dorama">Doramas</option>
+                          </select>
+                        </label>
+                        <label>Fonte
+                          <select id="watchCatalogProvider">
+                            <option value="vidsrc">VidSrc</option>
+                            <option value="redeflix">RedeFlix</option>
+                          </select>
+                        </label>
+                      </div>
+                      <button class="btn primary" type="submit">Pesquisar por nome</button>
+                    </form>
+                    <p id="watchRedeflixStatus" class="muted" role="status"></p>
+                    <div id="watchRedeflixResults" class="watch-redeflix-results"></div>
+                    <p class="muted"><small>This product uses the <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a> API but is not endorsed or certified by TMDB.</small></p>
+                  </details>
+                  <form id="watchYoutubeSearch" class="stack-form"><label>Pesquisar no YouTube<input id="watchYoutubeQuery" maxlength="120" placeholder="Título do vídeo" required></label><button class="btn" type="submit">Pesquisar</button></form>
+                  <div id="watchYoutubeResults" class="youtube-results"></div>
+                  <label for="watchMediaInput">Carregar por link</label>
+                  <form class="watch-media-form" id="watchMediaForm">
+                    <input id="watchMediaInput" placeholder="YouTube, Drive, VidSrc, RedeFlix ou link de vídeo">
                     <button class="btn primary" type="submit">Carregar</button>
                   </form>
                   <div class="watch-local-source">
@@ -1284,7 +1313,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261204-d02"></script>
+  <script type="module" src="/assets/js/app.js?v=20261204-d02-nome"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261129-g01"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
