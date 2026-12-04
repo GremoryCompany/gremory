@@ -1,6 +1,7 @@
 import { deadline } from './upload-flow.js';
 import { saveDatabaseImage, mediaError, installImageResolver, mediaPath } from './database-media.js';
 import { createScreenAwake, setAudioMode, replaceMicrophone } from './watch-device.js';
+import { bindRedeflixSearch, redeflixPlayerUrl } from './watch-redeflix.js';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
 import { initShop } from './shop.js?v=20261204-s01';
@@ -1995,6 +1996,32 @@ window.addEventListener('message',ev=>{
     else if(code===0||code===2)publishYoutubeStateFromEvent(false);
   }
 });
+function renderRedeflixMedia(stage, url) {
+  if (stage.dataset.url === url && stage.querySelector('iframe[data-watch-redeflix]')) return;
+  const frame = document.createElement('iframe');
+  frame.className = 'watch-iframe';
+  frame.dataset.watchRedeflix = '1';
+  frame.title = 'Player RedeFlix';
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  frame.allowFullscreen = true;
+  frame.src = url;
+
+  const help = document.createElement('div');
+  help.className = 'drive-help';
+  const note = document.createElement('p');
+  note.textContent = 'A sala compartilha o título. Cada pessoa usa os controles do player do RedeFlix.';
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.className = 'btn';
+  link.textContent = 'Abrir no RedeFlix';
+  help.append(note, link);
+  stage.replaceChildren(frame, help);
+  stage.dataset.url = url;
+}
+
 function renderWatchMedia(media){
   const stage=$('watchMediaStage'),url=String(media.url||'');if(!stage)return;
   const playBtn=$('watchPlayBtn'),syncBtn=$('watchSyncBtn'),host=isWatchHost();
@@ -2008,6 +2035,16 @@ function renderWatchMedia(media){
     return
   }
   if(!url){delete stage.dataset.url;if(!state.watchRtc.activeScreenUid&&!state.watchRtc.screenStream)stage.innerHTML='<div class="empty-state">Cole um link do YouTube, Google Drive ou vídeo direto; ou transmita um filme do dispositivo.</div>';if(playBtn)playBtn.disabled=true;if(syncBtn)syncBtn.disabled=true;return}
+  const redeflix = redeflixPlayerUrl(url);
+  if (redeflix) {
+    if (playBtn) {
+      playBtn.disabled = true;
+      playBtn.textContent = 'Controles no RedeFlix';
+    }
+    if (syncBtn) syncBtn.disabled = true;
+    renderRedeflixMedia(stage, redeflix);
+    return;
+  }
   const yt=youtubeEmbed(url,!host),drive=googleDriveEmbed(url),driveDirect=googleDriveDirect(url);
   if(yt){
     if(playBtn)playBtn.disabled=!host;if(syncBtn)syncBtn.disabled=false;
@@ -2049,7 +2086,9 @@ function renderWatchMedia(media){
 async function setWatchMedia(ev){
   ev.preventDefault();if(!isWatchHost())return;const url=$('watchMediaInput').value.trim();if(!/^https?:\/\//i.test(url))return toast('Use um link http/https.');
   if(state.watchRtc.screenSource==='file'&&state.watchRtc.screenStream)await stopWatchPublishedStream({clearLocalMedia:false,silent:true});
-  const type=youtubeEmbed(url)?'youtube':googleDriveEmbed(url)?'drive':'video';
+  const type = redeflixPlayerUrl(url)
+    ? 'redeflix'
+    : youtubeEmbed(url) ? 'youtube' : googleDriveEmbed(url) ? 'drive' : 'video';
   await set(ref(db,`watchRooms/${state.watchCode}/media`),{url,type,playing:false,position:0,updatedAt:Date.now()}).catch(e=>toast(permissionMessage(e)));
   if(type==='drive')toast('Drive carregado. O Gremory vai tentar o arquivo público direto e sincronizado; se o Google bloquear, cai no player do Drive.');
 }
@@ -3483,6 +3522,14 @@ const initialRoute=(location.hash||'#home').slice(1);navigate(routeMeta[initialR
 
 initCommunity({app, db, getUser:()=>state.user, isAdmin:isSiteAdmin, toast, getSelectedUid:()=>state.admin.selectedUid, bridgeRequest});
 try{shopUi=initShop({db,getUser:()=>state.user,isAdmin:isSiteAdmin,toast,bridgeRequest});if(state.route==='shop')shopUi.open()}catch(e){console.warn('Loja:',e)}
+bindRedeflixSearch(url => {
+  if (!isWatchHost()) {
+    toast('Somente o host pode escolher o título da sala.');
+    return;
+  }
+  $('watchMediaInput').value = url;
+  $('watchMediaForm').requestSubmit();
+});
 $('watchYoutubeSearch')?.addEventListener('submit',async ev=>{
  ev.preventDefault();const box=$('watchYoutubeResults');box.textContent='Pesquisando...';
  try{const r=await fetch('/api/main?action=youtube_search&q='+encodeURIComponent($('watchYoutubeQuery').value.trim()));const data=await r.json();if(!r.ok)throw new Error(data.erro||'Busca indisponível');box.replaceChildren();for(const item of data.items||[]){const b=document.createElement('button');b.type='button';b.className='youtube-result';const im=document.createElement('img');im.src=item.thumbnail;im.alt='';im.loading='lazy';const title=document.createElement('span');title.textContent=item.title;b.append(im,title);b.onclick=()=>{if(!isWatchHost())return toast('Somente o host pode escolher o vídeo.');$('watchMediaInput').value='https://www.youtube.com/watch?v='+item.id;$('watchMediaForm').requestSubmit()};box.append(b)}if(!box.children.length)box.textContent='Nenhum vídeo encontrado.'}catch(e){box.textContent=e.message}

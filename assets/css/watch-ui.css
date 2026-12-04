@@ -1,4 +1,38 @@
 /* Watch Party — clima de cinema */
+.watch-movie-search {
+  margin-bottom: 12px;
+}
+.watch-movie-search[open] > summary {
+  margin-bottom: 8px;
+}
+.watch-redeflix-results {
+  display: grid;
+  gap: 8px;
+}
+.watch-redeflix-results:not(:empty) {
+  margin-bottom: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.watch-redeflix-result {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.watch-redeflix-result label {
+  display: grid;
+  gap: 4px;
+}
+.watch-redeflix-result select {
+  width: 100%;
+}
+@media (max-width: 520px) {
+  .watch-redeflix-result { grid-template-columns: minmax(0, 1fr); }
+}
 .wc-frame{position:relative;padding:34px 26px 18px;border-radius:24px;background:radial-gradient(ellipse at 50% 0%,rgba(239,201,130,.14),transparent 60%),linear-gradient(180deg,#1a0c12,#0b0709);border:1px solid rgba(239,201,130,.18);box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden;isolation:isolate}
 .wc-frame::after{content:"";position:absolute;left:10%;right:10%;bottom:-30px;height:60px;background:radial-gradient(ellipse,rgba(213,69,95,.35),transparent 70%);filter:blur(10px);z-index:-1;animation:wcGlow 6s ease-in-out infinite}
 .wc-marquee{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:5px 16px;border-radius:0 0 14px 14px;background:linear-gradient(180deg,#3a1420,#22090f);border:1px solid rgba(239,201,130,.35);border-top:0;z-index:3}
