@@ -1,0 +1,23 @@
+/* Downloads pela Charlotte (YouTube e outros sites) */
+.yt-results{display:grid;gap:10px}
+.yt-result{display:grid;grid-template-columns:168px minmax(0,1fr);gap:12px;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.yt-result.first{border-color:rgba(239,201,130,.45)}
+.yt-thumb{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--panel2);display:grid;place-items:center}
+.yt-thumb img{width:100%;height:100%;object-fit:cover}
+.yt-thumb b{position:absolute;right:6px;bottom:6px;font-size:.72rem;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.8)}
+.yt-thumb span{font-size:1.6rem;color:var(--muted)}
+.yt-copy{display:grid;gap:4px;min-width:0;align-content:start}
+.yt-copy strong{line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-copy small{color:var(--muted)}
+.yt-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.yt-acts .btn{padding:7px 12px;font-size:.85rem}
+.yt-acts select{padding:7px 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);font-size:.82rem}
+.yt-tip{margin:4px 2px 0;font-size:.82rem}
+.yt-progress{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.yt-progress img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px}
+.yt-progress-copy{display:grid;gap:6px;align-content:start;min-width:0}
+.yt-progress-copy small{color:var(--muted)}
+.yt-bar{display:block;height:8px;border-radius:9px;background:var(--panel2);overflow:hidden}
+.yt-bar span{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--gold));transition:width .4s ease}
+.yt-bar span.err{background:var(--danger)}
+@media (max-width:560px){.yt-result,.yt-progress{grid-template-columns:1fr}.yt-progress img{max-height:160px}}
