@@ -7,7 +7,10 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
-import {STREET_CARS,engineTone} from './car-catalog.js';
+import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
+const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
+const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
+import {Sound} from './race-audio.js?v=20261204-a1';
 import {stepNitro} from './racing-nitro.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
@@ -32,7 +35,9 @@ const isTouch=()=>matchMedia('(pointer:coarse)').matches||'ontouchstart'in windo
 const SEG=200,RUMBLE=3,ROAD_W=2000,LANES=3,CAM_H=1000,FOV=100;
 const CAM_DEPTH=1/Math.tan((FOV/2)*Math.PI/180),PLAYER_Z=CAM_H*CAM_DEPTH;
 const MAX_SPEED=SEG*60,CAR_W=540,CENTRIFUGAL=0.3,STEP=1/60,FOG_DENSITY=5;
-const CAR_NW=CAR_W/ROAD_W; // largura do carro em unidades normalizadas da pista
+const CAR_NW=CAR_W/ROAD_W;
+// Física em metros (mesma escala do 3D): 1 unidade de z = .0074 m; meia pista = 6 m.
+const M_PER_Z=.0074,HALF_ROAD_M=ROAD_W*.003,CURVE_YAW=.003/(SEG*.0074)*2.2,WHEELBASE=2.6,STEER_ASSIST=.6; // largura do carro em unidades normalizadas da pista
 
 /* ───────────────────────── catálogo ───────────────────────── */
 const MODELS={
@@ -280,37 +285,7 @@ const carCache=new Map();
 let C3=null; // módulo 3D (car3d.js), carregado sob demanda
 function carSprite(modelId,look,brake,yaw=0){if(C3){try{return C3.rearSprite(modelId,look,brake,yaw)}catch(e){console.warn('[racing] 3D',e);C3=null}}const key=modelId+'|'+JSON.stringify(look||{})+'|'+(brake?1:0);let cv=carCache.get(key);if(!cv){cv=drawCarRear(canvas(360,230),modelId,look,brake);carCache.set(key,cv);if(carCache.size>60)carCache.delete(carCache.keys().next().value)}return cv}
 
-/* ───────────────────────── som (Web Audio, sem arquivos) ───────────────────────── */
-const Sound={
-  ctx:null,muted:localStorage.getItem('grMuted')==='1',
-  init(){if(this.ctx)return;try{const C=window.AudioContext||window.webkitAudioContext;this.ctx=new C();const x=this.ctx;this.master=x.createGain();this.master.gain.value=this.muted?0:.5;this.master.connect(x.destination);
-    this.eGain=x.createGain();this.eGain.gain.value=0;this.eFilter=x.createBiquadFilter();this.eFilter.type='lowpass';this.eFilter.frequency.value=900;this.o1=x.createOscillator();this.o1.type='sawtooth';this.o2=x.createOscillator();this.o2.type='square';this.o2.detune.value=-1200;const g2=x.createGain();this.subGain=g2;g2.gain.value=.35;this.o1.connect(this.eFilter);this.o2.connect(g2).connect(this.eFilter);this.eFilter.connect(this.eGain).connect(this.master);this.o1.start();this.o2.start();
-    const len=x.sampleRate,buf=x.createBuffer(1,len,x.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;this.noiseBuf=buf;
-    this.nSrc=x.createBufferSource();this.nSrc.buffer=buf;this.nSrc.loop=true;this.nFilter=x.createBiquadFilter();this.nFilter.type='bandpass';this.nFilter.frequency.value=1200;this.nGain=x.createGain();this.nGain.gain.value=0;this.nSrc.connect(this.nFilter).connect(this.nGain).connect(this.master);this.nSrc.start();
-    this.sSrc=x.createBufferSource();this.sSrc.buffer=buf;this.sSrc.loop=true;this.sFilter=x.createBiquadFilter();this.sFilter.type='highpass';this.sFilter.frequency.value=2500;this.sGain=x.createGain();this.sGain.gain.value=0;this.sSrc.connect(this.sFilter).connect(this.sGain).connect(this.master);this.sSrc.start()}catch{this.ctx=null}},
-  engine(pct,throttle,nitro,offroad,modelId='kei'){
-    if(!this.ctx)return;
-    const t=this.ctx.currentTime,tone=engineTone(modelId,pct,throttle,nitro),p=tone.profile;
-    if(this.engineModel!==modelId){
-      this.engineModel=modelId;
-      const real=new Float32Array(p.harmonics.length),imag=Float32Array.from(p.harmonics);
-      this.o1.setPeriodicWave(this.ctx.createPeriodicWave(real,imag));
-      this.o2.type='sine';
-      this.subGain.gain.setTargetAtTime(p.sub,t,.12);
-    }
-    this.o1.frequency.setTargetAtTime(tone.frequency,t,.045);
-    this.o2.frequency.setTargetAtTime(tone.frequency,t,.045);
-    this.eFilter.frequency.setTargetAtTime(tone.cutoff,t,.06);
-    this.eGain.gain.setTargetAtTime(.09+(throttle?.11:.025)+pct*.045,t,.08);
-    this.nFilter.frequency.setTargetAtTime(nitro?1600:700+tone.rpm*1600,t,.1);
-    this.nGain.gain.setTargetAtTime(nitro?.20:p.turbo&&throttle&&pct>.28?.035*tone.rpm:0,t,.08);
-    this.sGain.gain.setTargetAtTime(offroad&&pct>.1?.08+pct*.1:0,t,.05);
-  },
-  silence(){if(!this.ctx)return;const t=this.ctx.currentTime;for(const g of [this.eGain,this.nGain,this.sGain])g.gain.setTargetAtTime(0,t,.1)},
-  beep(freq=660,dur=.18,type='square',vol=.25){if(!this.ctx)return;const x=this.ctx,o=x.createOscillator(),g=x.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;g.gain.setTargetAtTime(0,x.currentTime+dur*.6,dur*.25);o.connect(g).connect(this.master);o.start();o.stop(x.currentTime+dur+.2)},
-  crash(){if(!this.ctx)return;const x=this.ctx,s=x.createBufferSource(),f=x.createBiquadFilter(),g=x.createGain();s.buffer=this.noiseBuf;f.type='lowpass';f.frequency.value=500;g.gain.value=.5;g.gain.setTargetAtTime(0,x.currentTime+.05,.08);s.connect(f).connect(g).connect(this.master);s.start();s.stop(x.currentTime+.5);this.beep(70,.2,'sine',.5)},
-  toggle(){this.muted=!this.muted;localStorage.setItem('grMuted',this.muted?'1':'0');if(this.master)this.master.gain.value=this.muted?0:.5;return this.muted}
-};
+/* som: motor sintetizado por rotação + efeitos do pacote de sons → race-audio.js */
 
 /* ───────────────────────── entrada ───────────────────────── */
 const input={left:false,right:false,up:false,down:false,nitro:false};
@@ -345,7 +320,7 @@ class Race{
     this.stats=carStats(o.me.model,o.me.upgrades);this.me=o.me;
     // No solo o jogador larga atrás dos bots; online, os humanos largam na frente.
     const solo=o.mode==='solo',slot=solo?o.bots:Math.max(0,o.grid.indexOf(o.me.id));const g=this.gridPos(slot);
-    this.p={z:g.z,x:g.x,speed:0,nitro:1,lap:0,lapStart:0,lastLap:0,bestLap:0,finished:false,finishTime:0,steer:0,brake:false,boost:false,offroad:false,bump:0,drift:0};
+    this.p={z:g.z,x:g.x,speed:0,nitro:1,lap:0,lapStart:0,lastLap:0,bestLap:0,finished:false,finishTime:0,steer:0,yaw:0,brake:false,boost:false,offroad:false,bump:0,drift:0};
     const r=rng(hashStr(o.seed));this.bots=[];const names=[...BOT_NAMES].sort(()=>r()-.5);
     for(let i=0;i<o.bots;i++){const slotB=solo?i:o.grid.length+i,gp=this.gridPos(slotB),ids=Object.keys(MODELS),model=ids[Math.floor(r()*ids.length)],paint=PAINTS[Math.floor(r()*PAINTS.length)];
       const diff=DIFFICULTY[o.diff]||DIFFICULTY.normal,skill=.94+r()*.1;
@@ -383,10 +358,18 @@ class Race{
     // Drift: freio + direção em alta velocidade. Escorrega, perde pouca velocidade e enche o nitro.
     const drifting=!auto&&down&&(left||right)&&pct>.38&&!p.offroad;
     p.drift=lerp(p.drift||0,drifting?(left?-1:1):0,drifting?.14:.08);
-    const dk=drifting?1.3:1;
-    if(left)p.x-=dx*dk;else if(right)p.x+=dx*dk;
-    p.steer=lerp(p.steer,left?-1:right?1:0,.2);
-    p.x-=dx*pct*seg.curve*CENTRIFUGAL/st.grip*(drifting?.5:1);
+    // Direção de verdade: o carro tem um ângulo (yaw) em relação à pista e anda para onde aponta.
+    // Antes o A/D só empurrava o carro de lado e a câmera girava sozinha com a pista.
+    const steerIn=(left?-1:0)+(right?1:0);
+    {const rate=steerIn?(steerIn*p.steer<0?6:2.4):5;p.steer+=clamp(steerIn-p.steer,-rate*dt,rate*dt)}
+    const vM=p.speed*M_PER_Z;                                   // m/s
+    const sp=clamp(p.speed/MAX_SPEED,0,1.3),maxYaw=Math.min(1.6,vM/WHEELBASE*Math.tan(.5))*(1-.4*Math.min(1,sp))*clamp(st.grip,.8,1.25)*(drifting?1.4:1);
+    const trackYaw=seg.curve*CURVE_YAW*p.speed/SEG;             // quanto a pista gira debaixo do carro
+    p.yaw+=(p.steer*maxYaw-trackYaw*(1-STEER_ASSIST)/clamp(st.grip,.8,1.25))*dt;
+    p.yaw-=p.yaw*Math.min(1,(steerIn?(drifting?.4:1.4):3)*dt); // volante volta ao centro
+    {const cap=drifting?.55:lerp(.38,.16,Math.min(1,sp));p.yaw=clamp(p.yaw,-cap,cap)}
+    p.x+=vM*Math.sin(p.yaw)*dt/HALF_ROAD_M;
+    p.speed-=p.speed*Math.abs(Math.sin(p.yaw))*(drifting?.15:.35)*dt; // pneu "arrastando" ao virar muito
     stepNitro(p,nitro,dt,{capacity:st.nitroCap,speedRatio:p.speed/MAX_SPEED,drifting,throttle:up,braking:down});
     const top=st.top*(p.boost?1.22:1),acc=st.accel*(p.boost?1.9:1);
     p.brake=down;
@@ -395,7 +378,7 @@ class Race{
     if(p.speed>top)p.speed=Math.max(top,p.speed-MAX_SPEED*.5*dt);
     p.offroad=Math.abs(p.x)>1;
     if(p.offroad){if(p.speed>MAX_SPEED/4)p.speed-=MAX_SPEED/2*dt*(1.05-st.grip*.35);
-      for(const s of seg.sprites){if(s.noCollide)continue;if(overlap(p.x,CAR_NW,s.offset,s.cw)){if(this.bumpCool<=0){Sound.crash();this.bumpCool=.4;p.bump=1}p.speed=Math.min(p.speed,MAX_SPEED/5);p.z=Math.max(0,p.z-SEG*.5);break}}}
+      for(const s of seg.sprites){if(s.noCollide)continue;if(overlap(p.x,CAR_NW,s.offset,s.cw)){if(this.bumpCool<=0){Sound.crash();this.bumpCool=.4;p.bump=1;p.yaw*=-.3}p.speed=Math.min(p.speed,MAX_SPEED/5);p.z=Math.max(0,p.z-SEG*.5);break}}}
     this.bumpCool-=dt;p.bump=Math.max(0,p.bump-dt*3);
     for(const o of this.opponents()){if(o.gone)continue;let gap=o.z-p.z;if(gap<-this.L/2)gap+=this.L;if(gap>0&&gap<SEG*1.2&&p.speed>o.speed&&overlap(p.x,CAR_NW,o.x,CAR_NW,.85)){p.speed=o.speed*(o.speed/Math.max(1,p.speed))*.95;p.z=(o.z-SEG*.6+this.L)%this.L;if(this.bumpCool<=0){Sound.crash();this.bumpCool=.5;p.bump=.8}break}}
     p.x=clamp(p.x,-2.4,2.4);p.speed=clamp(p.speed,0,top);
@@ -406,6 +389,7 @@ class Race{
     if(p.finished)this.finishWait+=dt;
     const segP=seg;this.skyOffset+=.0008*segP.curve*p.speed*dt/SEG;this.nearOffset+=.0016*segP.curve*p.speed*dt/SEG;
     Sound.engine(clamp(p.speed/st.top,0,1),up,p.boost,p.offroad,this.me.model);
+    Sound.tires(p.finished?0:drifting?.55+pct*.45:(down&&pct>.3&&!p.offroad)?.35*pct:Math.max(0,Math.abs(p.yaw)-.22)*3*pct);
   }
   banner(text,ms){const el=$('grBanner');if(!el)return;el.textContent=text;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');clearTimeout(this.bannerT);this.bannerT=setTimeout(()=>el.classList.remove('show'),ms)}
   project(p,cx,cy,cz,w,h){p.camera.x=(p.world.x||0)-cx;p.camera.y=p.world.y-cy;p.camera.z=p.world.z-cz;p.screen.scale=CAM_DEPTH/p.camera.z;p.screen.x=Math.round(w/2+p.screen.scale*p.camera.x*w/2);p.screen.y=Math.round(h/2-p.screen.scale*p.camera.y*h/2);p.screen.w=Math.round(p.screen.scale*ROAD_W*w/2)}
@@ -486,7 +470,7 @@ function stageEl(){
   return el;
 }
 function toggleFullscreen(force){const el=$('grStage');const fsEl=document.fullscreenElement||document.webkitFullscreenElement;if(fsEl&&force!==true){(document.exitFullscreen||document.webkitExitFullscreen)?.call(document)?.catch?.(()=>{});return}if(!fsEl){const req=el.requestFullscreen||el.webkitRequestFullscreen;if(req){try{const r=req.call(el,{navigationUI:'hide'});r?.then?.(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch?.(()=>{})}catch{}}}}
-function onKey(e){if(!S.race||$('grStage')?.hidden)return;if(e.code==='Escape'){pauseMenu();return}const k=KEYMAP[e.code];if(!k)return;e.preventDefault();input[k]=e.type==='keydown'}
+function onKey(e){if(!S.race||$('grStage')?.hidden)return;if(e.code==='Escape'){pauseMenu();return}if(e.code==='KeyH'){if(e.type==='keydown'&&!e.repeat)Sound.play('horn',.6);e.preventDefault();return}const k=KEYMAP[e.code];if(!k)return;e.preventDefault();input[k]=e.type==='keydown'}
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
 window.addEventListener('blur',()=>{for(const k in input)input[k]=false});
 
@@ -552,7 +536,7 @@ function showResults(race){
   $('grExit').onclick=()=>closeRace(true);
 }
 function startRace(o){
-  Sound.init();Sound.ctx?.resume?.();
+  Sound.init();Sound.ctx?.resume?.();setTimeout(()=>Sound.play('ignition',.8),350);
   const stage=stageEl();stage.hidden=false;document.body.classList.add('gr-playing');$('grOverlay').hidden=true;
   for(const k in input)input[k]=false;
   S.race=new Race(o);
@@ -682,7 +666,9 @@ function garageHtml(){
    <section class="gr-garage-stage"><div class="gr-car-nav"><button type="button" class="gr-arrow" id="grPrevCar" aria-label="Carro anterior">‹</button><div><span class="tag">${esc(m.tag)}</span><h3>${esc(m.name)}</h3><small class="muted">${owned?(g.selected===id?'Selecionado para correr':'Na sua garagem'):money(m.price)+' CR'}</small></div><button type="button" class="gr-arrow" id="grNextCar" aria-label="Próximo carro">›</button></div>
     ${C3?'<div id="grPreview3d" class="gr-preview3d"><span class="gr-drag-hint">⟲ arraste para girar</span></div>':'<canvas id="grPreview" width="760" height="350"></canvas>'}
     <div class="gr-stats">${bar('Velocidade',st.top/MAX_SPEED/1.135)}${bar('Aceleração',st.accel/(MAX_SPEED/5)/1.27)}${bar('Aderência',st.grip/1.21)}${bar('Nitro',st.nitroCap/2.28)}</div>
+    <div class="gr-sound-row"><button class="btn" type="button" id="grRevDemo">🔊 Ouvir motor</button><button class="btn" type="button" id="grHornDemo">📯 Buzina</button><small class="muted">${esc(ENGINE_PROFILES[id]?.label||'')}</small></div>
     ${owned&&g.selected!==id?'<button class="btn primary" type="button" id="grSelectCar">Usar este carro</button>':''}
+    ${isRaceAdmin()?`<div class="gr-admin-row"><span class="tag">ADM</span><button class="btn" type="button" data-admcr="1000000">+1 milhão CR</button><button class="btn" type="button" data-admcr="max">Saldo máximo</button><button class="btn" type="button" id="grAdmUnlock">Liberar todos os carros</button></div>`:''}
    </section>
    <section class="gr-garage-shop"><nav class="gr-subtabs">${tabs.map(([k,l])=>`<button type="button" data-gtab="${k}" class="${S.garageTab===k?'on':''}">${l}</button>`).join('')}</nav>${pane}</section>
   </div>`;
@@ -697,7 +683,11 @@ function bindHub(root){
     $('grNextCar').onclick=()=>{S.garageModel=ids[(ids.indexOf(id)+1)%ids.length];renderHub()};
     root.querySelectorAll('[data-gtab]').forEach(b=>b.onclick=()=>{S.garageTab=b.dataset.gtab;renderHub()});
     if($('grBuyCar'))$('grBuyCar').onclick=()=>{const m=MODELS[id];if(!confirm(`Comprar ${m.name} por ${money(m.price)} créditos?`))return;if(!spend(m.price))return;g.owned[id]=true;g.cars[id]={...DEFAULT_LOOK,paint:m.paint||PAINTS[ids.indexOf(id)%PAINTS.length]};g.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0};g.selected=id;saveGarage();toast(`${m.name} é seu!`);renderHub()};
-    if($('grSelectCar'))$('grSelectCar').onclick=()=>{g.selected=id;saveGarage();renderHub()};
+    if($('grSelectCar'))$('grSelectCar').onclick=()=>{g.selected=id;saveGarage();Sound.init();Sound.play('door',.7);renderHub()};
+    if($('grRevDemo'))$('grRevDemo').onclick=()=>{Sound.init();Sound.ctx?.resume?.();Sound.demo(id)};
+    if($('grHornDemo'))$('grHornDemo').onclick=()=>{Sound.init();Sound.ctx?.resume?.();setTimeout(()=>Sound.play('horn',.7),Sound.bufs.horn?0:400)};
+    root.querySelectorAll('[data-admcr]').forEach(b=>b.onclick=()=>{if(!isRaceAdmin())return;const v=b.dataset.admcr;g.credits=v==='max'?ADMIN_CREDIT_CAP:Math.min(ADMIN_CREDIT_CAP,g.credits+Number(v));saveGarage();toast(`Saldo: ${money(g.credits)} CR`);renderHub()});
+    if($('grAdmUnlock'))$('grAdmUnlock').onclick=()=>{if(!isRaceAdmin())return;for(const k of ids){if(!g.owned[k]){g.owned[k]=true;g.cars[k]={...DEFAULT_LOOK,paint:MODELS[k].paint||PAINTS[ids.indexOf(k)%PAINTS.length]};g.upgrades[k]={engine:0,turbo:0,tires:0,nitro:0}}}saveGarage();toast('Todos os carros liberados.');renderHub()};
     const setLook=(k,v)=>{g.cars[id]={...L,[k]:v};saveGarage();renderHub()};
     root.querySelectorAll('[data-paint]').forEach(b=>b.onclick=()=>setLook('paint',b.dataset.paint));
     const live=(elId,k)=>{const el=$(elId);if(!el)return;el.oninput=()=>{g.cars[id]={...g.cars[id],[k]:el.value};cancelAnimationFrame(S.previewRaf);animatePreview(id,g.cars[id])};el.onchange=()=>{saveGarage();renderHub()}};
@@ -732,7 +722,7 @@ function bindHub(root){
 function clearSubs(){for(const u of S.unsubs.splice(0))try{u()}catch{}}
 async function onUser(user){
   clearSubs();if(S.room)await leaveRoom().catch(()=>{});
-  S.uid=user?.uid||'';S.name=user?.displayName||'Piloto';S.friends={};S.invites={};
+  S.uid=user?.uid||'';S.email=(user?.email||'').toLowerCase();S.name=user?.displayName||'Piloto';S.friends={};S.invites={};
   await loadGarage();renderHub();
   if(!user)return;const db=fb().db;
   get(ref(db,`directory/${S.uid}`)).then(sn=>{const d=sn.val();if(d?.nome){S.name=String(d.nome).slice(0,40);renderHub()}}).catch(()=>{});
@@ -741,7 +731,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261203-street-01',RACE3D_VER='20261203-track-01';let R3D=null;
+const CAR3D_VER='20261204-body-01',RACE3D_VER='20261204-street-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
