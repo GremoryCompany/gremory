@@ -30,6 +30,9 @@
 .watch-redeflix-result select {
   width: 100%;
 }
+.watch-movie-search input::placeholder {
+  text-overflow: ellipsis;
+}
 @media (max-width: 520px) {
   .watch-redeflix-result { grid-template-columns: minmax(0, 1fr); }
 }

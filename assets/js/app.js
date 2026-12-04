@@ -1,7 +1,7 @@
 import { deadline } from './upload-flow.js';
 import { saveDatabaseImage, mediaError, installImageResolver, mediaPath } from './database-media.js';
 import { createScreenAwake, setAudioMode, replaceMicrophone } from './watch-device.js';
-import { bindRedeflixSearch, redeflixPlayerUrl } from './watch-redeflix.js';
+import { bindRedeflixSearch, redeflixPlayerUrl, parseVidSrcPlayer, readVidSrcEvent, VIDSRC_ORIGIN } from './watch-redeflix.js';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
 import { initShop } from './shop.js?v=20261204-s01';
@@ -1996,12 +1996,16 @@ window.addEventListener('message',ev=>{
     else if(code===0||code===2)publishYoutubeStateFromEvent(false);
   }
 });
-function renderRedeflixMedia(stage, url) {
-  if (stage.dataset.url === url && stage.querySelector('iframe[data-watch-redeflix]')) return;
+function renderCatalogPlayer(stage, url, name, canSync = false) {
+  const vidsrc = name === 'VidSrc';
+  const existing = stage.querySelector('iframe[data-watch-catalog]');
+  if (stage.dataset.url === url && existing) return existing;
   const frame = document.createElement('iframe');
   frame.className = 'watch-iframe';
-  frame.dataset.watchRedeflix = '1';
-  frame.title = 'Player RedeFlix';
+  frame.dataset.watchCatalog = '1';
+  if (vidsrc) frame.dataset.watchVidsrc = '1';
+  else frame.dataset.watchRedeflix = '1';
+  frame.title = 'Player ' + name;
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
   frame.allowFullscreen = true;
@@ -2010,17 +2014,77 @@ function renderRedeflixMedia(stage, url) {
   const help = document.createElement('div');
   help.className = 'drive-help';
   const note = document.createElement('p');
-  note.textContent = 'A sala compartilha o título. Cada pessoa usa os controles do player do RedeFlix.';
+  note.textContent = canSync
+    ? 'Dê Play no player do VidSrc para ativar a sincronização da sala.'
+    : 'A sala compartilha o título. Cada pessoa usa os controles do player.';
   const link = document.createElement('a');
   link.href = url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.className = 'btn';
-  link.textContent = 'Abrir no RedeFlix';
+  link.textContent = 'Abrir no ' + name;
   help.append(note, link);
   stage.replaceChildren(frame, help);
   stage.dataset.url = url;
+  return frame;
 }
+
+const vidSrcFrames = new WeakMap();
+
+function vidSrcCommand(frame, action) {
+  frame.contentWindow?.postMessage({player: true, action}, VIDSRC_ORIGIN);
+}
+
+function updateVidSrcControls(frame, ready, host, playing) {
+  if (frame !== $('watchMediaStage')?.querySelector('iframe[data-watch-vidsrc]')) return;
+  const play = $('watchPlayBtn'), sync = $('watchSyncBtn');
+  if (play) {
+    play.disabled = !host || !ready;
+    play.textContent = ready ? (playing ? 'Pausar' : 'Reproduzir') : 'Inicie no VidSrc';
+  }
+  if (sync) sync.disabled = !ready;
+}
+
+function applyVidSrcRoomState(frame, media, force = false) {
+  const player = vidSrcFrames.get(frame);
+  if (!player) return;
+  const position = Math.max(0, Math.min(86400, Math.round(watchMediaPosition(media))));
+  if (force || Math.abs(position - player.position) > 3) vidSrcCommand(frame, 'seek' + position);
+  if (force || Boolean(media.playing) !== player.playing) vidSrcCommand(frame, media.playing ? 'play' : 'pause');
+}
+
+window.addEventListener('message', event => {
+  if (event.origin !== VIDSRC_ORIGIN) return;
+  const stage = $('watchMediaStage');
+  const frame = stage?.querySelector('iframe[data-watch-vidsrc]');
+  const media = state.watchRoom?.media || {};
+  const player = parseVidSrcPlayer(media.url);
+  if (!player?.fixedItem || stage?.dataset.url !== player.href) return;
+  const observed = readVidSrcEvent(event, frame, player);
+  if (!observed) return;
+
+  const previous = vidSrcFrames.get(frame);
+  const playing = observed.status === 'seeked' ? (previous?.playing ?? !!media.playing) : observed.status === 'playing';
+  const current = {playing, position: observed.position, lastPublish: previous?.lastPublish || 0};
+  vidSrcFrames.set(frame, current);
+  const host = isWatchHost();
+  updateVidSrcControls(frame, true, host, playing);
+
+  if (!host) {
+    applyVidSrcRoomState(frame, media);
+    return;
+  }
+  if (!state.watchCode) return;
+  const now = Date.now();
+  const playbackChanged = playing !== (previous?.playing ?? !!media.playing);
+  const positionChanged = Math.abs(watchMediaPosition(media) - current.position) > 3;
+  const meaningfulChange = playbackChanged || observed.status === 'seeked' || observed.status === 'completed' || positionChanged;
+  if (!meaningfulChange || (!playbackChanged && now - current.lastPublish < 650)) return;
+  current.lastPublish = now;
+  update(ref(db, 'watchRooms/' + state.watchCode + '/media'), {
+    playing, position: current.position, updatedAt: now
+  }).catch(() => {});
+});
 
 function renderWatchMedia(media){
   const stage=$('watchMediaStage'),url=String(media.url||'');if(!stage)return;
@@ -2035,6 +2099,22 @@ function renderWatchMedia(media){
     return
   }
   if(!url){delete stage.dataset.url;if(!state.watchRtc.activeScreenUid&&!state.watchRtc.screenStream)stage.innerHTML='<div class="empty-state">Cole um link do YouTube, Google Drive ou vídeo direto; ou transmita um filme do dispositivo.</div>';if(playBtn)playBtn.disabled=true;if(syncBtn)syncBtn.disabled=true;return}
+  const vidSrc = parseVidSrcPlayer(url);
+  if (vidSrc) {
+    const frame = renderCatalogPlayer(stage, vidSrc.href, 'VidSrc', vidSrc.fixedItem);
+    if (vidSrc.fixedItem) {
+      const playback = vidSrcFrames.get(frame);
+      updateVidSrcControls(frame, Boolean(playback), host, playback?.playing);
+      if (!host) applyVidSrcRoomState(frame, media);
+    } else {
+      if (playBtn) {
+        playBtn.disabled = true;
+        playBtn.textContent = 'Selecione um episódio';
+      }
+      if (syncBtn) syncBtn.disabled = true;
+    }
+    return;
+  }
   const redeflix = redeflixPlayerUrl(url);
   if (redeflix) {
     if (playBtn) {
@@ -2042,7 +2122,7 @@ function renderWatchMedia(media){
       playBtn.textContent = 'Controles no RedeFlix';
     }
     if (syncBtn) syncBtn.disabled = true;
-    renderRedeflixMedia(stage, redeflix);
+    renderCatalogPlayer(stage, redeflix, 'RedeFlix');
     return;
   }
   const yt=youtubeEmbed(url,!host),drive=googleDriveEmbed(url),driveDirect=googleDriveDirect(url);
@@ -2084,11 +2164,15 @@ function renderWatchMedia(media){
 }
 
 async function setWatchMedia(ev){
-  ev.preventDefault();if(!isWatchHost())return;const url=$('watchMediaInput').value.trim();if(!/^https?:\/\//i.test(url))return toast('Use um link http/https.');
+  ev.preventDefault();if(!isWatchHost())return;const input=$('watchMediaInput').value.trim();if(!/^https?:\/\//i.test(input))return toast('Use um link http/https.');
+  const vidSrc = parseVidSrcPlayer(input);
+  const url = vidSrc?.href || input;
   if(state.watchRtc.screenSource==='file'&&state.watchRtc.screenStream)await stopWatchPublishedStream({clearLocalMedia:false,silent:true});
-  const type = redeflixPlayerUrl(url)
-    ? 'redeflix'
-    : youtubeEmbed(url) ? 'youtube' : googleDriveEmbed(url) ? 'drive' : 'video';
+  let type = 'video';
+  if (vidSrc) type = 'vidsrc';
+  else if (redeflixPlayerUrl(url)) type = 'redeflix';
+  else if (youtubeEmbed(url)) type = 'youtube';
+  else if (googleDriveEmbed(url)) type = 'drive';
   await set(ref(db,`watchRooms/${state.watchCode}/media`),{url,type,playing:false,position:0,updatedAt:Date.now()}).catch(e=>toast(permissionMessage(e)));
   if(type==='drive')toast('Drive carregado. O Gremory vai tentar o arquivo público direto e sincronizado; se o Google bloquear, cai no player do Drive.');
 }
@@ -2099,6 +2183,12 @@ async function publishWatchPlayer(playing){
 }
 async function toggleWatchPlayback(){
   if(!isWatchHost())return;const shell=$('watchMediaStage'),media=state.watchRoom?.media||{};
+  const vidSrc = shell?.querySelector('iframe[data-watch-vidsrc]');
+  const vidSrcPlayback = vidSrc && vidSrcFrames.get(vidSrc);
+  if (vidSrcPlayback) {
+    vidSrcCommand(vidSrc, vidSrcPlayback.playing ? 'pause' : 'play');
+    return;
+  }
   const local=state.watchRtc.localFileVideo;if(media.type==='local'&&local){if(local.paused)await local.play().catch(()=>{});else local.pause();return}
   const v=shell?.querySelector('video');if(v){if(v.paused)v.play().catch(()=>{});else v.pause();return}
   const iframe=shell?.querySelector('iframe[data-watch-youtube="1"]');
@@ -2108,6 +2198,11 @@ async function toggleWatchPlayback(){
 }
 function syncWatchPlayer(){
   const media=state.watchRoom?.media||{};if(media.type==='local')return toast('O filme do dispositivo já é transmitido ao vivo para todos.');
+  const vidSrc = $('watchMediaStage')?.querySelector('iframe[data-watch-vidsrc]');
+  if (vidSrc && vidSrcFrames.has(vidSrc)) {
+    applyVidSrcRoomState(vidSrc, media, true);
+    return toast('Comandos de sincronização enviados ao VidSrc.');
+  }
   const shell=$('watchMediaStage'),iframe=shell?.querySelector('iframe[data-watch-youtube="1"]');if(iframe)applyYoutubeWatchState(iframe,media);else if(media.type==='drive'&&shell?.querySelector('iframe[data-watch-drive="1"]'))return toast('O Google bloqueou a sincronização direta deste arquivo.');else renderWatchMedia(media);toast('Player sincronizado.')
 }
 function watchMusicRows(queueObj={}){

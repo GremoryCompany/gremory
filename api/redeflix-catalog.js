@@ -2,6 +2,7 @@
 
 // Índice de títulos para busca. O navegador recebe apenas metadados e IDs.
 const REDEFLIX_ORIGIN = 'https://redeflixapi.my';
+const VIDSRC_ORIGIN = 'https://vidsrc.sh';
 const TMDB_ORIGIN = 'https://api.themoviedb.org';
 const LIST_PATHS = Object.freeze({
   movie: '/list-movie-ids.txt',
@@ -16,6 +17,8 @@ const TMDB_LIMIT = 512 * 1024;
 const RESULT_LIMIT = 20;
 const MAX_EPISODES = 2_000;
 const REQUEST_TIMEOUT = 5_000;
+const VIDSRC_RECENT_TTL = 5 * 60_000;
+const VIDSRC_RECENT_PAGES = [1, 2, 3];
 
 class CatalogError extends Error {
   constructor(status, message) {
@@ -25,6 +28,7 @@ class CatalogError extends Error {
 }
 
 const catalogCache = new Map();
+const vidsrcCache = new Map();
 
 function normalizeId(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -47,13 +51,20 @@ function foldTitle(value) {
   return value.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().trim();
 }
 
-async function fetchText(url, byteLimit, headers) {
+async function fetchText(url, byteLimit, headers, allowMissing = false) {
   const response = await fetch(url, {
     headers,
     redirect: 'error',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT)
   });
-  if (!response.ok || !response.body) throw new Error('Resposta externa indisponível.');
+  if (allowMissing && response.status === 404) {
+    await response.body?.cancel();
+    return null;
+  }
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error('Resposta externa indisponível.');
+  }
   if (Number(response.headers.get('content-length')) > byteLimit) {
     await response.body.cancel();
     throw new Error('Resposta externa maior que o limite.');
@@ -244,6 +255,158 @@ async function searchSeries(mode, query) {
   });
 }
 
+function vidsrcId(value) {
+  if (typeof value === 'string' && /^tt\d{7,12}$/i.test(value)) return value.toLowerCase();
+  return normalizeId(value);
+}
+
+function vidsrcSeasons(value) {
+  if (!Array.isArray(value)) return undefined;
+  const seasons = {};
+  let remaining = MAX_EPISODES;
+  for (const item of value) {
+    const season = item?.season === 0 || item?.season === '0' ? 0 : validEpisode(item?.season);
+    const first = validEpisode(item?.first_episode);
+    const last = validEpisode(item?.last_episode);
+    const count = validEpisode(item?.episodes);
+    // Se a contagem indica lacunas, deixe o seletor do provedor mostrar os episódios exatos.
+    if (season === null || season > 200 || seasons[season] || !first || !last || count !== last - first + 1) continue;
+    const length = Math.min(count, remaining);
+    seasons[season] = Array.from({length}, (_, index) => first + index);
+    remaining -= length;
+    if (!remaining) break;
+  }
+  return Object.keys(seasons).length ? seasons : undefined;
+}
+
+function vidsrcItem(row, fromFeed = false) {
+  const id = normalizeId(row?.tmdb_id) || vidsrcId(row?.imdb_id);
+  let title = cleanTitle(row?.title);
+  if (!id || !title) return null;
+  let year = parseYear(row?.year);
+  if (fromFeed) {
+    const suffix = title.match(/\s+(?:\((\d{4})\)|(\d{4}))$/);
+    const suffixYear = parseYear(suffix?.[1] || suffix?.[2]);
+    if (suffixYear && (!year || year === suffixYear)) {
+      year = suffixYear;
+      title = title.slice(0, suffix.index);
+    }
+  }
+  const seasons = vidsrcSeasons(row?.seasons);
+  return seasons ? {id, title, year, seasons} : {id, title, year};
+}
+
+function readVidSrc(path, byteLimit = TMDB_LIMIT, allowMissing = false) {
+  const url = new URL(path, VIDSRC_ORIGIN);
+  return fetchText(url, byteLimit, undefined, allowMissing);
+}
+
+function cachedVidSrc(key, ttl, load) {
+  const previous = vidsrcCache.get(key);
+  if (previous?.pending) return previous.pending;
+  if (previous?.expires > Date.now()) return Promise.resolve(previous.items);
+  const entry = {};
+  entry.pending = load().then(items => {
+    entry.items = items;
+    entry.expires = Date.now() + ttl;
+    return items;
+  }).catch(error => {
+    vidsrcCache.delete(key);
+    throw error;
+  }).finally(() => {
+    entry.pending = null;
+  });
+  vidsrcCache.set(key, entry);
+  return entry.pending;
+}
+
+async function readVidSrcRecent(mode) {
+  const category = mode === 'movie' ? 'movies' : 'tvshows';
+  const pages = await Promise.allSettled(VIDSRC_RECENT_PAGES.map(async page => {
+    const payload = JSON.parse(await readVidSrc('/' + category + '/latest/page-' + page + '.json'));
+    if (!Array.isArray(payload?.result)) throw new Error('Página de catálogo inválida.');
+    return payload.result.slice(0, 50);
+  }));
+  if (pages.every(page => page.status === 'rejected')) throw new Error('Lista de recentes indisponível.');
+  const items = new Map();
+  for (const page of pages) {
+    if (page.status !== 'fulfilled') continue;
+    for (const record of page.value) {
+      const item = vidsrcItem(record, true);
+      if (item && !items.has(item.id)) items.set(item.id, item);
+    }
+  }
+  return [...items.values()];
+}
+
+async function searchVidSrcRecent(mode, query) {
+  try {
+    const feed = await cachedVidSrc('recent:' + mode, VIDSRC_RECENT_TTL, () => readVidSrcRecent(mode));
+    const needle = foldTitle(query);
+    const ranked = [[], [], []];
+    for (const item of feed) {
+      const rank = titleRank(foldTitle(item.title), needle);
+      if (rank >= 0) ranked[rank].push(item);
+    }
+    return {items: ranked.flat().slice(0, RESULT_LIMIT), scope: 'recent'};
+  } catch {
+    throw new CatalogError(502, 'Os títulos recentes do VidSrc estão indisponíveis. Tente novamente.');
+  }
+}
+
+async function searchVidSrcByTitle(mode, query, token) {
+  const [ids, catalog] = await Promise.all([
+    cachedVidSrc('ids:' + mode, CATALOG_TTL, async () => {
+      const text = await readVidSrc('/ids/' + mode + '_tmdb.txt', MOVIE_LIST_LIMIT);
+      return parseMovieIds(text);
+    }),
+    fetchTmdb('/3/search/' + mode, token, {query, include_adult: 'false'})
+  ]);
+  if (!Array.isArray(catalog?.results)) throw new Error('Busca por título inválida.');
+  const items = new Map();
+  for (const record of catalog.results) {
+    const item = mode === 'movie' ? tmdbMovie(record) : tmdbMovie({
+      id: record?.id,
+      title: record?.name,
+      original_title: record?.original_name,
+      release_date: record?.first_air_date,
+      adult: record?.adult
+    });
+    if (item && ids.has(item.id)) items.set(item.id, item);
+    if (items.size === RESULT_LIMIT) break;
+  }
+  return {items: [...items.values()]};
+}
+
+async function searchVidSrc(mode, query) {
+  if (mode !== 'movie' && mode !== 'tv') {
+    throw new CatalogError(400, 'Escolha filmes ou séries para pesquisar no VidSrc.');
+  }
+  const id = vidsrcId(query);
+  if (id) {
+    try {
+      const text = await readVidSrc('/info/' + mode + '/' + id + '.json', TMDB_LIMIT, true);
+      if (text === null) return {items: []};
+      const data = JSON.parse(text);
+      const item = data?.type === mode ? vidsrcItem(data) : null;
+      if (!item) throw new Error('Metadados inválidos.');
+      return {items: [item]};
+    } catch {
+      throw new CatalogError(502, 'Não foi possível consultar esse ID no VidSrc. Tente novamente.');
+    }
+  }
+  const token = process.env.TMDB_READ_TOKEN?.trim();
+  if (query && token) {
+    try {
+      const wide = await searchVidSrcByTitle(mode, query, token);
+      if (wide.items.length) return wide;
+    } catch {
+      // A lista de recentes permanece disponível quando o TMDB ou a lista diária falha.
+    }
+  }
+  return searchVidSrcRecent(mode, query);
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -253,13 +416,18 @@ module.exports = async function handler(req, res) {
   }
 
   const params = new URL(req.url || '/', 'https://gremory.invalid').searchParams;
+  const provider = params.get('provider') || 'redeflix';
   const mode = params.get('mode') || 'movie';
   const query = (params.get('q') || '').trim();
   if (query.length > 120) return res.status(400).json({error: 'Digite até 120 caracteres.'});
-  if (mode === 'reel') return res.status(501).json({error: 'A busca por séries curtas ainda não está disponível.'});
-  if (!Object.hasOwn(LIST_PATHS, mode)) return res.status(400).json({error: 'Categoria de catálogo inválida.'});
+  if (provider !== 'redeflix' && provider !== 'vidsrc') {
+    return res.status(400).json({error: 'Provedor de catálogo inválido.'});
+  }
 
   try {
+    if (provider === 'vidsrc') return res.status(200).json(await searchVidSrc(mode, query));
+    if (mode === 'reel') return res.status(501).json({error: 'A busca por séries curtas ainda não está disponível.'});
+    if (!Object.hasOwn(LIST_PATHS, mode)) return res.status(400).json({error: 'Categoria de catálogo inválida.'});
     const items = mode === 'movie' ? await searchMovies(query) : await searchSeries(mode, query);
     return res.status(200).json({items});
   } catch (error) {
