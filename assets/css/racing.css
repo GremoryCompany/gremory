@@ -213,3 +213,7 @@ body.gr-playing{overflow:hidden}
   .gr-touch .gr-t-brake{width:64px;height:72px}
   .gr-touch .gr-t-nitro{width:56px;height:56px;font-size:12px}
 }
+/* garagem: sons e ferramentas do ADM */
+.gr-sound-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.gr-sound-row small{margin-left:auto}
+.gr-admin-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:10px;border:1px dashed rgba(239,201,130,.5);border-radius:12px;background:rgba(239,201,130,.06)}
