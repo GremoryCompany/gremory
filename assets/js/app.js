@@ -87,7 +87,7 @@ function usernameCooldownRemaining(p=state.profile){
   const at=Number(p?.usernameChangedAt||0);if(!at)return 0;
   return Math.max(0,USERNAME_COOLDOWN_MS-(Date.now()-at));
 }
-if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').then(reg=>reg.update().catch(()=>{})).catch(()=>{}),{once:true})}
+if('serviceWorker' in navigator){const hadSw=!!navigator.serviceWorker.controller;let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSw&&!swReloaded){swReloaded=true;location.reload()}});window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').then(reg=>reg.update().catch(()=>{})).catch(()=>{}),{once:true})}
 
 function formatCooldown(ms){
   if(ms<=0)return'Você pode alterar agora.';
