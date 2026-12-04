@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
+  <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
   <link rel="stylesheet" href="/assets/css/bj-table.css?v=20261201-b01">
   <link rel="stylesheet" href="/assets/css/watch-ui.css?v=20261201-w01">
   <link rel="stylesheet" href="/assets/css/capture.css?v=20261130-pokemon-01">
@@ -90,6 +91,7 @@
           <span class="nav-section-label">Conta</span>
           <button class="nav-item nav-premium" data-route="premium"><span>♛</span><b>Premium</b></button>
           <button class="nav-item" data-route="giftshop"><span>🎁</span><b>Gift Cards</b></button>
+          <button class="nav-item nav-shop" data-route="shop"><span>🛒</span><b>Loja</b></button>
           <button class="nav-item" data-route="personalize"><span>✧</span><b>Personalizar</b></button>
         </div>
 
@@ -890,6 +892,8 @@
           </div>
         </section>
 
+        <section class="view" data-view="shop"></section>
+
         <section class="view" data-view="premium">
           <div class="section-head"><div><span class="tag">PREMIUM</span><h2>Gremory Premium</h2></div><button class="btn" id="refreshPremiumBtn" type="button">Atualizar status</button></div>
           <article class="panel premium-status-card">
@@ -1098,6 +1102,10 @@
               </div>
             </article>
 
+            <article class="panel admin-panel" data-admin-category="economy" id="adminShopPanel">
+              <div class="panel-head"><div><span class="tag">LOJA</span><h3>Loja de seguidores</h3></div><button class="btn mini-btn" type="button" data-load>Atualizar</button></div>
+              <div data-out><p class="muted">Saldo do painel, lucro e saldo dos clientes.</p></div>
+            </article>
             <article class="panel admin-panel" data-admin-category="economy">
               <div class="panel-head"><div><span class="tag">ECONOMIA</span><h3>Rúpias e Premium</h3></div></div>
               <p class="muted">Use o usuário localizado no painel de contas.</p>
@@ -1166,6 +1174,7 @@
       <div class="mobile-more-head"><div><span class="tag">GREMORY</span><h3>Mais</h3></div><button class="modal-close static" id="mobileMoreClose" type="button">×</button></div>
       <div class="mobile-more-grid">
         <button class="mobile-more-premium" data-route="premium"><span>♛</span><b>Premium</b></button>
+        <button data-route="shop"><span>🛒</span><b>Loja</b></button>
         <button data-route="personalize"><span>✧</span><b>Personalizar</b></button>
         <button data-route="friends"><span>◇</span><b>Amigos</b></button>
         <button data-route="games"><span>▦</span><b>Jogos</b></button>
@@ -1273,7 +1282,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261201-p04"></script>
+  <script type="module" src="/assets/js/app.js?v=20261204-s01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261129-g01"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>

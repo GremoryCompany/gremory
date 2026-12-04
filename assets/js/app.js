@@ -3,6 +3,7 @@ import { saveDatabaseImage, mediaError, installImageResolver, mediaPath } from '
 import { createScreenAwake, setAudioMode, replaceMicrophone } from './watch-device.js';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
+import { initShop } from './shop.js?v=20261204-s01';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence, inMemoryPersistence,
@@ -126,8 +127,9 @@ function authFlowError(err){
   return authError(err);
 }
 
+let shopUi=null;
 const routeMeta={
-  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['JOGOS','Jogos'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
+  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['JOGOS','Jogos'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
 };
 function navigate(route){
   if(route==='admin'&&!isSiteAdmin()){toast('Acesso restrito ao host.');route='home'}
@@ -147,8 +149,9 @@ function navigate(route){
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
   if(route==='premium'&&state.user&&state.charlottePublic?.status==='linked') requestAccountSync().catch(()=>{});
   if(route==='personalize') renderStore();
+  if(route==='shop') shopUi?.open();
   if(route==='support') renderSupportChat();
-  if(route==='admin') loadAdminDashboard();
+  if(route==='admin'){loadAdminDashboard();shopUi?.loadAdmin();}
 }
 $$('[data-route]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.route)));
 function setMobileMore(open){const sh=$('mobileMoreSheet');if(!sh)return;sh.classList.toggle('open',!!open);sh.setAttribute('aria-hidden',open?'false':'true')}
@@ -3479,6 +3482,7 @@ $('hangmanExitBtn')?.addEventListener('click',async()=>{const g=state.hangman.ga
 const initialRoute=(location.hash||'#home').slice(1);navigate(routeMeta[initialRoute]?initialRoute:'home');
 
 initCommunity({app, db, getUser:()=>state.user, isAdmin:isSiteAdmin, toast, getSelectedUid:()=>state.admin.selectedUid, bridgeRequest});
+try{shopUi=initShop({db,getUser:()=>state.user,isAdmin:isSiteAdmin,toast,bridgeRequest});if(state.route==='shop')shopUi.open()}catch(e){console.warn('Loja:',e)}
 $('watchYoutubeSearch')?.addEventListener('submit',async ev=>{
  ev.preventDefault();const box=$('watchYoutubeResults');box.textContent='Pesquisando...';
  try{const r=await fetch('/api/main?action=youtube_search&q='+encodeURIComponent($('watchYoutubeQuery').value.trim()));const data=await r.json();if(!r.ok)throw new Error(data.erro||'Busca indisponível');box.replaceChildren();for(const item of data.items||[]){const b=document.createElement('button');b.type='button';b.className='youtube-result';const im=document.createElement('img');im.src=item.thumbnail;im.alt='';im.loading='lazy';const title=document.createElement('span');title.textContent=item.title;b.append(im,title);b.onclick=()=>{if(!isWatchHost())return toast('Somente o host pode escolher o vídeo.');$('watchMediaInput').value='https://www.youtube.com/watch?v='+item.id;$('watchMediaForm').requestSubmit()};box.append(b)}if(!box.children.length)box.textContent='Nenhum vídeo encontrado.'}catch(e){box.textContent=e.message}
@@ -3585,6 +3589,7 @@ function renderGiftCards(rows){const box=$('giftInbox');if(!box)return;box.repla
  const restore=document.createElement('button');restore.type='button';restore.className='btn';restore.textContent='Verificar código';restore.onclick=async()=>{restore.disabled=true;try{const r=await bridgeRequest('gift_card_verify',{code:item.code},25000,true);const labels={available:'Disponível para resgate',redeemed:'Já resgatado',processing:'Resgate em processamento',expired:'Expirado',not_found:'Não encontrado',review:'Em revisão'};toast(labels[r.status]||'Estado indisponível.');}catch(e){toast(e.message)}finally{restore.disabled=false}};
  row.append(reveal,copy,restore);wrap.append(title,badge,receipt,code,row);box.append(wrap);}
 }
+onAuthStateChanged(auth,user=>{try{shopUi?.userChanged(user)}catch{}});
 onAuthStateChanged(auth,user=>{giftInboxUnsub?.();giftInboxUnsub=null;renderGiftCards({});renderEmailSafety();refreshGiftRecovery();if(user)giftInboxUnsub=onValue(ref(db,`siteGiftInbox/${user.uid}`),sn=>renderGiftCards(sn.val()||{}),err=>{const n=$('giftInbox');if(n)n.textContent='Não foi possível abrir seus presentes: '+err.message});});
 $('gremoriumNotificationsBtn')?.addEventListener('click',()=>{$('notificationBtn')?.click();});
 $('giftshopCatalog')?.addEventListener('click',async e=>{const b=e.target.closest('[data-gift-product]');if(!b)return;const sku=b.dataset.giftProduct;const card=b.closest('.giftshop-sku');const price=card?.querySelector('.giftshop-price')?.textContent||'';const label=card?.querySelector('strong')?.textContent||sku;const out=$('giftBuyStatus');if(!confirm(`Comprar ${label} por ${price}? O valor será debitado somente pela Charlotte.`))return;const key=giftPendingKey(sku);let originJobId=sessionStorage.getItem(key);if(!originJobId){originJobId='giftjob_'+crypto.randomUUID().replace(/-/g,'');sessionStorage.setItem(key,originJobId);}refreshGiftRecovery();try{b.disabled=true;out.textContent='Confirmando compra no servidor…';const r=await bridgeRequest('gift_card_buy',{productId:sku},45000,true,originJobId);sessionStorage.removeItem(key);refreshGiftRecovery();out.textContent='Compra confirmada! Seu código está no correio privado.';toast('Gift card recebido.');}catch(err){out.textContent=err.pending?'Operação pendente: use “Verificar última compra” antes de comprar de novo.':err.message;if(!err.pending&&!/pendente|análise|revisão|confirm|pagamento|cobrança|saldo/i.test(err.message||''))sessionStorage.removeItem(key);refreshGiftRecovery();toast(err.message)}finally{b.disabled=false}});
