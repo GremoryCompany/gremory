@@ -1,7 +1,7 @@
 import { deadline } from './upload-flow.js';
 import { saveDatabaseImage, mediaError, installImageResolver, mediaPath } from './database-media.js';
 import { createScreenAwake, setAudioMode, replaceMicrophone } from './watch-device.js';
-import { bindRedeflixSearch, redeflixPlayerUrl, parseVidSrcPlayer, readVidSrcEvent, VIDSRC_ORIGIN } from './watch-redeflix.js';
+import { bindRedeflixSearch, redeflixPlayerUrl, parseVidSrcPlayer, readVidSrcEvent, VIDSRC_ORIGIN } from './watch-redeflix.js?v=20261204-nome';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
 import { initShop } from './shop.js?v=20261204-s01';

@@ -4,6 +4,8 @@
 const REDEFLIX_ORIGIN = 'https://redeflixapi.my';
 const VIDSRC_ORIGIN = 'https://vidsrc.sh';
 const TMDB_ORIGIN = 'https://api.themoviedb.org';
+const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
+const WIKIDATA_AGENT = 'GremoryWatchParty/1.0 (https://gremory2.vercel.app/)';
 const LIST_PATHS = Object.freeze({
   movie: '/list-movie-ids.txt',
   tv: '/list-tv-ids.txt',
@@ -19,6 +21,9 @@ const MAX_EPISODES = 2_000;
 const REQUEST_TIMEOUT = 5_000;
 const VIDSRC_RECENT_TTL = 5 * 60_000;
 const VIDSRC_RECENT_PAGES = [1, 2, 3];
+const WIKIDATA_SEARCH_LIMIT = 12;
+const WIKIDATA_BODY_LIMIT = 4 * 1024 * 1024;
+const WIKIDATA_CACHE_LIMIT = 96;
 
 class CatalogError extends Error {
   constructor(status, message) {
@@ -29,6 +34,7 @@ class CatalogError extends Error {
 
 const catalogCache = new Map();
 const vidsrcCache = new Map();
+const wikidataCache = new Map();
 
 function normalizeId(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -255,9 +261,14 @@ async function searchSeries(mode, query) {
   });
 }
 
+function imdbId(value) {
+  if (typeof value !== 'string') return null;
+  const id = value.trim();
+  return /^tt\d{7,12}$/i.test(id) ? id.toLowerCase() : null;
+}
+
 function vidsrcId(value) {
-  if (typeof value === 'string' && /^tt\d{7,12}$/i.test(value)) return value.toLowerCase();
-  return normalizeId(value);
+  return imdbId(value) || normalizeId(value);
 }
 
 function vidsrcSeasons(value) {
@@ -301,22 +312,31 @@ function readVidSrc(path, byteLimit = TMDB_LIMIT, allowMissing = false) {
   return fetchText(url, byteLimit, undefined, allowMissing);
 }
 
-function cachedVidSrc(key, ttl, load) {
-  const previous = vidsrcCache.get(key);
+function cachedLookup(cache, key, ttl, load, maxEntries = Infinity) {
+  const previous = cache.get(key);
   if (previous?.pending) return previous.pending;
   if (previous?.expires > Date.now()) return Promise.resolve(previous.items);
+  cache.delete(key);
+  if (cache.size >= maxEntries) {
+    for (const [oldKey, oldEntry] of cache) {
+      if (!oldEntry.pending) {
+        cache.delete(oldKey);
+        break;
+      }
+    }
+  }
   const entry = {};
   entry.pending = load().then(items => {
     entry.items = items;
     entry.expires = Date.now() + ttl;
     return items;
   }).catch(error => {
-    vidsrcCache.delete(key);
+    if (cache.get(key) === entry) cache.delete(key);
     throw error;
   }).finally(() => {
     entry.pending = null;
   });
-  vidsrcCache.set(key, entry);
+  if (cache.size < maxEntries) cache.set(key, entry);
   return entry.pending;
 }
 
@@ -341,7 +361,7 @@ async function readVidSrcRecent(mode) {
 
 async function searchVidSrcRecent(mode, query) {
   try {
-    const feed = await cachedVidSrc('recent:' + mode, VIDSRC_RECENT_TTL, () => readVidSrcRecent(mode));
+    const feed = await cachedLookup(vidsrcCache, 'recent:' + mode, VIDSRC_RECENT_TTL, () => readVidSrcRecent(mode));
     const needle = foldTitle(query);
     const ranked = [[], [], []];
     for (const item of feed) {
@@ -354,12 +374,19 @@ async function searchVidSrcRecent(mode, query) {
   }
 }
 
+function getVidSrcIds(mode, kind) {
+  return cachedLookup(vidsrcCache, 'ids:' + mode + ':' + kind, CATALOG_TTL, async () => {
+    const text = await readVidSrc('/ids/' + mode + '_' + kind + '.txt', MOVIE_LIST_LIMIT);
+    if (kind === 'tmdb') return parseMovieIds(text);
+    const ids = new Set(text.split(/\r?\n/).map(imdbId).filter(Boolean));
+    if (!ids.size && text.trim()) throw new Error('Lista IMDb inválida.');
+    return ids;
+  });
+}
+
 async function searchVidSrcByTitle(mode, query, token) {
   const [ids, catalog] = await Promise.all([
-    cachedVidSrc('ids:' + mode, CATALOG_TTL, async () => {
-      const text = await readVidSrc('/ids/' + mode + '_tmdb.txt', MOVIE_LIST_LIMIT);
-      return parseMovieIds(text);
-    }),
+    getVidSrcIds(mode, 'tmdb'),
     fetchTmdb('/3/search/' + mode, token, {query, include_adult: 'false'})
   ]);
   if (!Array.isArray(catalog?.results)) throw new Error('Busca por título inválida.');
@@ -375,7 +402,112 @@ async function searchVidSrcByTitle(mode, query, token) {
     if (item && ids.has(item.id)) items.set(item.id, item);
     if (items.size === RESULT_LIMIT) break;
   }
-  return {items: [...items.values()]};
+  return {items: [...items.values()], scope: 'catalog'};
+}
+
+async function readWikidata(action, params) {
+  const url = new URL(WIKIDATA_API);
+  url.search = new URLSearchParams({action, format: 'json', ...params}).toString();
+  const headers = {Accept: 'application/json', 'User-Agent': WIKIDATA_AGENT};
+  const data = JSON.parse(await fetchText(url, WIKIDATA_BODY_LIMIT, headers));
+  if (data?.error) throw new Error('Busca no Wikidata indisponível.');
+  return data;
+}
+
+const WIKIDATA_LANGUAGES = ['pt-br', 'pt', 'en'];
+
+async function getWikidataEntities(query) {
+  const queryKey = query.normalize('NFC').toLowerCase();
+  return cachedLookup(wikidataCache, queryKey, CATALOG_TTL, async () => {
+    const searches = await Promise.allSettled(['pt', 'en'].map(language => readWikidata('wbsearchentities', {
+      search: query,
+      language,
+      type: 'item',
+      limit: WIKIDATA_SEARCH_LIMIT
+    })));
+    const candidateTitles = new Map();
+    let complete = true;
+    let hasSearch = false;
+    for (const response of searches) {
+      if (response.status !== 'fulfilled' || !Array.isArray(response.value?.search)) {
+        complete = false;
+        continue;
+      }
+      hasSearch = true;
+      for (const item of response.value.search.slice(0, WIKIDATA_SEARCH_LIMIT)) {
+        if (/^Q[1-9]\d{0,15}$/.test(item?.id) && !candidateTitles.has(item.id)) {
+          candidateTitles.set(item.id, cleanTitle(item.label));
+        }
+      }
+    }
+    if (!hasSearch) throw new Error('Busca no Wikidata indisponível.');
+    if (!candidateTitles.size) return {entities: [], complete};
+
+    const payload = await readWikidata('wbgetentities', {
+      ids: [...candidateTitles.keys()].join('|'),
+      props: 'labels|aliases|claims',
+      languages: WIKIDATA_LANGUAGES.join('|')
+    });
+    if (!payload?.entities || typeof payload.entities !== 'object') throw new Error('Metadados inválidos.');
+    const entities = [];
+    for (const [key, candidateTitle] of candidateTitles) {
+      const item = payload.entities[key];
+      if (!item || item.missing !== undefined) continue;
+      entities.push({item, candidateTitle});
+    }
+    return {entities, complete};
+  }, WIKIDATA_CACHE_LIMIT);
+}
+
+function claimValues(item, property) {
+  const statements = item.claims?.[property];
+  if (!Array.isArray(statements)) return [];
+  return statements.filter(statement => statement?.rank !== 'deprecated')
+    .map(statement => statement?.mainsnak?.datavalue?.value);
+}
+
+function wikidataYear(item) {
+  const years = claimValues(item, 'P577')
+    .map(value => parseYear(typeof value?.time === 'string' ? value.time.match(/^\+(\d{4})-/)?.[1] : null))
+    .filter(Boolean);
+  return years.length ? Math.min(...years) : null;
+}
+
+function matchWikidataItems(entities, mode, query, tmdbIds, imdbIds) {
+  const ranked = [[], [], [], []];
+  const seen = new Set();
+  const needle = foldTitle(query);
+  const tmdbProperty = mode === 'movie' ? 'P4947' : 'P4983';
+  for (const {item, candidateTitle} of entities) {
+    const id = claimValues(item, tmdbProperty).map(normalizeId).find(value => tmdbIds.has(value))
+      || claimValues(item, 'P345').map(imdbId).find(value => imdbIds.has(value));
+    if (!id || seen.has(id)) continue;
+    const labels = WIKIDATA_LANGUAGES.map(language => cleanTitle(item.labels?.[language]?.value));
+    const title = labels.find(Boolean) || candidateTitle;
+    if (!title) continue;
+    seen.add(id);
+    const aliases = WIKIDATA_LANGUAGES.flatMap(language => {
+      const values = item.aliases?.[language];
+      return Array.isArray(values) ? values.map(alias => cleanTitle(alias?.value)) : [];
+    });
+    const ranks = [...labels, ...aliases, candidateTitle].map(label => titleRank(foldTitle(label), needle))
+      .filter(rank => rank >= 0);
+    const rank = ranks.length ? Math.min(...ranks) : 3;
+    ranked[rank].push({id, title, year: wikidataYear(item)});
+  }
+  return ranked.flat().slice(0, RESULT_LIMIT);
+}
+
+async function searchVidSrcByWikidata(mode, query) {
+  const [{entities, complete}, [tmdb, imdb]] = await Promise.all([
+    getWikidataEntities(query),
+    Promise.allSettled([getVidSrcIds(mode, 'tmdb'), getVidSrcIds(mode, 'imdb')])
+  ]);
+  const items = matchWikidataItems(entities, mode, query, tmdb.value || new Set(), imdb.value || new Set());
+  if (!items.length && (!complete || tmdb.status !== 'fulfilled' || imdb.status !== 'fulfilled')) {
+    throw new Error('Busca no catálogo incompleta.');
+  }
+  return {items, scope: 'catalog'};
 }
 
 async function searchVidSrc(mode, query) {
@@ -396,15 +528,27 @@ async function searchVidSrc(mode, query) {
     }
   }
   const token = process.env.TMDB_READ_TOKEN?.trim();
-  if (query && token) {
+  let checkedCatalog = false;
+  if (!query) return searchVidSrcRecent(mode, query);
+  if (token) {
     try {
       const wide = await searchVidSrcByTitle(mode, query, token);
       if (wide.items.length) return wide;
+      checkedCatalog = true;
     } catch {
-      // A lista de recentes permanece disponível quando o TMDB ou a lista diária falha.
+      // O Wikidata também pode encontrar o título pelo ID IMDb.
     }
   }
-  return searchVidSrcRecent(mode, query);
+  try {
+    const wide = await searchVidSrcByWikidata(mode, query);
+    if (wide.items.length) return wide;
+    checkedCatalog = true;
+  } catch {
+    // A lista de recentes continua disponível se a busca ampla falhar.
+  }
+  if (!checkedCatalog) return searchVidSrcRecent(mode, query);
+  const recent = await searchVidSrcRecent(mode, query).catch(() => null);
+  return recent?.items.length ? recent : {items: [], scope: 'catalog'};
 }
 
 module.exports = async function handler(req, res) {

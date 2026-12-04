@@ -137,7 +137,6 @@ export function bindRedeflixSearch(onSelect) {
       option.disabled = vidSrc && !['movie', 'tv'].includes(option.value);
       option.hidden = option.disabled;
     }
-    query.placeholder = vidSrc ? 'Deixe em branco para ver os recentes do VidSrc' : 'Digite um título ou ID TMDB';
   }
   category.addEventListener('change', clearResults);
   provider.addEventListener('change', () => {
@@ -151,7 +150,7 @@ export function bindRedeflixSearch(onSelect) {
     const title = query.value.trim();
     const source = provider.value;
     if (!title && source !== 'vidsrc') {
-      status.textContent = 'Digite um título ou ID TMDB.';
+      status.textContent = 'Digite o nome do filme ou da série.';
       return;
     }
 
@@ -179,11 +178,11 @@ export function bindRedeflixSearch(onSelect) {
       results.replaceChildren(...rows);
       if (data.scope === 'recent') {
         status.textContent = rows.length === 0
-          ? 'Nenhum resultado entre os títulos recentes. Tente um ID TMDB ou IMDb.'
+          ? 'A busca completa está indisponível agora. Nenhum título recente corresponde a esse nome.'
           : 'Títulos recentes do VidSrc. O host escolhe o que aparece na sala.';
       } else {
         status.textContent = rows.length === 0
-          ? 'Nenhum título disponível foi encontrado.'
+          ? 'Nenhum título com esse nome foi encontrado na categoria e na fonte selecionadas.'
           : 'O host pode selecionar um resultado para exibir na sala.';
       }
     } catch {
