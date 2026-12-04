@@ -2068,7 +2068,8 @@ function renderCatalogPlayer(stage, url, name, canSync = false) {
   if (vidsrc) frame.dataset.watchVidsrc = '1';
   else frame.dataset.watchRedeflix = '1';
   frame.title = 'Player ' + name;
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  // VidSrc rejects sandboxed frames and documents a standard cross-origin embed.
+  if (!vidsrc) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
   frame.allowFullscreen = true;
   frame.src = url;
