@@ -1535,7 +1535,7 @@ $$('[data-bot-command]').forEach(b=>b.addEventListener('click',()=>wa(b.dataset.
 $('playBotForm').addEventListener('submit',ev=>{ev.preventDefault();const q=$('playBotInput').value.trim();if(q)wa(`/play ${q}`)});
 
 // Downloads
-const downloadLabels={tiktok:'Link do TikTok',instagram:'Link do Instagram',pinterest:'Link do Pinterest',spotify:'Link do Spotify',youtube:'Nome ou link do YouTube',facebook:'Link do Facebook',apk:'Nome do aplicativo'};
+const downloadLabels={tiktok:'Link do TikTok',instagram:'Link do Instagram',pinterest:'Link do Pinterest',spotify:'Link do Spotify',youtube:'Nome ou link do YouTube',facebook:'Link do Facebook',apk:'Nome do aplicativo',outros:'Link de outro site (X, Kwai, SoundCloud, Twitch, Vimeo…)'};
 $$('.service-tab').forEach(btn=>btn.addEventListener('click',()=>{state.downloadService=btn.dataset.service;$$('.service-tab').forEach(b=>b.classList.toggle('active',b===btn));$('downloadLabel').textContent=downloadLabels[state.downloadService];const textMode=['youtube','apk'].includes(state.downloadService);$('downloadInput').type=textMode?'text':'url';$('downloadInput').placeholder=state.downloadService==='youtube'?'Ex: Evidências Chitãozinho':state.downloadService==='apk'?'Ex: WhatsApp':'Cole o link aqui';$('downloadResult').innerHTML=''}));
 async function prepareApkSearch(input){
   const r=await fetch('/api/main?action=apk_search',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:input,limit:12})});
@@ -1544,21 +1544,83 @@ async function prepareApkSearch(input){
   const list=document.createElement('div');list.className='people-list';
   data.result.slice(0,12).forEach(app=>{const row=document.createElement('div');row.className='person-row';const img=document.createElement('img');img.src=app.icon||DEFAULT_AVATAR;const cp=document.createElement('div');cp.className='person-copy';const st=document.createElement('strong');st.textContent=app.name||app.package||'Aplicativo';const sm=document.createElement('small');sm.textContent=app.package||app.version||'APK';cp.append(st,sm);const b=document.createElement('button');b.className='mini-btn primary';b.textContent='Preparar';b.onclick=async()=>{try{b.disabled=true;const rr=await fetch('/api/main?action=apk_download',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:app.downloadUrl||app.file?.path||app.url,name:app.name||app.package})});const d=await rr.json().catch(()=>({}));if(!rr.ok||!d.downloadUrl)throw new Error(d.erro||'Falha ao preparar APK.');renderDownloadReady(d,'apk',input)}catch(e){toast(e.message)}finally{b.disabled=false}};row.append(img,cp,b);list.appendChild(row)});box.appendChild(list);
 }
+// YouTube e outros sites pela Charlotte: busca com vários resultados, progresso ao vivo,
+// e entrega no WhatsApp OU arquivo para baixar aqui mesmo no site.
+const ytWatch={unsub:null};
+function ytFmtSize(n){n=Number(n||0);return n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB'}
+async function ytSaveFile(uid,fileId){
+  const sn=await get(ref(db,`siteDownloadFiles/${uid}/${fileId}`));const f=sn.val();
+  if(!f||!f.ready)throw new Error('O arquivo expirou. Baixe de novo.');
+  const parts=[];for(let i=0;i<Number(f.chunks||0);i++){const b64=f.c?.[i]??f.c?.[String(i)];if(!b64)throw new Error('Arquivo incompleto. Baixe de novo.');const bin=atob(b64);const u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);parts.push(u)}
+  const url=URL.createObjectURL(new Blob(parts,{type:f.mime||'application/octet-stream'}));
+  const a=document.createElement('a');a.href=url;a.download=f.name||'gremory';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  return f;
+}
+function ytProgressCard(box,video){
+  box.innerHTML='';const card=document.createElement('div');card.className='yt-progress';
+  card.innerHTML=`<img alt="" src="${escText(video.thumb||'')}" ${video.thumb?'':'hidden'}><div class="yt-progress-copy"><strong>${escText(video.title||'Mídia')}</strong><small data-stage>Enviando pedido para a Charlotte…</small><i class="yt-bar"><span data-bar style="width:3%"></span></i><div class="download-ready-actions" data-acts></div></div>`;
+  box.appendChild(card);return card;
+}
+async function ytStart(video,mode,deliver,quality){
+  if(!state.user)return toast('Entre na sua conta.');
+  if(deliver==='whatsapp'&&!linkedCharlotte())return toast('Vincule a Charlotte para receber no WhatsApp.');
+  const box=$('downloadResult'),uid=state.user.uid,card=ytProgressCard(box,video);
+  const stageEl=card.querySelector('[data-stage]'),bar=card.querySelector('[data-bar]'),acts=card.querySelector('[data-acts]');
+  const labels={search:'Procurando o vídeo…',download:'Baixando',convert:mode==='audio'?'Convertendo para MP3…':'Juntando vídeo e áudio…',send:'Enviando no seu WhatsApp…',upload:'Preparando o arquivo para baixar',done:'Pronto!',error:'Não deu certo'};
+  const jobId=push(ref(db,`siteBridgeJobs/${uid}`)).key;
+  ytWatch.unsub?.();
+  ytWatch.unsub=onValue(ref(db,`siteDownloads/${uid}/${jobId}`),sn=>{const p=sn.val();if(!p)return;
+    const pct=Math.max(3,Math.min(100,Number(p.pct||0)));bar.style.width=(p.stage==='download'||p.stage==='upload'?pct:p.stage==='done'?100:p.stage==='convert'||p.stage==='send'?96:8)+'%';
+    stageEl.textContent=p.stage==='error'?(p.error||labels.error):`${labels[p.stage]||'Processando…'}${(p.stage==='download'||p.stage==='upload')&&p.pct?` ${p.pct}%`:''}${p.retry?' (nova tentativa)':''}`;
+    if(p.title&&!video.title)card.querySelector('strong').textContent=p.title;
+    if(p.thumb){const im=card.querySelector('img');if(im.hidden){im.src=p.thumb;im.hidden=false}}
+  },()=>{});
+  toast(deliver==='site'?'Preparando seu download…':'A Charlotte começou a baixar.');
+  try{
+    const r=await bridgeRequest('youtube_bot_download',{input:video.url,url:video.url,mode,deliver,quality:String(quality||'720')},330000,false,jobId);
+    bar.style.width='100%';
+    if(r.fileId){
+      stageEl.textContent=`Pronto! ${escText(r.fileName||'')} · ${ytFmtSize(r.size)}`;
+      const again=document.createElement('button');again.type='button';again.className='btn primary';again.textContent='⬇ Baixar arquivo';
+      again.onclick=async()=>{try{again.disabled=true;await ytSaveFile(uid,r.fileId)}catch(e){toast(e.message)}finally{again.disabled=false}};
+      const note=document.createElement('small');note.className='muted';note.textContent='O link fica disponível por 30 minutos.';
+      acts.append(again,note);
+      try{await ytSaveFile(uid,r.fileId);toast('Download concluído.')}catch(e){toast('Toque em "Baixar arquivo" para salvar.')}
+    }else{stageEl.textContent=r.message||'Enviado no seu WhatsApp.';toast(r.message||'Enviado no WhatsApp.')}
+  }catch(e){
+    stageEl.textContent=e.pending?'Ainda processando… o progresso continua aparecendo aqui.':(e.message||'Não deu certo.');
+    if(!e.pending){bar.style.width='100%';bar.classList.add('err');toast(e.message)}
+    const back=document.createElement('button');back.type='button';back.className='btn';back.textContent='Voltar aos resultados';back.onclick=()=>prepareYoutube(state.lastDownloadInput||video.url);acts.append(back);
+  }
+}
 async function prepareYoutube(input){
-  const box=$('downloadResult');box.innerHTML='';
-  const row=document.createElement('div');row.className='download-youtube-card bot-youtube-card';
-  const copy=document.createElement('div');copy.className='download-youtube-copy';const st=document.createElement('strong');st.textContent='YouTube pela Charlotte';const sm=document.createElement('small');sm.textContent='Nesta fonte, o envio e feito pela Charlotte no WhatsApp. Downloads diretos das outras fontes nao exigem vinculo.';
-  const query=document.createElement('div');query.className='youtube-query';query.textContent=input;
-  const acts=document.createElement('div');acts.className='download-ready-actions';
-  const makeBtn=(mode,label)=>{const b=document.createElement('button');b.type='button';b.className=mode==='video'?'btn primary':'btn';b.textContent=label;b.onclick=async()=>{try{if(!linkedCharlotte())throw new Error('Vincule a Charlotte para usar o YouTube com os cookies do bot.');b.disabled=true;const r=await bridgeRequest('youtube_bot_download',{input,mode},120000);box.innerHTML=`<div class="download-ready"><div><strong>${escText(r.title||'YouTube')}</strong><small>${escText(r.message||'Enviado para seu WhatsApp pela Charlotte.')}</small></div></div>`;toast('YouTube processado pela Charlotte.')}catch(e){toast(e.message)}finally{b.disabled=false}};return b};
-  acts.append(makeBtn('audio','Áudio no WhatsApp'),makeBtn('video','Vídeo no WhatsApp'));copy.append(st,sm,query,acts);row.appendChild(copy);box.appendChild(row);
+  const box=$('downloadResult');
+  if(!state.user){box.innerHTML='<div class="empty-state small">Entre na sua conta para baixar.</div>';return}
+  box.innerHTML='<div class="loading-line">Buscando no YouTube…</div>';
+  const r=await bridgeRequest('youtube_bot_search',{input},45000,false);
+  const list=Array.isArray(r.results)?r.results:Object.values(r.results||{});
+  box.innerHTML='';if(!list.length){box.innerHTML='<div class="empty-state small">Nenhum resultado encontrado.</div>';return}
+  const wrap=document.createElement('div');wrap.className='yt-results';
+  const linked=linkedCharlotte();
+  list.forEach((v,i)=>{
+    const row=document.createElement('article');row.className='yt-result'+(i===0?' first':'');
+    row.innerHTML=`<div class="yt-thumb">${v.thumb?`<img loading="lazy" alt="" src="${escText(v.thumb)}">`:'<span>▶</span>'}${v.duration?`<b>${escText(v.duration)}</b>`:''}</div>
+      <div class="yt-copy"><strong>${escText(v.title)}</strong><small>${escText(v.author||'')}</small>
+      <div class="yt-acts"><button type="button" class="btn primary" data-m="audio" data-d="site">⬇ MP3</button><button type="button" class="btn" data-m="video" data-d="site">⬇ MP4</button>
+      <select aria-label="Qualidade do vídeo" data-q><option value="720">720p</option><option value="360">360p (leve)</option></select>
+      ${linked?'<button type="button" class="btn ghost" data-m="audio" data-d="whatsapp">🎧 Áudio no WhatsApp</button><button type="button" class="btn ghost" data-m="video" data-d="whatsapp">🎬 Vídeo no WhatsApp</button>':''}</div></div>`;
+    row.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>ytStart(v,b.dataset.m,b.dataset.d,row.querySelector('[data-q]').value));
+    wrap.appendChild(row);
+  });
+  if(!linked){const tip=document.createElement('p');tip.className='muted yt-tip';tip.textContent='Dica: vincule a Charlotte para receber direto no WhatsApp.';wrap.appendChild(tip)}
+  box.appendChild(wrap);
 }
 $('downloadForm').addEventListener('submit',async ev=>{
   ev.preventDefault();const input=$('downloadInput').value.trim();if(!input)return;state.lastDownloadInput=input;const service=state.downloadService;
   $('downloadSubmit').disabled=true;$('downloadResult').innerHTML='<div class="loading-line">Preparando...</div>';
   try{
     if(service==='apk'){await prepareApkSearch(input);return}
-    if(service==='youtube'){await prepareYoutube(input);return}
+    if(service==='youtube'||service==='outros'){await prepareYoutube(input);return}
     const r=await fetch(`/api/main?action=${service}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:input})});const data=await r.json().catch(()=>({}));if(!r.ok||!data.downloadUrl)throw new Error(data.erro||'Não foi possível preparar o arquivo.');renderDownloadReady(data,service,input)
   }catch(e){$('downloadResult').innerHTML=`<div class="empty-state small">${escText(e.message)}</div>`}finally{$('downloadSubmit').disabled=false}
 });
