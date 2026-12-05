@@ -51,22 +51,27 @@ function enhanceHangman(){const panel=$('hangmanGamePanel');if(!panel)return;
 
 // ---------- 21 / 21 Pesadelo ----------
 let bjCounts={me:0,op:0},ambience=null;
+function blackjackVisible(){
+ const view=document.querySelector('[data-view="games"].active');
+ const card=$('blackjackCard');
+ return Boolean(view?.contains(card)&&!card.closest('[hidden]')&&!document.hidden);
+}
 function startAmbience(){if(ambience||localStorage.getItem('gremory:nightmareMute')==='1')return;const a=audio();if(!a)return;const master=a.createGain();master.gain.value=0;master.gain.linearRampToValueAtTime(.05,a.currentTime+2);master.connect(a.destination);
  const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=160;lp.connect(master);const oscs=[41,41.7,61.5].map(f=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(lp);o.start();return o});
  const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=.07;lg.gain.value=60;lfo.connect(lg).connect(lp.frequency);lfo.start();
- let beat=0;const timer=setInterval(()=>{if(!document.querySelector('[data-view="games"].active')||$('blackjackGamePanel')?.hidden){stopAmbience();return}const score=Number($('blackjackPlayerScore')?.textContent)||0;const fast=score>=17?2:score>=13?1:0;beat++;if(beat%(fast===2?1:fast===1?2:3)===0)sfx.heartbeat(fast===2?.9:.55);if(Math.random()<.06)sfx.creak()},520);
+ let beat=0;const timer=setInterval(()=>{if(!blackjackVisible()||$('blackjackGamePanel')?.hidden){stopAmbience();return}const score=Number($('blackjackPlayerScore')?.textContent)||0;const fast=score>=17?2:score>=13?1:0;beat++;if(beat%(fast===2?1:fast===1?2:3)===0)sfx.heartbeat(fast===2?.9:.55);if(Math.random()<.06)sfx.creak()},520);
  ambience={stop(){clearInterval(timer);master.gain.cancelScheduledValues(a.currentTime);master.gain.setValueAtTime(master.gain.value,a.currentTime);master.gain.linearRampToValueAtTime(0,a.currentTime+.8);setTimeout(()=>{oscs.forEach(o=>o.stop());lfo.stop();master.disconnect()},900)}}}
 function stopAmbience(){ambience?.stop();ambience=null}
 function enhanceBlackjack(){const card=$('blackjackCard'),stage=$('blackjackGamePanel');if(!card)return;
- const gamesOn=!!document.querySelector('[data-view="games"].active')&&!document.hidden;const nightmare=(stage&&!stage.hidden)?card.dataset.mode==='nightmare':$('blackjackMode')?.value==='nightmare';
+ const gamesOn=blackjackVisible();const nightmare=(stage&&!stage.hidden)?card.dataset.mode==='nightmare':$('blackjackMode')?.value==='nightmare';
  card.classList.toggle('bj-nightmare',!!nightmare);card.classList.toggle('bj-playing',!!(stage&&!stage.hidden));
  if(gamesOn&&nightmare&&stage&&!stage.hidden)startAmbience();else stopAmbience();
  const mine=$('blackjackPlayer'),op=$('blackjackDealer');
- const tag=(box,key)=>{const cards=[...(box?.children||[])];if(cards.length<bjCounts[key])bjCounts[key]=0;cards.forEach((c,i)=>{c.style.setProperty('--k',i);if(i>=bjCounts[key]&&bjCounts[key]>=0&&!c.classList.contains('dealt')){c.classList.add('deal-in');c.style.animationDelay=((i-bjCounts[key])*.12)+'s';setTimeout(sfx.deal,(i-bjCounts[key])*120)}c.classList.add('dealt')});bjCounts[key]=cards.length};
+ const tag=(box,key)=>{const cards=[...(box?.children||[])];if(cards.length<bjCounts[key])bjCounts[key]=0;cards.forEach((c,i)=>{c.style.setProperty('--k',i);if(i>=bjCounts[key]&&!c.classList.contains('dealt')){c.classList.add('deal-in');c.style.animationDelay=((i-bjCounts[key])*.12)+'s';if(gamesOn)setTimeout(()=>{if(blackjackVisible())sfx.deal()},(i-bjCounts[key])*120)}c.classList.add('dealt')});bjCounts[key]=cards.length};
  tag(mine,'me');tag(op,'op');
  const score=Number($('blackjackPlayerScore')?.textContent);card.classList.toggle('bj-danger',score>=18&&score<=21);card.classList.toggle('bj-bust',score>21||/Estourou/.test($('blackjackMyState')?.textContent||''));
  let mute=$('bjAmbienceBtn');if(!mute&&stage){mute=document.createElement('button');mute.id='bjAmbienceBtn';mute.type='button';mute.className='btn mini-btn bj-ambience';stage.querySelector('.big-game-title')?.append(mute);mute.onclick=()=>{const off=localStorage.getItem('gremory:nightmareMute')==='1';localStorage.setItem('gremory:nightmareMute',off?'0':'1');if(off)startAmbience();else stopAmbience();mute.textContent=off?'🔊 Ambiente':'🔇 Ambiente'}}
- if(mute){mute.hidden=!nightmare;mute.textContent=localStorage.getItem('gremory:nightmareMute')==='1'?'🔇 Ambiente':'🔊 Ambiente'}}
+ if(mute){const label=localStorage.getItem('gremory:nightmareMute')==='1'?'🔇 Ambiente':'🔊 Ambiente';if(mute.hidden!==!nightmare)mute.hidden=!nightmare;if(mute.textContent!==label)mute.textContent=label}}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-nightmare-card]');if(!b||b.disabled)return;const card=$('blackjackCard');sfx.sting();if(!reduce&&card){card.classList.remove('bj-jolt');void card.offsetWidth;card.classList.add('bj-jolt')}},true);
 $('blackjackMode')?.addEventListener('change',enhanceBlackjack);
 
@@ -82,14 +87,9 @@ function enhanceSlots(){const reels=[1,2,3].map(i=>$('slotReel'+i)).filter(Boole
 // ---------- Corridas / atividades ----------
 function enhanceActivities(){const stage=$('siteActivityStage');if(!stage||stage.hidden)return;stage.querySelectorAll('.race-lane').forEach((lane,i)=>{if(lane.querySelector('.lane-finish'))return;const f=document.createElement('i');f.className='lane-finish';lane.querySelector('.race-track')?.append(f);lane.style.setProperty('--lane',i)})}
 
-// ---------- Hub do salão ----------
-function buildHub(){const view=document.querySelector('[data-view="games"]');if(!view||view.querySelector('.gh-hub'))return;const head=view.querySelector('.games-page-head');const hub=document.createElement('nav');hub.className='gh-hub';hub.setAttribute('aria-label','Jogos');
- const items=[['grHub','🏎','Gremory Racing','Corrida online 3D'],['tttLobby','✕','Jogo da velha','Contra amigos'],['blackjackCard','🂡','21 e 21 Pesadelo','Cartas e terror'],['hangmanCard','A','Forca','Duelo de letras'],['slotsBalance','7','Slots','Rúpias'],['siteFishBtn','🎣','Pesca e mineração','XP e coleção'],['siteHorseChoice','🐎','Corrida de cavalos','Aposte no vencedor']];
- for(const [target,icon,title,sub] of items){const el=$(target);if(!el)continue;const b=document.createElement('button');b.type='button';b.className='gh-tile';b.innerHTML=`<span class="gh-icon">${icon}</span><b>${title}</b><small>${sub}</small>`;b.onclick=()=>{const box=el.closest('article,.gr-hub,.panel')||el;box.scrollIntoView({behavior:'smooth',block:'start'});box.classList.remove('gh-flash');void box.offsetWidth;box.classList.add('gh-flash')};hub.append(b)}
- head?.after(hub)}
-
-function init(){buildHub();observe($('tttBoard'),enhanceTtt);observe($('hangmanGamePanel'),enhanceHangman,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-misses','data-mask','hidden']});
+function init(){observe($('tttBoard'),enhanceTtt);observe($('hangmanGamePanel'),enhanceHangman,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-misses','data-mask','hidden']});
  const bj=$('blackjackCard');observe(bj,enhanceBlackjack,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','data-mode']});
+ observe(bj?.closest('[data-game-page]'),enhanceBlackjack,{attributes:true,attributeFilter:['hidden']});
  const slot=document.querySelector('.slots-card');observe(slot,enhanceSlots,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
  observe($('siteActivityStage'),enhanceActivities,{childList:true,attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAmbience();else enhanceBlackjack()});

@@ -1,4 +1,4 @@
-const CACHE='gremory-v21-20261204-racing-02';
+const CACHE='gremory-v22-20261205-catalogo';
 const CORE=[
   '/assets/css/capture.css?v=20261130-pokemon-01',
   '/assets/js/capture.js?v=20261130-pokemon-01',
@@ -8,7 +8,9 @@ const CORE=[
   '/',
   '/index.html',
   '/assets/css/app.css?v=20261031-community-v8',
-  '/assets/js/app.js?v=20261031-community-v8',
+  '/assets/js/app.js?v=20261205-catalogo',
+  '/assets/css/games-library.css?v=20261205-catalogo',
+  '/assets/js/games-fx.js?v=20261205-catalogo',
   '/assets/js/community.js?v=20261031-community-v8',
   '/assets/css/gremory-tools.css?v=20261028-gifts-catalog-02',
   '/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02',

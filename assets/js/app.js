@@ -39,7 +39,7 @@ const CHARLOTTE_MUSIC_AVATAR = '/assets/img/profile.jpg';
 let RTC_CONFIG={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
 
 const state = {
-  user:null, profile:null, privateData:null, route:'home',
+  user:null, profile:null, privateData:null, route:'home', gameId:'',
   webTeam:{}, charlottePublic:null, charlottePublicState:'loading', charlottePublicError:'', charlotteSync:null, siteWallet:null, siteProgress:null,
   friends:{}, requests:{}, directory:{},
   downloadService:'tiktok', lastDownloadInput:'',
@@ -129,22 +129,33 @@ function authFlowError(err){
 }
 
 let shopUi=null;
+const gameCategories=new Set(['games','minigames']);
+const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
 const routeMeta={
-  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['JOGOS','Jogos'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
+  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['ENTRETENIMENTO','Jogos'],minigames:['ENTRETENIMENTO','Minigames'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
 };
-function navigate(route){
+function navigate(route,{gameId='',replace=false}={}){
   if(route==='admin'&&!isSiteAdmin()){toast('Acesso restrito ao host.');route='home'}
   if(route==='tinder')route='feed';
-  if(!routeMeta[route]) route='home'; state.route=route; document.body.classList.toggle('watch-performance',route==='watch');
-  $$('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===route));
+  if(!Object.hasOwn(routeMeta,route)) route='home';
+  const inLibrary=gameCategories.has(route),wasInLibrary=gameCategories.has(state.route);
+  const requestedPage=gamePages.get(gameId);
+  const gamePage=inLibrary&&requestedPage?.dataset.gameCategory===route?requestedPage:null;
+  const viewName=inLibrary?'games':route;
+  state.route=route;state.gameId=gamePage?.dataset.gamePage||'';
+  document.body.classList.toggle('watch-performance',route==='watch');
+  $$('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===viewName));
   $$('[data-route]').forEach(el=>el.classList.toggle('active',el.dataset.route===route));
   const [eye,title]=routeMeta[route]; $('pageEyebrow').textContent=eye; $('pageTitle').textContent=title;
-  history.replaceState(null,'',`#${route}`); window.scrollTo({top:0,behavior:'auto'});
+  const hash=state.gameId?`#${route}/${state.gameId}`:`#${route}`;
+  if(!replace&&(inLibrary||wasInLibrary)&&location.hash!==hash)history.pushState(null,'',hash);
+  else history.replaceState(null,'',hash);
+  window.scrollTo({top:0,behavior:'auto'});
   if(route==='pokemon') {loadPokemonSources(); renderDuelFriendSelect();}
   if(route==='friends') loadDirectory();
   if(route==='tinder'){loadOwnTinderProfile();loadTinderProfile();}
   if(route==='updates') renderUpdates();
-  if(route==='games') renderGameFriendSelects();
+  if(inLibrary){renderGameLibrary(route,gamePage);renderGameFriendSelects()}
   if(route==='studio') initGremoryDesignStudio().catch(e=>toast(e.message||'Não foi possível abrir o Design Studio.'));
   if(route==='watch'&&state.user&&!state.watchCode) loadWatchRooms();
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
@@ -155,14 +166,30 @@ function navigate(route){
   if(route==='admin'){loadAdminDashboard();shopUi?.loadAdmin();}
 }
 $$('[data-route]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.route)));
-function focusGameLibraryTarget(id) {
-  const target = $(id);
-  if (!target) return;
-  target.focus({preventScroll:true});
-  target.scrollIntoView({block:'start'});
+function renderGameLibrary(category,activePage){
+  $('gameLibraryCatalog').hidden=Boolean(activePage);
+  $('gameLibraryPlayer').hidden=!activePage;
+  $$('[data-game-gallery]').forEach(gallery=>{gallery.hidden=gallery.dataset.gameGallery!==category});
+  $$('.game-library-tabs [data-route]').forEach(tab=>{
+    if(tab.dataset.route===category)tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  });
+  gamePages.forEach(page=>{page.hidden=page!==activePage});
+  if(activePage){
+    $('gameLibraryBackLabel').textContent=category==='games'?'Voltar aos jogos':'Voltar aos minigames';
+    $(activePage.getAttribute('aria-labelledby'))?.focus({preventScroll:true});
+  }
 }
-$$('[data-game-library-target]').forEach(button => {
-  button.addEventListener('click', () => focusGameLibraryTarget(button.dataset.gameLibraryTarget));
+function openLibraryGame(gameId){
+  const page=gamePages.get(gameId);
+  if(page)navigate(page.dataset.gameCategory,{gameId});
+}
+const gameCards=$$('[data-open-game]');
+gameCards.forEach(button=>button.addEventListener('click',()=>openLibraryGame(button.dataset.openGame)));
+$('gameLibraryBack')?.addEventListener('click',()=>{
+  const card=gameCards.find(button=>button.dataset.openGame===state.gameId);
+  navigate(state.route);
+  card?.focus({preventScroll:true});
 });
 function setMobileMore(open){const sh=$('mobileMoreSheet');if(!sh)return;sh.classList.toggle('open',!!open);sh.setAttribute('aria-hidden',open?'false':'true')}
 $('mobileMoreBtn')?.addEventListener('click',()=>setMobileMore(true));
@@ -1862,9 +1889,9 @@ function renderGameFriendSelect(selectId){const sel=$(selectId);if(!sel)return;c
 function renderTttFriendSelect(){renderGameFriendSelect('tttFriendSelect')}
 function renderGameFriendSelects(){renderTttFriendSelect();renderGameFriendSelect('blackjackFriendSelect');renderGameFriendSelect('hangmanFriendSelect')}
 const SITE_GAME_META={
-  ttt:{label:'Jogo da Velha',icon:'◯',inviteBox:'tttInvites',games:'ticTacToeGames',index:'ticTacToeIndex',libraryTarget:'gameLibraryTtt'},
-  blackjack:{label:'21',icon:'21',inviteBox:'blackjackInvites',games:'blackjackGames',index:'blackjackIndex',libraryTarget:'gameLibraryBlackjack'},
-  hangman:{label:'Forca',icon:'A',inviteBox:'hangmanInvites',games:'hangmanGames',index:'hangmanIndex',libraryTarget:'gameLibraryHangman'}
+  ttt:{label:'Jogo da Velha',icon:'◯',inviteBox:'tttInvites',games:'ticTacToeGames',index:'ticTacToeIndex',gameId:'jogo-da-velha'},
+  blackjack:{label:'21',icon:'21',inviteBox:'blackjackInvites',games:'blackjackGames',index:'blackjackIndex',gameId:'vinte-e-um'},
+  hangman:{label:'Forca',icon:'A',inviteBox:'hangmanInvites',games:'hangmanGames',index:'hangmanIndex',gameId:'forca'}
 };
 function gameRows(obj){return Object.entries(obj||{}).map(([id,v])=>({id,...v})).sort((a,b)=>Number(b.updatedAt||b.createdAt||0)-Number(a.updatedAt||a.createdAt||0))}
 function siteGameName(uid){return state.directory?.[uid]?.nome||state.friends?.[uid]?.nome||(uid===state.user?.uid?displayName():'Jogador')}
@@ -1925,8 +1952,7 @@ async function acceptSiteGameChallenge(ch) {
   else if (ch.type === 'hangman') subscribeHangman(gameId);
   await remove(ref(db, `siteGameChallenges/${state.user.uid}/${ch.id}`));
   scheduleGameRealtimeSync(20);
-  if (state.route !== 'games') navigate('games');
-  focusGameLibraryTarget(game.libraryTarget);
+  openLibraryGame(game.gameId);
   playGameSfx('accept');
   const bet = Number(ch.bet || 0);
   toast(`${game.label} iniciada${bet > 0 ? ` • pote ₹${formatNumber(bet * 2)}` : ''}.`);
@@ -1939,9 +1965,8 @@ async function directGameExit(type,game){if(!state.user||!game?.id)return;const 
 $('tttCreateBtn')?.addEventListener('click',async()=>{const targetUid=$('tttFriendSelect')?.value;if(!targetUid)return toast('Escolha um amigo.');playGameSfx('select');try{await sendSiteGameChallenge('ttt',targetUid,Number($('tttBetInput')?.value||0))}catch(e){toast(permissionMessage(e,e.message))}});
 function focusNewSiteGame(type,id) {
   if (!id) return;
-  if (state.route !== 'games') navigate('games');
   const game = SITE_GAME_META[type];
-  if (game) focusGameLibraryTarget(game.libraryTarget);
+  if (game) openLibraryGame(game.gameId);
   toast(`${game?.label || 'Partida'} iniciada.`, 2600);
 }
 function handleTttIndex(obj){const rows=gameRows(obj),active=rows.find(x=>x.status==='active');if(active){if(state.ttt.game?.id!==active.id){subscribeTtt(active.id);focusNewSiteGame('ttt',active.id)}return}const finished=rows.find(x=>x.status==='finished');if(finished&&state.ttt.game?.id!==finished.id)subscribeTtt(finished.id);else if(!finished)setTttGame(null)}
@@ -3707,7 +3732,12 @@ $('hangmanExitBtn')?.addEventListener('click',async()=>{const g=state.hangman.ga
 
 // Slots: o servidor do site define o prêmio; o bridge liquida a diferença na carteira real.
 
-const initialRoute=(location.hash||'#home').slice(1);navigate(routeMeta[initialRoute]?initialRoute:'home');
+function navigateFromHash(){
+  const [route,gameId]=location.hash.slice(1).split('/');
+  navigate(route,{gameId,replace:true});
+}
+window.addEventListener('hashchange',navigateFromHash);
+navigateFromHash();
 
 initCommunity({app, db, getUser:()=>state.user, isAdmin:isSiteAdmin, toast, getSelectedUid:()=>state.admin.selectedUid, bridgeRequest});
 try{shopUi=initShop({db,getUser:()=>state.user,isAdmin:isSiteAdmin,toast,bridgeRequest});if(state.route==='shop')shopUi.open()}catch(e){console.warn('Loja:',e)}
