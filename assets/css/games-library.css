@@ -2,19 +2,27 @@
   margin: 4px 0 30px;
 }
 
-.game-library-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+.game-library-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #101018;
 }
 
-.game-library-head h2 {
-  margin: 0;
-  font-size: clamp(1.6rem, 3.2vw, 2.5rem);
-  line-height: 1.1;
-  letter-spacing: -.045em;
+.game-library-tabs .btn {
+  min-height: 44px;
+  padding-inline: 20px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.game-library-tabs .btn[aria-current="page"] {
+  color: #fff;
+  background: #532233;
+  border-color: #d65d7999;
 }
 
 .game-library-featured {
@@ -109,13 +117,9 @@
   font-weight: 700;
 }
 
-.game-library-arcade-head {
-  margin-top: 26px;
-}
-
 .game-library-arcade {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
 }
 
@@ -157,6 +161,14 @@
 .game-library-hangman { background-position: left bottom; background-color: #233354; }
 .game-library-slots { background-position: right bottom; background-color: #3f273f; }
 
+.game-library-activities {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 55% 25%, #3b5749, #152821 72%);
+  font-size: clamp(1.65rem, 4vw, 3.2rem);
+  text-shadow: 0 5px 16px #06150a;
+}
+
 .game-library-mini-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -182,14 +194,23 @@
   align-self: center;
 }
 
-[data-view="games"] h2[id^="gameLibrary"],
-[data-view="games"] h3[id^="gameLibrary"] {
-  scroll-margin-top: 100px;
+.game-library-page {
+  max-width: 1120px;
+}
+
+.game-library-game-title {
+  margin: 0 0 12px;
+  font-size: clamp(1.45rem, 3vw, 2.2rem);
+  line-height: 1.15;
+}
+
+.game-library-page .games-grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .game-library-back {
-  justify-self: start;
-  margin-top: 8px;
+  min-height: 44px;
+  margin-bottom: 16px;
 }
 
 @media (max-width: 720px) {
