@@ -155,6 +155,15 @@ function navigate(route){
   if(route==='admin'){loadAdminDashboard();shopUi?.loadAdmin();}
 }
 $$('[data-route]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.route)));
+function focusGameLibraryTarget(id) {
+  const target = $(id);
+  if (!target) return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+}
+$$('[data-game-library-target]').forEach(button => {
+  button.addEventListener('click', () => focusGameLibraryTarget(button.dataset.gameLibraryTarget));
+});
 function setMobileMore(open){const sh=$('mobileMoreSheet');if(!sh)return;sh.classList.toggle('open',!!open);sh.setAttribute('aria-hidden',open?'false':'true')}
 $('mobileMoreBtn')?.addEventListener('click',()=>setMobileMore(true));
 $('mobileMoreBackdrop')?.addEventListener('click',()=>setMobileMore(false));
@@ -945,7 +954,7 @@ function renderNotifications(){
     if(n.type==='game_challenge'&&n.challengeId){
       const actions=document.createElement('div');actions.className='notification-game-actions';
       const yes=document.createElement('button');yes.type='button';yes.className='btn primary';yes.textContent='Aceitar';
-      yes.onclick=async ev=>{ev.stopPropagation();const ch=state.siteGameChallenges?.[n.challengeId];if(!ch)return toast('Esse convite não está mais disponível.');try{yes.disabled=true;no.disabled=true;markNotificationRead(n);await acceptSiteGameChallenge({id:n.challengeId,...ch});closeModal('notificationModal');navigate('games')}catch(e){toast(permissionMessage(e,e.message||'Não foi possível aceitar.'))}finally{yes.disabled=false;no.disabled=false}};
+      yes.onclick=async ev=>{ev.stopPropagation();const ch=state.siteGameChallenges?.[n.challengeId];if(!ch)return toast('Esse convite não está mais disponível.');try{yes.disabled=true;no.disabled=true;markNotificationRead(n);await acceptSiteGameChallenge({id:n.challengeId,...ch});closeModal('notificationModal')}catch(e){toast(permissionMessage(e,e.message||'Não foi possível aceitar.'))}finally{yes.disabled=false;no.disabled=false}};
       const no=document.createElement('button');no.type='button';no.className='btn';no.textContent='Recusar';
       no.onclick=async ev=>{ev.stopPropagation();try{yes.disabled=true;no.disabled=true;markNotificationRead(n);await rejectSiteGameChallenge(n.challengeId)}catch(e){toast(permissionMessage(e,e.message||'Não foi possível recusar.'))}finally{yes.disabled=false;no.disabled=false}};
       actions.append(yes,no);row.appendChild(actions);
@@ -1853,9 +1862,9 @@ function renderGameFriendSelect(selectId){const sel=$(selectId);if(!sel)return;c
 function renderTttFriendSelect(){renderGameFriendSelect('tttFriendSelect')}
 function renderGameFriendSelects(){renderTttFriendSelect();renderGameFriendSelect('blackjackFriendSelect');renderGameFriendSelect('hangmanFriendSelect')}
 const SITE_GAME_META={
-  ttt:{label:'Jogo da Velha',icon:'◯',inviteBox:'tttInvites',games:'ticTacToeGames',index:'ticTacToeIndex'},
-  blackjack:{label:'21',icon:'21',inviteBox:'blackjackInvites',games:'blackjackGames',index:'blackjackIndex'},
-  hangman:{label:'Forca',icon:'A',inviteBox:'hangmanInvites',games:'hangmanGames',index:'hangmanIndex'}
+  ttt:{label:'Jogo da Velha',icon:'◯',inviteBox:'tttInvites',games:'ticTacToeGames',index:'ticTacToeIndex',libraryTarget:'gameLibraryTtt'},
+  blackjack:{label:'21',icon:'21',inviteBox:'blackjackInvites',games:'blackjackGames',index:'blackjackIndex',libraryTarget:'gameLibraryBlackjack'},
+  hangman:{label:'Forca',icon:'A',inviteBox:'hangmanInvites',games:'hangmanGames',index:'hangmanIndex',libraryTarget:'gameLibraryHangman'}
 };
 function gameRows(obj){return Object.entries(obj||{}).map(([id,v])=>({id,...v})).sort((a,b)=>Number(b.updatedAt||b.createdAt||0)-Number(a.updatedAt||a.createdAt||0))}
 function siteGameName(uid){return state.directory?.[uid]?.nome||state.friends?.[uid]?.nome||(uid===state.user?.uid?displayName():'Jogador')}
@@ -1906,13 +1915,35 @@ async function createSiteGame(type,opponentUid){
   const idx={id:gameId,type,status:'active',createdAt,updatedAt:createdAt,createdBy:me,opponentUid:other};
   const updates={};updates[`${meta.games}/${gameId}`]=game;updates[`${meta.index}/${me}/${gameId}`]=idx;updates[`${meta.index}/${other}/${gameId}`]={...idx,opponentUid:me};await update(ref(db),updates);return gameId
 }
-async function acceptSiteGameChallenge(ch){if(!state.user||!ch?.id||!ch?.fromUid)throw new Error('Convite inválido.');if(!SITE_GAME_META[ch.type])throw new Error('Jogo inválido.');const r=await bridgeRequest('site_game_accept',{challengeId:ch.id},35000,false),gameId=r.gameId;if(ch.type==='ttt')subscribeTtt(gameId);else if(ch.type==='blackjack')subscribeBlackjack(gameId);else if(ch.type==='hangman')subscribeHangman(gameId);await remove(ref(db,`siteGameChallenges/${state.user.uid}/${ch.id}`));scheduleGameRealtimeSync(20);navigate('games');playGameSfx('accept');toast(`${SITE_GAME_META[ch.type]?.label||'Partida'} iniciada${Number(ch.bet||0)>0?` • pote ₹${formatNumber(Number(ch.bet||0)*2)}`:''}.`);return gameId}
+async function acceptSiteGameChallenge(ch) {
+  if (!state.user || !ch?.id || !ch?.fromUid) throw new Error('Convite inválido.');
+  const game = SITE_GAME_META[ch.type];
+  if (!game) throw new Error('Jogo inválido.');
+  const {gameId} = await bridgeRequest('site_game_accept', {challengeId:ch.id}, 35000, false);
+  if (ch.type === 'ttt') subscribeTtt(gameId);
+  else if (ch.type === 'blackjack') subscribeBlackjack(gameId);
+  else if (ch.type === 'hangman') subscribeHangman(gameId);
+  await remove(ref(db, `siteGameChallenges/${state.user.uid}/${ch.id}`));
+  scheduleGameRealtimeSync(20);
+  if (state.route !== 'games') navigate('games');
+  focusGameLibraryTarget(game.libraryTarget);
+  playGameSfx('accept');
+  const bet = Number(ch.bet || 0);
+  toast(`${game.label} iniciada${bet > 0 ? ` • pote ₹${formatNumber(bet * 2)}` : ''}.`);
+  return gameId;
+}
 async function finishIndexes(type,game){if(!game?.id)return;const meta=SITE_GAME_META[type];if(!meta)return;const updates={};const now=Number(game.updatedAt||game.finishedAt||Date.now());for(const uid of Object.keys(game.players||{})){const base=`${meta.index}/${uid}/${game.id}`;updates[`${base}/status`]=game.status||'finished';updates[`${base}/updatedAt`]=now;updates[`${base}/finishedAt`]=Number(game.finishedAt||now);if(game.winnerUid!=null)updates[`${base}/winnerUid`]=game.winnerUid;if(game.finishReason)updates[`${base}/finishReason`]=game.finishReason;if(game.leftUid)updates[`${base}/leftUid`]=game.leftUid}try{await update(ref(db),updates)}catch(e){console.warn('[GAME EXIT] Não foi possível sincronizar os índices:',e?.message||e)}}
 function applyFinishedGameLocally(type,game){if(!game?.id)return;if(type==='ttt'&&state.ttt.game?.id===game.id)setTttGame(game);else if(type==='blackjack'&&state.blackjack.game?.id===game.id)setBlackjackGame(game);else if(type==='hangman'&&state.hangman.game?.id===game.id)setHangmanGame(game)}
 async function directGameExit(type,game){if(!state.user||!game?.id)return;const meta=SITE_GAME_META[type],uid=state.user.uid;if(!meta)throw new Error('Jogo inválido.');let failReason='';const gameRef=ref(db,`${meta.games}/${game.id}`);const tx=await runTransaction(gameRef,g=>{if(!g){failReason='Partida não encontrada.';return}if(!g.players?.[uid]){failReason='Você não participa desta partida.';return}if(g.status!=='active'){failReason='Partida já encerrada.';return}const other=Object.keys(g.players).find(x=>x!==uid)||null,now=Date.now();g.status='finished';g.winnerUid=other;g.leftUid=uid;g.finishReason='exit';g.finishedAt=now;g.updatedAt=now;g.turnUid=null;appendGameLog(g,`${g.players[uid]?.name||'Jogador'} saiu da partida. ${other?`${g.players[other]?.name||'Adversário'} venceu por desistência.`:'Partida encerrada.'}`);return g});if(!tx.committed){const current=await get(gameRef).catch(()=>null);if(current?.exists()){const value={id:game.id,...current.val()};if(value.status!=='active'){applyFinishedGameLocally(type,value);return value}}throw new Error(failReason||'Não foi possível encerrar a partida.')}const final={id:game.id,...tx.snapshot.val()};await finishIndexes(type,final);applyFinishedGameLocally(type,final);toast('Você saiu. A partida foi encerrada para os dois jogadores.');return final}
 
 $('tttCreateBtn')?.addEventListener('click',async()=>{const targetUid=$('tttFriendSelect')?.value;if(!targetUid)return toast('Escolha um amigo.');playGameSfx('select');try{await sendSiteGameChallenge('ttt',targetUid,Number($('tttBetInput')?.value||0))}catch(e){toast(permissionMessage(e,e.message))}});
-function focusNewSiteGame(type,id){if(!id)return;if(state.route!=='games')navigate('games');const label=SITE_GAME_META[type]?.label||'Partida';toast(`${label} iniciada.`,2600)}
+function focusNewSiteGame(type,id) {
+  if (!id) return;
+  if (state.route !== 'games') navigate('games');
+  const game = SITE_GAME_META[type];
+  if (game) focusGameLibraryTarget(game.libraryTarget);
+  toast(`${game?.label || 'Partida'} iniciada.`, 2600);
+}
 function handleTttIndex(obj){const rows=gameRows(obj),active=rows.find(x=>x.status==='active');if(active){if(state.ttt.game?.id!==active.id){subscribeTtt(active.id);focusNewSiteGame('ttt',active.id)}return}const finished=rows.find(x=>x.status==='finished');if(finished&&state.ttt.game?.id!==finished.id)subscribeTtt(finished.id);else if(!finished)setTttGame(null)}
 function subscribeTtt(id){if(state.ttt.unsub){try{state.ttt.unsub()}catch{}}state.ttt.unsub=onValue(ref(db,`ticTacToeGames/${id}`),sn=>setTttGame(sn.exists()?{id,...sn.val()}:null))}
 function setTttGame(g){

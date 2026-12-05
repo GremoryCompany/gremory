@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/assets/css/momentos.css?v=20261129-mo-01">
   <link rel="stylesheet" href="/assets/css/polish.css?v=20261201-p04">
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
+  <link rel="stylesheet" href="/assets/css/games-library.css?v=20261204-01">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
@@ -105,7 +106,7 @@
           <span class="nav-section-label">Entretenimento</span>
           <button class="nav-item" data-route="pokemon"><span>◉</span><b>Pokémon</b></button>
           <button class="nav-item" data-route="watch"><span>▶</span><b>Watch Party</b></button>
-          <button class="nav-item" data-route="games"><span>✕</span><b>Jogos</b></button>
+          <button class="nav-item" data-route="games"><span>✕</span><b>Jogos e minigames</b></button>
           <button class="nav-item" data-route="rpg"><span>⚄</span><b>RPG</b></button>
         </div>
 
@@ -169,7 +170,7 @@
             <button class="home-card" data-route="pokemon"><span class="home-card-icon">◉</span><div><strong>Pokémon</strong><small id="homePokemonText">Abrir centro</small></div><b>›</b></button>
             <button class="home-card" data-route="friends"><span class="home-card-icon">◇</span><div><strong>Amigos</strong><small id="homeFriendsText">Ver pessoas</small></div><b>›</b></button>
             <button class="home-card" data-route="watch"><span class="home-card-icon">▶</span><div><strong>Watch Party</strong><small id="homeWatchRecent">Assistir e conversar</small></div><b>›</b></button>
-            <button class="home-card" data-route="games"><span class="home-card-icon">✕</span><div><strong>Jogos</strong><small>Partidas com amigos</small></div><b>›</b></button>
+            <button class="home-card" data-route="games"><span class="home-card-icon">✕</span><div><strong>Jogos e minigames</strong><small>Corrida e partidas com amigos</small></div><b>›</b></button>
             <button class="home-card" data-route="rpg"><span class="home-card-icon">⚄</span><div><strong>RPG</strong><small id="homeRpgRecent">Suas mesas</small></div><b>›</b></button>
             <button class="home-card" data-route="studio"><span class="home-card-icon">▤</span><div><strong>PDF & Canvas</strong><small>Documentos e criação visual</small></div><b>›</b></button>
             <button class="home-card" data-route="downloads"><span class="home-card-icon">↓</span><div><strong>Downloads</strong><small>Mídias e arquivos</small></div><b>›</b></button>
@@ -601,14 +602,58 @@
         </section>
 
         <section class="view games-view-pro" data-view="games">
-          <div class="section-head games-page-head">
-            <div><span class="tag">JOGOS</span><h2>Salão de jogos</h2><p class="muted">Partidas maiores e multiplayer em tempo real direto pelo site. A Charlotte é usada nos jogos apenas para a carteira de Rupias do Slots.</p></div>
+          <div class="game-library">
+            <div class="game-library-head">
+              <h2 id="gameLibraryStart" tabindex="-1">Jogos</h2>
+              <button class="btn" type="button" data-game-library-target="gameLibraryMinigames">Ver minigames <span aria-hidden="true">↓</span></button>
+            </div>
+            <div class="game-library-featured">
+              <article class="game-library-cover game-library-racing" aria-labelledby="gameLibraryRacingCover">
+                <img src="/assets/img/games/racing.webp" alt="" width="1280" height="800" fetchpriority="low">
+                <div class="game-library-cover-body">
+                  <p>Corrida <span aria-hidden="true">·</span> Online e solo</p>
+                  <h3 id="gameLibraryRacingCover">Gremory<br>Racing</h3>
+                  <button class="btn primary" type="button" data-game-library-target="gameLibraryRacing">Jogar corrida <span aria-hidden="true">↗</span></button>
+                </div>
+              </article>
+              <article class="game-library-cover game-library-horror" aria-labelledby="gameLibraryHorrorCover">
+                <img src="/assets/img/games/terror.webp" alt="" width="900" height="600" loading="lazy">
+                <div class="game-library-cover-body">
+                  <p>Terror psicológico</p>
+                  <h3 id="gameLibraryHorrorCover">Jogo de terror</h3>
+                  <span class="game-library-status">Planejado</span>
+                </div>
+              </article>
+            </div>
+
+            <div class="game-library-head game-library-arcade-head">
+              <h2 id="gameLibraryMinigames" tabindex="-1">Minigames</h2>
+              <button class="btn" type="button" data-game-library-target="gameLibraryActivities">Ver atividades <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="game-library-arcade">
+              <button class="game-library-mini" type="button" data-game-library-target="gameLibraryTtt">
+                <span class="game-library-mini-cover game-library-ttt" aria-hidden="true"></span>
+                <span class="game-library-mini-body"><strong>Jogo da velha</strong><small>Contra amigos</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-game-library-target="gameLibraryBlackjack">
+                <span class="game-library-mini-cover game-library-blackjack" aria-hidden="true"></span>
+                <span class="game-library-mini-body"><strong>Vinte e um</strong><small>Clássico e Pesadelo</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-game-library-target="gameLibraryHangman">
+                <span class="game-library-mini-cover game-library-hangman" aria-hidden="true"></span>
+                <span class="game-library-mini-body"><strong>Forca</strong><small>Contra amigos</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-game-library-target="gameLibrarySlots">
+                <span class="game-library-mini-cover game-library-slots" aria-hidden="true"></span>
+                <span class="game-library-mini-body"><strong>Slots Gremory</strong><small>Usa Rúpias</small><span aria-hidden="true">↗</span></span>
+              </button>
+            </div>
           </div>
 
-          <div class="studio-section-label game-section-label"><span>CORRIDA ONLINE</span><h3>Gremory Racing</h3></div>
+          <div class="studio-section-label game-section-label"><span>CORRIDA ONLINE</span><h3 id="gameLibraryRacing" tabindex="-1">Gremory Racing</h3></div>
           <div id="grHub" class="gr-hub"></div>
 
-          <div class="studio-section-label game-section-label"><span>CLÁSSICO</span><h3>Jogo da velha</h3></div>
+          <div class="studio-section-label game-section-label"><span>CLÁSSICO</span><h3 id="gameLibraryTtt" tabindex="-1">Jogo da velha</h3></div>
           <div class="games-grid">
             <article class="panel ttt-lobby" id="tttLobby">
               <div class="panel-head"><div><h3>Desafiar um amigo</h3><small class="muted">Partida sincronizada em tempo real</small></div><span class="pill" id="tttStatus">Livre</span></div>
@@ -625,7 +670,7 @@
           <div class="studio-section-label game-section-label"><span>MULTIPLAYER</span><h3>21 e Forca contra amigos</h3></div>
           <div class="multiplayer-games-grid">
             <article class="panel game-arena-large blackjack-card" id="blackjackCard">
-              <div class="panel-head"><div><span class="tag">21 PVP</span><h3>Vinte e um</h3><small class="muted">Chegue o mais perto de 21 sem estourar.</small></div><span class="pill" id="blackjackStatus">Livre</span></div>
+              <div class="panel-head"><div><span class="tag">21 PVP</span><h3 id="gameLibraryBlackjack" tabindex="-1">Vinte e um</h3><small class="muted">Chegue o mais perto de 21 sem estourar.</small></div><span class="pill" id="blackjackStatus">Livre</span></div>
               <div class="game-lobby-row" id="blackjackLobby">
                 <label>Adversário<select id="blackjackFriendSelect"><option value="">Escolha um amigo</option></select></label>
                 <label>Aposta opcional<input id="blackjackBetInput" type="number" min="0" max="100000" step="10" value="0" placeholder="0 = sem aposta"></label>
@@ -653,7 +698,7 @@
             </article>
 
             <article class="panel game-arena-large hangman-card" id="hangmanCard">
-              <div class="panel-head"><div><span class="tag">FORCA PVP</span><h3>Forca</h3><small class="muted">O sistema escolhe a palavra. Cada letra certa vale pontos.</small></div><span class="pill" id="hangmanLives">Livre</span></div>
+              <div class="panel-head"><div><span class="tag">FORCA PVP</span><h3 id="gameLibraryHangman" tabindex="-1">Forca</h3><small class="muted">O sistema escolhe a palavra. Cada letra certa vale pontos.</small></div><span class="pill" id="hangmanLives">Livre</span></div>
               <div class="game-lobby-row" id="hangmanLobby">
                 <label>Adversário<select id="hangmanFriendSelect"><option value="">Escolha um amigo</option></select></label>
                 <label>Aposta opcional<input id="hangmanBetInput" type="number" min="0" max="100000" step="10" value="0" placeholder="0 = sem aposta"></label>
@@ -670,7 +715,7 @@
             </article>
           </div>
 
-          <div class="studio-section-label game-section-label"><span>CASSINO SOLO</span><h3>Slots Gremory</h3></div>
+          <div class="studio-section-label game-section-label"><span>CASSINO SOLO</span><h3 id="gameLibrarySlots" tabindex="-1">Slots Gremory</h3></div>
           <article class="panel game-arena-large slots-card slots-pro-card">
             <div class="panel-head"><div><span class="tag">SLOTS</span><h3>Slots de Rupias</h3><small class="muted">A aposta é debitada da mesma carteira de Rupias vinculada à Charlotte.</small></div><span class="pill" id="slotsStatus">Pronto</span></div>
             <div class="slot-wallet"><span>Seu saldo</span><strong id="slotsBalance">₹ 0</strong></div>
@@ -684,7 +729,7 @@
             <details class="slot-paytable"><summary>Tabela de prêmios</summary><div><span>777</span><b>25x</b><span>♛♛♛</span><b>12x</b><span>⚡⚡⚡</span><b>8x</b><span>◆◆◆</span><b>6x</b><span>☾☾☾</span><b>5x</b><span>♥♥♥</span><b>4x</b><span>✦✦✦</span><b>3x</b><span>Qualquer dupla</span><b>1,2x</b></div></details>
           </article>
 
-          <div class="studio-section-label game-section-label"><span>ATIVIDADES</span><h3>Pesca, mineração e corridas</h3></div>
+          <div class="studio-section-label game-section-label"><span>ATIVIDADES</span><h3 id="gameLibraryActivities" tabindex="-1">Pesca, mineração e corridas</h3></div>
           <article class="panel site-progression" aria-labelledby="progressionTitle">
             <div class="panel-head"><div><span class="tag">JORNADA GREMORY</span><h3 id="progressionTitle">Suas atividades</h3><small class="muted">Recompensas de XP, calculadas no servidor. Sem apostas ou alterações de Rúpias.</small></div><span class="pill" id="siteProgressLevel">Nível 1</span></div>
             <div class="site-progress-track"><span id="siteProgressXp">0 XP</span><div class="site-progress-bar"><i id="siteProgressBar" style="width:0%"></i></div></div>
@@ -698,6 +743,7 @@
             <p class="muted" id="siteActivityResult" role="status" aria-live="polite">A energia retorna 24 horas após começar o ciclo. Em corridas, cada vencedor tem 1 chance em 6; se você acertar e tiver Charlotte vinculada, recebe ₹18. As vendas também exigem vínculo.</p>
             <details class="site-inventory" open><summary>Minha coleção • vender por Rúpias</summary><div id="siteProgressCollection" class="site-progress-collection">Nenhum item ainda.</div><small class="muted">Preços pequenos definidos no servidor. Cada item vendido é removido da coleção; a Charlotte recebe um crédito único.</small></details>
           </article>
+          <button class="btn game-library-back" type="button" data-game-library-target="gameLibraryStart">↑ Voltar para a vitrine</button>
         </section>
 
         <section class="view watch-view-v2" data-view="watch">
@@ -1208,7 +1254,7 @@
         <button data-route="shop"><span>🛒</span><b>Loja</b></button>
         <button data-route="personalize"><span>✧</span><b>Personalizar</b></button>
         <button data-route="friends"><span>◇</span><b>Amigos</b></button>
-        <button data-route="games"><span>▦</span><b>Jogos</b></button>
+        <button data-route="games"><span>▦</span><b>Jogos e minigames</b></button>
         <button data-route="rpg"><span>⚄</span><b>RPG</b></button>
         <button data-route="studio"><span>▤</span><b>PDF & Canvas</b></button>
         <button data-route="downloads"><span>⇩</span><b>Downloads</b></button>
@@ -1313,7 +1359,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261204-d02-player"></script>
+  <script type="module" src="/assets/js/app.js?v=20261204-vitrine"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261129-g01"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
