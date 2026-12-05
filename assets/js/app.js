@@ -129,6 +129,7 @@ function authFlowError(err){
 }
 
 let shopUi=null;
+let nightmareUi=null,nightmareLoading=null;
 const gameCategories=new Set(['games','minigames']);
 const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
 const routeMeta={
@@ -156,6 +157,7 @@ function navigate(route,{gameId='',replace=false}={}){
   if(route==='tinder'){loadOwnTinderProfile();loadTinderProfile();}
   if(route==='updates') renderUpdates();
   if(inLibrary){renderGameLibrary(route,gamePage);renderGameFriendSelects()}
+  showNightmareGame(state.gameId==='entre-pesadelos');
   if(route==='studio') initGremoryDesignStudio().catch(e=>toast(e.message||'Não foi possível abrir o Design Studio.'));
   if(route==='watch'&&state.user&&!state.watchCode) loadWatchRooms();
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
@@ -183,6 +185,16 @@ function renderGameLibrary(category,activePage){
 function openLibraryGame(gameId){
   const page=gamePages.get(gameId);
   if(page)navigate(page.dataset.gameCategory,{gameId});
+}
+function showNightmareGame(visible){
+  if(nightmareUi){nightmareUi.show(visible);return}
+  if(!visible||nightmareLoading)return;
+  nightmareLoading=import('./nightmare-game.js').then(({mountNightmare})=>{
+    nightmareUi=mountNightmare(gamePages.get('entre-pesadelos'),{
+      db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null
+    });
+    nightmareUi.show(state.gameId==='entre-pesadelos');
+  }).catch(()=>{nightmareLoading=null;toast('Não foi possível carregar Entre Pesadelos. Abra o jogo novamente.')});
 }
 const gameCards=$$('[data-open-game]');
 gameCards.forEach(button=>button.addEventListener('click',()=>openLibraryGame(button.dataset.openGame)));
@@ -3869,6 +3881,7 @@ await withTimeout(initialAuthPolicy(),7000,'PERSISTENCE_TIMEOUT').catch(e=>conso
 onAuthStateChanged(auth,user=>{
   document.body.classList.remove('auth-loading');
   const previousUid=state.user?.uid;state.user=user||null;
+  nightmareUi?.authChanged();
   if(previousUid!==user?.uid){charlotteLinkDraft=null;charlotteLinkPending=null;$('createLinkCodeBtn').disabled=false;$('createLinkCodeBtn').textContent='Gerar código';$('linkCodeValue').textContent='------';$('linkCodeBox').hidden=true;$('openCharlotteLinkBtn').hidden=true;}
   imageResolver.reset();
   if(state.profile?.uid!==user?.uid){state.profileRevision=(state.profileRevision||0)+1;state.profile=null;state.privateData={};profileFormDirty=false;}

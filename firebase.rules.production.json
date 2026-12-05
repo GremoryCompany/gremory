@@ -997,6 +997,122 @@
         }
       }
     },
+    "nightmareRooms": {
+      "$code": {
+        ".read": "auth != null && $code.matches(/^[23456789A-HJ-NP-Z]{12}$/) && (!data.exists() || data.child('meta/expiresAt').val() > now)",
+        ".write": "auth != null && $code.matches(/^[23456789A-HJ-NP-Z]{12}$/) && ((!data.exists() && newData.exists() && newData.child('meta/host').val() === auth.uid && newData.child('meta/phase').val() === 'lobby' && newData.child('seats/p0/id').val() === auth.uid && !newData.child('seats/p1').exists() && !newData.child('seats/p2').exists() && !newData.child('seats/p3').exists()) || (data.child('meta/host').val() === auth.uid && !newData.exists()))",
+        ".validate": "newData.hasChildren(['meta','seats'])",
+        "meta": {
+          ".write": "auth != null && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && root.child('nightmareRooms').child($code).child('meta/host').val() === auth.uid && newData.child('host').val() === data.child('host').val() && newData.child('expiresAt').val() === data.child('expiresAt').val()",
+          ".validate": "newData.hasChildren(['host','phase','expiresAt'])",
+          "host": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+          },
+          "phase": {
+            ".validate": "newData.val() === 'lobby' || newData.val() === 'running'"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 7320000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "seats": {
+          "p0": {
+            ".validate": "newData.hasChildren(['id','name'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "p1": {
+            ".write": "auth != null && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && ((!data.exists() && newData.child('id').val() === auth.uid && root.child('nightmareRooms').child($code).child('meta/phase').val() === 'lobby' && !(root.child('nightmareRooms').child($code).child('seats/p0/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p2/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p3/id').val() === auth.uid)) || (data.child('id').val() === auth.uid && !newData.exists()))",
+            ".validate": "newData.hasChildren(['id','name'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "p2": {
+            ".write": "auth != null && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && ((!data.exists() && newData.child('id').val() === auth.uid && root.child('nightmareRooms').child($code).child('meta/phase').val() === 'lobby' && !(root.child('nightmareRooms').child($code).child('seats/p0/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p1/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p3/id').val() === auth.uid)) || (data.child('id').val() === auth.uid && !newData.exists()))",
+            ".validate": "newData.hasChildren(['id','name'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "p3": {
+            ".write": "auth != null && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && ((!data.exists() && newData.child('id').val() === auth.uid && root.child('nightmareRooms').child($code).child('meta/phase').val() === 'lobby' && !(root.child('nightmareRooms').child($code).child('seats/p0/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p1/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p2/id').val() === auth.uid)) || (data.child('id').val() === auth.uid && !newData.exists()))",
+            ".validate": "newData.hasChildren(['id','name'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "inputs": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && (root.child('nightmareRooms').child($code).child('seats/p0/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p1/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p2/id').val() === auth.uid || root.child('nightmareRooms').child($code).child('seats/p3/id').val() === auth.uid) && (root.child('nightmareRooms').child($code).child('meta/phase').val() === 'running' || !newData.exists())",
+            ".validate": "newData.hasChildren(['x','y','angle','fire','use','light','at'])",
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1"
+            },
+            "y": {
+              ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1"
+            },
+            "angle": {
+              ".validate": "newData.isNumber() && newData.val() >= -7 && newData.val() <= 7"
+            },
+            "fire": {
+              ".validate": "newData.isBoolean()"
+            },
+            "use": {
+              ".validate": "newData.isBoolean()"
+            },
+            "light": {
+              ".validate": "newData.isBoolean()"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() >= now - 30000 && newData.val() <= now + 5000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "snapshot": {
+          ".write": "auth != null && root.child('nightmareRooms').child($code).exists() && root.child('nightmareRooms').child($code).child('meta/expiresAt').val() > now && root.child('nightmareRooms').child($code).child('meta/host').val() === auth.uid && root.child('nightmareRooms').child($code).child('meta/phase').val() === 'running'",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 28000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "captureDex": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
