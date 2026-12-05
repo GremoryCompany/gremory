@@ -1,0 +1,355 @@
+import { ref, get, set, update, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
+import { createNightmare, WAVES } from './nightmare-engine.js';
+import { createNightmareRenderer } from './nightmare-render.js';
+
+const ROOT = 'nightmareRooms';
+const ROOMS = /^[23456789A-HJ-NP-Z]{12}$/;
+const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SLOTS = ['p0', 'p1', 'p2', 'p3'];
+const ROOM_LIFETIME = 90 * 60 * 1000;
+const DONE = new Set(['won', 'lost']);
+const KEY_TO_AXIS = new Map([['KeyW','up'],['ArrowUp','up'],['KeyS','down'],['ArrowDown','down'],['KeyA','left'],['ArrowLeft','left'],['KeyD','right'],['ArrowRight','right']]);
+
+function makeCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => ALPHABET[byte & 31]).join('');
+}
+
+function failure(error) {
+  if (/permission.denied/i.test(`${error?.code || ''} ${error?.message || ''}`)) return 'O acesso às salas está indisponível. Tente novamente em alguns instantes.';
+  return error?.message || 'Não foi possível concluir a ação.';
+}
+
+export function mountNightmare(root, { db, player }) {
+  const $ = name => root.querySelector(`[data-nm="${name}"]`);
+  const canvas = $('canvas');
+  const renderer = createNightmareRenderer(canvas);
+  const keyboard = new Set();
+  const renderedTeams = new WeakMap();
+  let visible = false, operation = false, session = null, simulation = null, snapshot = null;
+  let frame = 0, pointer = null, firePointer = false, touchFire = false, touchUse = false, light = true, angle = -Math.PI / 2;
+  let stick = null, interval = 0, inputInterval = 0, animationAt = 0, sentAt = 0, writing = false, finalSaved = false;
+  let audio = null, soundEnabled = false, lastShot = -1, lastHp = 100;
+
+  function notice(text) { $('status').textContent = text; }
+  function locked(value) {
+    operation = value;
+    for (const button of root.querySelectorAll('[data-nm-operation]')) button.disabled = value;
+    if (session?.meta) renderLobby();
+  }
+  async function run(task) {
+    if (operation) return;
+    locked(true);
+    try { await task(); } catch (error) { notice(failure(error)); } finally { locked(false); }
+  }
+
+  function drawRoster(list, roster) {
+    const signature = JSON.stringify(roster.map(({id,name,status,hp}) => [id,name,status,hp,player()?.id]));
+    if (renderedTeams.get(list) === signature) return;
+    renderedTeams.set(list, signature);
+    list.replaceChildren(...roster.map(({ id, name, status, hp }) => {
+      const node = document.createElement('li');
+      const label = document.createElement('span'), info = document.createElement('small');
+      label.textContent = id === player()?.id ? `${name} (você)` : name;
+      info.textContent = status === 'down' ? 'Caído' : status === 'dead' ? 'Aguardando resgate' : Number.isFinite(hp) ? `${hp} PV` : session?.meta?.host === id ? 'Anfitrião' : 'Na sala';
+      node.append(label, info);
+      return node;
+    }));
+  }
+
+  function roster() {
+    return SLOTS.map(slot => session?.seats?.[slot]).filter(entry => entry?.id);
+  }
+
+  function renderLobby() {
+    if (!session?.meta) return;
+    const players = roster(), host = session.meta.host === player()?.id;
+    $('roomCode').textContent = session.code;
+    drawRoster($('lobbyPlayers'), players);
+    $('start').hidden = !host;
+    $('start').disabled = operation || players.length < 2 || session.meta.phase !== 'lobby';
+    $('roomMessage').textContent = session.meta.phase === 'running' ? 'Sincronizando a partida…' :
+      players.length < 2 ? 'Envie o link a um amigo para iniciar.' : host ? 'Equipe pronta. Inicie quando quiser.' : 'Aguardando o anfitrião iniciar.';
+  }
+
+  function changeView() {
+    $('menu').hidden = Boolean(session || simulation);
+    $('lobby').hidden = !session || Boolean(snapshot);
+    $('stage').hidden = !snapshot;
+    if (visible && snapshot && !frame) frame = requestAnimationFrame(renderFrame);
+  }
+
+  function tone(frequency, duration, volume, type = 'sine') {
+    if (!soundEnabled || !visible || !audio || audio.state !== 'running') return;
+    const oscillator = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
+    oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(frequency / 1.7, now + duration);
+    gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+    oscillator.connect(gain).connect(audio.destination); oscillator.start(now); oscillator.stop(now + duration);
+  }
+
+  function syncHud(view) {
+    const mine = view.players.find(entry => entry.id === player()?.id) || view.players[0];
+    if (mine) {
+      $('health').textContent = `${mine.hp} PV`;
+      $('ammo').textContent = `${mine.ammo} munição`;
+      $('syringes').textContent = `${mine.syringes} adrenalina`;
+      $('badge').hidden = !mine.carrying;
+      if (mine.hp < lastHp) tone(124, .2, .045, 'triangle');
+      lastHp = mine.hp;
+    }
+    $('wave').textContent = view.phase === 'preparing' ? `Prepare-se · ${Math.max(0, Math.ceil(view.timer))} s` :
+      view.phase === 'intermission' ? `Intervalo · ${Math.max(0, Math.ceil(view.timer))} s` : `Onda ${view.round}/${WAVES}`;
+    $('remaining').textContent = view.phase === 'wave' ? `${view.enemies.length + view.queued} ameaças` : '';
+    if ($('event').textContent !== view.event) $('event').textContent = view.event;
+    drawRoster($('team'), view.players);
+    $('result').hidden = !DONE.has(view.phase);
+    if (DONE.has(view.phase)) {
+      $('resultTitle').textContent = view.phase === 'won' ? 'A equipe sobreviveu' : 'Fim da partida';
+      $('resultStats').textContent = `${view.round} de ${WAVES} ondas alcançadas · ${view.kills} criaturas derrotadas`;
+    }
+    for (const shot of view.shots) if (shot.id > lastShot) { lastShot = shot.id; tone(155, .12, .07, 'sawtooth'); }
+  }
+
+  function pressed(...keys) { return keys.some(key => keyboard.has(key)); }
+  function input() {
+    if (!visible || document.hidden || DONE.has(snapshot?.phase)) return { x: 0, y: 0, angle, fire: false, use: false, light };
+    const x = stick ? stick.x : Number(pressed('KeyD','ArrowRight')) - Number(pressed('KeyA','ArrowLeft'));
+    const y = stick ? stick.y : Number(pressed('KeyS','ArrowDown')) - Number(pressed('KeyW','ArrowUp'));
+    const mine = snapshot?.players.find(entry => entry.id === player()?.id) || snapshot?.players[0];
+    let aim = pointer;
+    if (touchFire && mine) {
+      const range = enemy => Math.hypot(enemy.x - mine.x, enemy.y - mine.y);
+      aim = snapshot.enemies.reduce((closest, enemy) => !closest || range(enemy) < range(closest) ? enemy : closest, null);
+    }
+    if (aim && mine) angle = Math.atan2(aim.y - mine.y, aim.x - mine.x);
+    else if (x || y) angle = Math.atan2(y, x);
+    return { x, y, angle, fire: firePointer || touchFire || pressed('Space'), use: touchUse || pressed('KeyE'), light };
+  }
+
+  function stopControls() { keyboard.clear(); firePointer = touchFire = touchUse = false; stick = null; }
+  function renderFrame(now) {
+    if (!visible || !snapshot) { frame = 0; return; }
+    renderer.draw(snapshot, player()?.id || snapshot.players[0]?.id, now, pointer);
+    frame = requestAnimationFrame(renderFrame);
+  }
+
+  function updateSnapshot(next) {
+    const newMatch = !snapshot;
+    snapshot = next;
+    if (newMatch) { lastShot = -1; lastHp = 100; notice(''); }
+    syncHud(next); changeView();
+    if (newMatch && visible) canvas.focus({ preventScroll: true });
+  }
+
+  function teardown() {
+    const previous = session;
+    session = null; simulation = null; snapshot = null; finalSaved = false; stopControls();
+    clearInterval(interval); clearInterval(inputInterval); interval = inputInterval = 0;
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    previous?.listeners.forEach(unsubscribe => unsubscribe());
+    changeView();
+    return previous;
+  }
+
+  async function leave() {
+    const current = teardown();
+    if (!current) { notice(''); return; }
+    if (current.isHost) {
+      await remove(ref(db, current.path));
+    } else {
+      await remove(ref(db, `${current.path}/inputs/${current.uid}`));
+      await remove(ref(db, `${current.path}/seats/${current.slot}`));
+    }
+    await Promise.all(current.disconnects.map(task => task.cancel().catch(() => {})));
+    notice('Você saiu da sala.');
+  }
+
+  function publishInput(current) {
+    if (session !== current || current.inputWriting) return;
+    if (current.meta?.phase !== 'running' || DONE.has(snapshot?.phase)) return;
+    current.inputWriting = true;
+    set(ref(db, `${current.path}/inputs/${current.uid}`), { ...input(), at: serverTimestamp() })
+      .catch(error => { if (session === current) notice(failure(error)); })
+      .finally(() => { current.inputWriting = false; });
+  }
+
+  function attach(code, entry, isHost, slot) {
+    const path = `${ROOT}/${code}`;
+    const current = { code, path, uid: entry.id, slot, isHost, listeners: [], disconnects: [], inputs: new Map(), seats: {}, meta: null };
+    session = current;
+    const roomRef = ref(db, path);
+    function listen(child, receive) {
+      current.listeners.push(onValue(ref(db, `${path}/${child}`), value => { if (session === current) receive(value.val()); }, error => {
+        if (session === current) { teardown(); notice(failure(error)); }
+      }));
+    }
+    const disconnectPaths = isHost ? [roomRef] : [ref(db, `${path}/inputs/${entry.id}`), ref(db, `${path}/seats/${slot}`)];
+    for (const target of disconnectPaths) {
+      const task = onDisconnect(target); current.disconnects.push(task);
+      task.remove().catch(() => { if (session === current) notice('A conexão ainda está sendo estabelecida.'); });
+    }
+    listen('meta', meta => {
+      if (!meta) { teardown(); notice('O anfitrião encerrou a sala.'); return; }
+      current.meta = meta; renderLobby();
+    });
+    listen('seats', seats => {
+      current.seats = seats || {};
+      if (!roster().some(member => member.id === current.uid)) { teardown(); notice('Você saiu da sala.'); return; }
+      renderLobby();
+    });
+    if (isHost) listen('inputs', value => {
+      const now = performance.now();
+      for (const [id, row] of Object.entries(value || {})) if (current.inputs.get(id)?.at !== row.at) current.inputs.set(id, { ...row, receivedAt: now });
+    });
+    else {
+      listen('snapshot', value => {
+        if (typeof value !== 'string' || value.length > 28000) return;
+        try {
+          const data = JSON.parse(value);
+          if (['preparing','wave','intermission','won','lost'].includes(data.phase) &&
+              ['players','enemies','loot','shots'].every(key => Array.isArray(data[key])) && data.players.some(p => p.id === current.uid)) updateSnapshot(data);
+        } catch { notice('Aguardando a atualização da partida…'); }
+      });
+      inputInterval = setInterval(() => publishInput(current), 115);
+    }
+    changeView();
+  }
+
+  async function createRoom() {
+    const entry = player(); if (!entry) throw new Error('Entre na sua conta para criar a sala.');
+    const code = makeCode(), path = `${ROOT}/${code}`;
+    const offset = Number((await get(ref(db, '.info/serverTimeOffset')).catch(() => null))?.val() || 0);
+    await set(ref(db, path), { meta: { host: entry.id, phase: 'lobby', expiresAt: Date.now() + offset + ROOM_LIFETIME }, seats: { p0: entry } });
+    attach(code, entry, true, 'p0'); notice('Sala criada. Compartilhe o link com seus amigos.');
+  }
+
+  async function joinRoom(code) {
+    const entry = player(); if (!entry) throw new Error('Entre na sua conta para entrar na sala.');
+    code = code.trim().toUpperCase();
+    if (!ROOMS.test(code)) throw new Error('Digite o código de 12 caracteres da sala.');
+    const path = `${ROOT}/${code}`, room = (await get(ref(db, path))).val();
+    if (!room?.meta) throw new Error('A sala não existe ou já foi encerrada.');
+    if (room.meta.host === entry.id) throw new Error('Você já é o anfitrião. Abra a aba original da sala.');
+    const known = SLOTS.find(slot => room.seats?.[slot]?.id === entry.id);
+    if (known) { attach(code, entry, false, known); return; }
+    if (room.meta.phase !== 'lobby') throw new Error('A partida já começou. Peça ao anfitrião um link para a próxima.');
+    for (const slot of SLOTS.slice(1).filter(candidate => !room.seats?.[candidate])) {
+      const claim = await runTransaction(ref(db, `${path}/seats/${slot}`), value => value ? undefined : entry, { applyLocally: false })
+        .catch(error => { if (/permission.denied/i.test(`${error?.code || ''} ${error?.message || ''}`)) return null; throw error; });
+      if (claim?.committed) { attach(code, entry, false, slot); notice('Você entrou na equipe.'); return; }
+    }
+    throw new Error('A sala está cheia ou a partida já começou.');
+  }
+
+  async function writeSnapshot(current, now) {
+    if (writing || session !== current || now - sentAt < 108 || finalSaved) return;
+    writing = true; sentAt = now;
+    const ending = DONE.has(snapshot.phase);
+    try {
+      await set(ref(db, `${current.path}/snapshot`), JSON.stringify(snapshot));
+      if (ending && session === current) finalSaved = true;
+    } catch (error) { if (session === current) notice(failure(error)); }
+    finally { writing = false; }
+  }
+
+  function runSimulation(team) {
+    simulation = createNightmare(team);
+    animationAt = performance.now(); sentAt = 0; finalSaved = false;
+    updateSnapshot(simulation.state);
+    clearInterval(interval);
+    interval = setInterval(() => {
+      if (!simulation || !snapshot) return;
+      const now = performance.now(), dt = (now - animationAt) / 1000;
+      animationAt = now;
+      const current = session, localId = current?.uid || team[0].id;
+      if (!current && !visible) return;
+      const inputs = new Map([[localId, input()]]);
+      const present = current ? new Set(roster().map(p => p.id)) : null;
+      if (current) for (const [id, row] of current.inputs) {
+        if (now - row.receivedAt < 560) inputs.set(id, row);
+        if (now - row.receivedAt > 15000) present.delete(id);
+      }
+      simulation.step(dt, inputs, present); syncHud(snapshot);
+      if (current) writeSnapshot(current, now);
+      if (DONE.has(snapshot.phase) && (!current || finalSaved)) { clearInterval(interval); interval = 0; }
+    }, 50);
+  }
+
+  async function startRoom() {
+    const current = session;
+    if (!current?.isHost || current.meta?.phase !== 'lobby' || roster().length < 2) return;
+    const meta = ref(db, `${current.path}/meta/phase`);
+    await set(meta, 'running');
+    const seats = (await get(ref(db, `${current.path}/seats`))).val() || {};
+    const team = SLOTS.map(slot => seats[slot]).filter(Boolean);
+    if (team.length < 2) { await set(meta, 'lobby'); throw new Error('São necessários pelo menos dois jogadores na sala.'); }
+    if (session === current) runSimulation(team);
+  }
+
+  function acceptKey(event, down) {
+    if (!visible || !snapshot || event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
+    if (event.code === 'Space' && event.target?.closest?.('button')) return;
+    if (!KEY_TO_AXIS.has(event.code) && !['Space','KeyE','KeyF'].includes(event.code)) return;
+    event.preventDefault();
+    if (event.code === 'KeyF') { if (down && !event.repeat) light = !light; return; }
+    if (down) keyboard.add(event.code); else keyboard.delete(event.code);
+  }
+  window.addEventListener('keydown', event => acceptKey(event, true));
+  window.addEventListener('keyup', event => acceptKey(event, false));
+  window.addEventListener('blur', stopControls);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopControls(); });
+  canvas.addEventListener('pointermove', event => { if (event.pointerType !== 'touch') pointer = renderer.position(event); });
+  canvas.addEventListener('pointerdown', event => {
+    pointer = renderer.position(event); firePointer = true;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  const release = () => { firePointer = false; };
+  canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+  function hold(button, callback) {
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault(); button.setPointerCapture(event.pointerId); callback(true, event);
+    });
+    button.addEventListener('pointerup', () => callback(false));
+    button.addEventListener('pointercancel', () => callback(false));
+  }
+  const joystick = $('stick'), knob = joystick.querySelector('i');
+  function steer(event) {
+    const bounds = joystick.getBoundingClientRect(), length = bounds.width * .38;
+    let x = (event.clientX - bounds.left - bounds.width / 2) / length;
+    let y = (event.clientY - bounds.top - bounds.height / 2) / length;
+    const norm = Math.max(1, Math.hypot(x, y)); x /= norm; y /= norm; stick = { x, y, id: event.pointerId };
+    knob.style.transform = `translate(${x * length}px,${y * length}px)`;
+  }
+  hold(joystick, (active, event) => {
+    if (active) steer(event); else { stick = null; knob.style.transform = ''; }
+  });
+  joystick.addEventListener('pointermove', event => { if (stick?.id === event.pointerId) steer(event); });
+  hold($('fire'), value => { touchFire = value; });
+  hold($('use'), value => { touchUse = value; });
+  $('light').addEventListener('click', () => { light = !light; });
+  $('sound').addEventListener('click', async () => {
+    soundEnabled = !soundEnabled;
+    if (soundEnabled) {
+      try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); tone(220, .12, .025); }
+      catch { soundEnabled = false; }
+    }
+    $('sound').textContent = soundEnabled ? 'Som ligado' : 'Som desligado'; $('sound').setAttribute('aria-pressed', String(soundEnabled));
+  });
+
+  $('roomForm').addEventListener('submit', event => { event.preventDefault(); run(() => joinRoom($('codeInput').value)); });
+  $('create').addEventListener('click', () => run(createRoom));
+  $('start').addEventListener('click', () => run(startRoom));
+  $('practice').addEventListener('click', () => { notice(''); runSimulation([player() || { id: 'solo', name: 'Você' }]); });
+  $('copy').addEventListener('click', () => run(async () => {
+    if (!session) return;
+    const url = new URL('/', location.origin); url.searchParams.set('nightmare', session.code); url.hash = '#games/entre-pesadelos';
+    await navigator.clipboard.writeText(url.href); notice('Link da sala copiado.');
+  }));
+  for (const button of root.querySelectorAll('[data-nm-exit]')) button.addEventListener('click', () => run(leave));
+  const linkCode = new URLSearchParams(location.search).get('nightmare');
+  if (ROOMS.test(linkCode || '')) $('codeInput').value = linkCode;
+  changeView();
+  return { show(value) { visible = value; if (!value) stopControls(); changeView(); },
+    authChanged() { if (session && session.uid !== player()?.id) teardown(); } };
+}
