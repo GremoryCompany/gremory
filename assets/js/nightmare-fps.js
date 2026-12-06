@@ -133,6 +133,17 @@ function makeStreet(scene) {
   const ground = new T.Mesh(new T.PlaneGeometry(unit(WIDTH), unit(HEIGHT)), material(0x9ea8ac, { map:asphalt, roughness:.9 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(unit(WIDTH) / 2, 0, unit(HEIGHT) / 2); scene.add(ground);
   const lines = material(0xa9a277), white = material(0xb5baae);
+  const walkway=material(0x747b74,{map:concrete}), wetLane=material(0x657780,{map:asphalt,roughness:.56});
+  box(scene,wetLane,4.35,.018,unit(HEIGHT)-.64,unit(650),.002,unit(HEIGHT)/2);
+  box(scene,wetLane,unit(WIDTH)-.64,.018,3.14,unit(WIDTH)/2,.002,unit(430));
+  for (const [x,z,w,d] of [[250,284,370,26],[1054,246,390,27],[1521,300,262,27],[1116,924,332,28]]) {
+    box(scene,walkway,unit(w),.045,unit(d),unit(x),.022,unit(z));
+    box(scene,finishes.steel,unit(w),.049,.066,unit(x),.025,unit(z+d/2));
+  }
+  for (const [x,z] of [[618,612],[712,518],[1473,335],[320,609],[914,995]]) {
+    box(scene,finishes.trim,.55,.019,.35,unit(x),.013,unit(z));
+    for (let index=0;index<7;index++)box(scene,finishes.steel,.026,.014,.32,unit(x)+(index-3)*.073,.026,unit(z));
+  }
   for (let y = 70; y < HEIGHT - 30; y += 64) box(scene, lines, .052, .013, 1.12, unit(650), .01, unit(y));
   for (let x = 92; x < 1240; x += 70) box(scene, lines, 1.1, .013, .052, unit(x), .01, unit(430));
   for (let y=62;y<HEIGHT-58;y+=72) box(scene,lines,.095,.012,1.4,unit(1301),.012,unit(y));
@@ -248,10 +259,14 @@ function makeStreet(scene) {
   for (const side of [-1,1]) {
     const x=gantryX+side*4.1;
     box(scene,finishes.roof,.19,4.75,.19,x,2.37,gantryZ);
+    box(scene,finishes.steel,.055,4.6,.028,x-side*.075,2.34,gantryZ+.103);
     box(scene,finishes.roof,.36,.16,.36,x,.08,gantryZ);
+    const brace=box(scene,finishes.trim,.12,.87,.14,x-side*.31,4.45,gantryZ);brace.rotation.z=side*.76;
+    for(let stud=0;stud<4;stud++)box(scene,finishes.steel,.045,.042,.035,x,4.6-stud*.13,gantryZ+.108);
     box(scene,finishes.fluorescent,.48,.062,.19,gantryX+side*2.65,4.61,gantryZ);
   }
   sign(scene,'POSTO DE RESGATE',3.6,.91,gantryX,4.19,gantryZ+.26);
+  const crossingLight=new T.PointLight(0xb1d7dd,31,8,1.91);crossingLight.position.set(gantryX,4.35,gantryZ+.1);scene.add(crossingLight);
   sign(scene,'SETOR 03  /  SUBESTAÇÃO',3.56,.71,unit(1370),3.88,unit(566)+.08);
   for (const x of [unit(1370)-1.72,unit(1370)+1.72]) tube(scene,finishes.steel,.092,3.86,x,1.93,unit(566));
   for (let index=0;index<7;index++) {
@@ -427,6 +442,7 @@ export function createNightmareRenderer(canvas) {
   const handsScene=new T.Scene(), handsCamera=new T.PerspectiveCamera(62,1,.025,5);
   handsScene.add(handsCamera,new T.AmbientLight(0xbfcad3,.79));
   const handsFill=new T.DirectionalLight(0xd6c7a8,1.06);handsFill.position.set(-2,2,-2);handsScene.add(handsFill);
+  const handsRim=new T.DirectionalLight(0xbad9eb,1.14);handsRim.position.set(1,3,2);handsScene.add(handsRim);
   const guns=Object.fromEntries(Object.keys(ARMORY).map(key=>[key,weapon(key,handsCamera,palette)]));
   const cases=Array.from({length:6},()=>{const part=tube(handsCamera,palette.brass,.021,.053,0,0,0);part.visible=false;return {part,at:-1000};});
   const torch=new T.SpotLight(0xffedc5,30,15,.45,.6,1.8); scene.add(torch,torch.target);
