@@ -232,6 +232,7 @@ async function main() {
     await guest.waitForTimeout(260);
     assert.ok(Math.abs(gameState().players.find(p=>p.id==='guest').angle-guestBefore)>.15);
     const guestSurvivor=()=>gameState().players.find(p=>p.id==='guest');
+    await guestCanvas.focus();
     await guest.keyboard.press('Space');
     await expectState(()=>guestSurvivor().jumpHeight>.13,'pulo do convidado');
     await guest.keyboard.down('Shift'); await guest.keyboard.down('w');
@@ -239,7 +240,7 @@ async function main() {
     await guest.keyboard.up('w'); await guest.keyboard.up('Shift');
     await guestGame.getByRole('button',{name:'Trocar de arma'}).click();
     await expectState(()=>guestSurvivor().weapon==='shotgun','arma do convidado');
-    await guestGame.locator('[data-nm="swap"]').getByText('Escopeta').waitFor({state:'visible'});
+    await guest.waitForFunction(()=>document.querySelector('[data-nm="swap"]').textContent==='Escopeta');
     await guestCanvas.focus();
     await guest.keyboard.press('x');
     await expectState(()=>guestSurvivor().boost>0&&guestSurvivor().syringes===0,'adrenalina do convidado');

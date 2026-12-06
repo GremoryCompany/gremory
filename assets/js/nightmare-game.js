@@ -143,7 +143,7 @@ export function mountNightmare(root, { db, player }) {
   }
 
   function pressed(...keys) { return keys.some(key => keyboard.has(key)); }
-  function queueAction(action) { actionUntil.set(action,performance.now()+240); }
+  function queueAction(action) { actionUntil.set(action,performance.now()+550); }
   function movementAxes() {
     const strafe = stick ? stick.x : Number(pressed('KeyD','ArrowRight')) - Number(pressed('KeyA','ArrowLeft'));
     const forward = stick ? -stick.y : Number(pressed('KeyW','ArrowUp')) - Number(pressed('KeyS','ArrowDown'));
