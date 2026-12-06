@@ -1,6 +1,7 @@
 import { ref, get, set, update, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
-import { createNightmare, MAX_PITCH, movementFromView, packAim, RESCUE, WAVES } from './nightmare-engine.js';
+import { ARMORY, createNightmare, MAX_PITCH, movementFromView, packAim, RESCUE, WAVES } from './nightmare-engine.js';
 import { createNightmareRenderer } from './nightmare-fps.js';
+import { createNightmareAudio } from './nightmare-audio.js';
 
 const ROOT = 'nightmareRooms';
 const ROOMS = /^[23456789A-HJ-NP-Z]{12}$/;
@@ -10,6 +11,7 @@ const ROOM_LIFETIME = 90 * 60 * 1000;
 const DONE = new Set(['won', 'lost']);
 const KEY_TO_AXIS = new Map([['KeyW','up'],['ArrowUp','up'],['KeyS','down'],['ArrowDown','down'],['KeyA','left'],['ArrowLeft','left'],['KeyD','right'],['ArrowRight','right']]);
 const TOUCH_CONTROLS = '(max-width: 750px), (pointer: coarse)';
+const ACTION_KEYS = new Map([['KeyQ','swap'],['Space','jump'],['KeyX','adrenaline'],['KeyC','bandage'],['KeyV','kit']]);
 
 function makeCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => ALPHABET[byte & 31]).join('');
@@ -30,7 +32,9 @@ export function mountNightmare(root, { db, player }) {
   let frame = 0, yaw = -Math.PI / 2, pitch = 0, light = true;
   let firePointer = false, touchFire = false, touchUse = false, reloadPressed = false, lookPointer = null, dragAim = false;
   let stick = null, interval = 0, inputInterval = 0, animationAt = 0, sentAt = 0, writing = false, finalSaved = false;
-  let audio = null, soundEnabled = false, lastShot = -1, lastHp = 100;
+  const audio = createNightmareAudio();
+  const actionUntil = new Map();
+  let aiming = false, touchAim = false, touchSprint = false, lastImpact = -1;
 
   function notice(text) { $('status').textContent = text; }
   function locked(value) {
@@ -77,29 +81,38 @@ export function mountNightmare(root, { db, player }) {
     $('menu').hidden = Boolean(session || simulation);
     $('lobby').hidden = !session || Boolean(snapshot);
     $('stage').hidden = !snapshot;
+    syncAudio();
     syncAimControl();
     if (visible && snapshot && !frame) frame = requestAnimationFrame(renderFrame);
   }
 
-  function tone(frequency, duration, volume, type = 'sine') {
-    if (!soundEnabled || !visible || !audio || audio.state !== 'running') return;
-    const oscillator = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
-    oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, now);
-    oscillator.frequency.exponentialRampToValueAtTime(frequency / 1.7, now + duration);
-    gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(.001, now + duration);
-    oscillator.connect(gain).connect(audio.destination); oscillator.start(now); oscillator.stop(now + duration);
-  }
+  function syncAudio() { audio.setActive(Boolean(visible && !document.hidden && snapshot)); }
 
   function syncHud(view) {
     const mine = view.players.find(entry => entry.id === player()?.id) || view.players[0];
     if (mine) {
+      const weaponName=(ARMORY[mine.weapon]||ARMORY.pistol).name;
+      if ($('swap').textContent !== weaponName) $('swap').textContent=weaponName;
+      $('swap').disabled=!mine.weapon;
       $('health').textContent = `${mine.hp} PV`;
       const magazine = mine.magazine;
       $('ammo').textContent = mine.reloadTime > 0 ? 'Recarregando…' : Number.isFinite(magazine) ? `${magazine} / ${mine.ammo-magazine} munição` : `${mine.ammo} munição`;
       $('syringes').textContent = `${mine.syringes} adrenalina`;
       $('badge').hidden = !mine.carrying;
-      if (mine.hp < lastHp) tone(124, .2, .045, 'triangle');
-      lastHp = mine.hp;
+      $('bandage').textContent = 'Bandagem '+(mine.bandages||0);
+      $('kit').textContent = 'Kit '+(mine.kits||0);
+      $('stamina').value = mine.stamina ?? 1;
+      for (const [control,count] of [['syringes',mine.syringes],['bandage',mine.bandages],['kit',mine.kits]]) {
+        $(control).disabled=!mine.weapon||!count||mine.status==='dead'||control!=='syringes'&&mine.status==='down';
+      }
+      const listener=mine.status==='dead'?view.players.find(member=>member.status==='alive')||mine:mine;
+      audio.update(view,listener,listener===mine?yaw:listener.angle);
+      const hit=view.shots.findLast(shot=>shot.id>lastImpact&&shot.owner===mine.id&&shot.impact);
+      if(hit) {
+        lastImpact=hit.id;
+        $('reticle').getAnimations().forEach(animation=>animation.cancel());
+        $('reticle').animate([{scale:1.25,color:'#fc9e64'},{scale:1,color:'#f1ead8'}],{duration:200});
+      }
     }
     $('wave').textContent = view.phase === 'preparing' ? `Prepare-se · ${Math.max(0, Math.ceil(view.timer))} s` :
       view.phase === 'intermission' ? `Intervalo · ${Math.max(0, Math.ceil(view.timer))} s` : `Onda ${view.round}/${WAVES}`;
@@ -114,13 +127,12 @@ export function mountNightmare(root, { db, player }) {
     }
     const nextHint = actionHint(view, mine);
     if ($('interaction').textContent !== nextHint) $('interaction').textContent = nextHint;
-    for (const shot of view.shots) if (shot.id > lastShot) { lastShot = shot.id; tone(155, .12, .07, 'sawtooth'); }
   }
 
   function actionHint(view,mine) {
     if(!mine||DONE.has(view.phase))return '';
     if(mine.status==='dead')return 'Espectador · sua equipe pode recuperar seu crachá';
-    if(mine.status==='down')return 'Caído · aguarde um aliado com adrenalina';
+    if(mine.status==='down')return mine.syringes ? (touchLayout.matches?'Toque em adrenalina para se levantar':'X · use adrenalina para se levantar') : 'Caído · aguarde um aliado com adrenalina';
     const close = (object, radius) => Math.hypot(object.x-mine.x,object.y-mine.y)<radius;
     const action = touchLayout.matches ? 'Interagir' : 'E';
     if(mine.carrying&&close(RESCUE,RESCUE.radius))return `${action} · depositar crachá na van`;
@@ -131,6 +143,7 @@ export function mountNightmare(root, { db, player }) {
   }
 
   function pressed(...keys) { return keys.some(key => keyboard.has(key)); }
+  function queueAction(action) { actionUntil.set(action,performance.now()+550); }
   function movementAxes() {
     const strafe = stick ? stick.x : Number(pressed('KeyD','ArrowRight')) - Number(pressed('KeyA','ArrowLeft'));
     const forward = stick ? -stick.y : Number(pressed('KeyW','ArrowUp')) - Number(pressed('KeyS','ArrowDown'));
@@ -139,17 +152,24 @@ export function mountNightmare(root, { db, player }) {
   function input() {
     if (!visible || document.hidden || DONE.has(snapshot?.phase)) return { x: 0, y: 0, angle:yaw, pitch, fire: false, use: false, reload:false, light };
     const {strafe,forward}=movementAxes();
+    const now=performance.now();
+    const actions=Object.fromEntries([...actionUntil].filter(([,until])=>now<until).map(([action])=>[action,true]));
     return { ...movementFromView(strafe,forward,yaw), angle:yaw, pitch,
-      fire: firePointer || touchFire || pressed('Space'), use: touchUse || pressed('KeyE'), reload:pressed('KeyR')||reloadPressed, light };
+      fire: firePointer || touchFire, use: touchUse || pressed('KeyE'), reload:reloadPressed,
+      ...actions, sprint:touchSprint||pressed('ShiftLeft','ShiftRight'), light };
   }
 
-  function stopControls() { keyboard.clear(); firePointer = touchFire = touchUse = reloadPressed = false; stick = null; lookPointer = null; if (knob) knob.style.transform = ''; }
+  function stopControls() {
+    keyboard.clear(); actionUntil.clear();
+    firePointer=touchFire=touchUse=reloadPressed=aiming=touchAim=touchSprint=false;
+    stick=null; lookPointer=null; if (knob) knob.style.transform='';
+  }
   function releaseMouse() { if (document.pointerLockElement === canvas) document.exitPointerLock(); }
 
   function renderFrame(now) {
     if (!visible || !snapshot) { frame = 0; return; }
     const {strafe,forward}=movementAxes();
-    renderer?.draw(snapshot, player()?.id || snapshot.players[0]?.id, now, {yaw,pitch,light,moving:Boolean(strafe||forward)});
+    renderer?.draw(snapshot, player()?.id || snapshot.players[0]?.id, now, {yaw,pitch,light,strafe,forward,aiming:aiming||touchAim});
     frame = requestAnimationFrame(renderFrame);
   }
 
@@ -157,7 +177,7 @@ export function mountNightmare(root, { db, player }) {
     const newMatch = !snapshot;
     snapshot = next;
     if (newMatch) {
-      lastShot = -1; lastHp = 100; yaw = -Math.PI/2; pitch = 0; light = true; dragAim = false; notice('');
+      audio.reset(); lastImpact=-1; yaw = -Math.PI/2; pitch = 0; light = true; dragAim = false; notice('');
       try { renderer ||= createNightmareRenderer(canvas); renderer.reset(); }
       catch { notice('O navegador não conseguiu iniciar o 3D. Confira se a aceleração gráfica está disponível.'); }
     }
@@ -193,10 +213,11 @@ export function mountNightmare(root, { db, player }) {
     if (session !== current || current.inputWriting) return;
     if (current.meta?.phase !== 'running' || DONE.has(snapshot?.phase)) return;
     current.inputWriting = true;
-    const {angle,pitch:aimPitch,reload,...controls}=input();
-    const networkAngle=typeof snapshot?.players[0]?.pitch==='number' ? packAim(angle,aimPitch,reload) : angle;
+    const {angle,pitch:aimPitch,reload,x,y,fire,use,light,...actions}=input();
+    const host=snapshot?.players[0];
+    const networkAngle=typeof host?.pitch==='number' ? packAim(angle,aimPitch,reload,host.weapon?actions:{}) : angle;
     reloadPressed=false;
-    set(ref(db, `${current.path}/inputs/${current.uid}`), { ...controls, angle:networkAngle, at: serverTimestamp() })
+    set(ref(db, `${current.path}/inputs/${current.uid}`), { x,y,fire,use,light,angle:networkAngle,at:serverTimestamp() })
       .catch(error => { if (session === current) notice(failure(error)); })
       .finally(() => { current.inputWriting = false; });
   }
@@ -319,16 +340,17 @@ export function mountNightmare(root, { db, player }) {
   function acceptKey(event, down) {
     if (!visible || !snapshot || event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
     if (event.code === 'Space' && event.target?.closest?.('button')) return;
-    if (!KEY_TO_AXIS.has(event.code) && !['Space','KeyE','KeyF','KeyR'].includes(event.code)) return;
+    if (!KEY_TO_AXIS.has(event.code) && !ACTION_KEYS.has(event.code) && !['KeyE','KeyF','KeyR','ShiftLeft','ShiftRight'].includes(event.code)) return;
     event.preventDefault();
     if (event.code === 'KeyF') { if (down && !event.repeat) light = !light; return; }
     if (event.code === 'KeyR') { if (down && !event.repeat) reloadPressed=true; return; }
+    if (ACTION_KEYS.has(event.code)) { if (down && !event.repeat) queueAction(ACTION_KEYS.get(event.code)); return; }
     if (down) keyboard.add(event.code); else keyboard.delete(event.code);
   }
   window.addEventListener('keydown', event => acceptKey(event, true));
   window.addEventListener('keyup', event => acceptKey(event, false));
   window.addEventListener('blur', stopControls);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopControls(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopControls(); syncAudio(); });
 
   function syncAimControl() {
     $('aimPrompt').hidden = !snapshot || DONE.has(snapshot.phase) || touchLayout.matches || dragAim || document.pointerLockElement === canvas;
@@ -337,36 +359,42 @@ export function mountNightmare(root, { db, player }) {
     yaw = Math.atan2(Math.sin(yaw+dx*gain),Math.cos(yaw+dx*gain));
     pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH,pitch-dy*gain));
   }
-  function allowDragAim() { dragAim=true;syncAimControl();notice('Arraste a arena para mirar e use Espaço para atirar.'); }
+  function allowDragAim() { dragAim=true;syncAimControl();notice('Arraste para mirar. Use o clique para disparar.'); }
   function lockAim() {
     canvas.focus({preventScroll:true});
     if (!canvas.requestPointerLock) { allowDragAim(); return; }
     try { canvas.requestPointerLock()?.catch(allowDragAim); } catch { allowDragAim(); }
   }
   $('aim').addEventListener('click',lockAim);
-  document.addEventListener('pointerlockchange',()=>{firePointer=false;syncAimControl();});
+  document.addEventListener('pointerlockchange',()=>{firePointer=aiming=false;syncAimControl();});
   document.addEventListener('pointerlockerror',()=>{if(visible&&snapshot)allowDragAim();});
   document.addEventListener('mousemove',event=>{
-    if(visible&&snapshot&&document.pointerLockElement===canvas)rotate(event.movementX,event.movementY,.0025);
+    if(visible&&snapshot&&document.pointerLockElement===canvas)rotate(event.movementX,event.movementY,aiming?.00135:.0025);
   });
   touchLayout.addEventListener('change',syncAimControl);
   canvas.addEventListener('pointerdown', event => {
     if(!snapshot||DONE.has(snapshot.phase))return;
     canvas.focus({preventScroll:true});
-    if(document.pointerLockElement===canvas){if(event.button===0)firePointer=true;return;}
+    if(document.pointerLockElement===canvas)return;
     if(event.pointerType==='touch'||touchLayout.matches||dragAim){
       lookPointer={id:event.pointerId,x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);
     }
   });
   canvas.addEventListener('pointermove',event=>{
     if(lookPointer?.id!==event.pointerId)return;
-    rotate(event.clientX-lookPointer.x,event.clientY-lookPointer.y,.006);
+    rotate(event.clientX-lookPointer.x,event.clientY-lookPointer.y,(aiming||touchAim) ? .0031 : .006);
     lookPointer.x=event.clientX;lookPointer.y=event.clientY;
   });
   const release = event => { firePointer = false; if(lookPointer?.id===event.pointerId)lookPointer=null; };
   canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture',release);
-  window.addEventListener('mouseup',()=>{firePointer=false;});
+  canvas.addEventListener('contextmenu',event=>event.preventDefault());
+  canvas.addEventListener('mousedown',event=>{
+    if(!snapshot||DONE.has(snapshot.phase))return;
+    if(event.button===2){event.preventDefault();aiming=true;}
+    if(event.button===0&&(document.pointerLockElement===canvas||dragAim))firePointer=true;
+  });
+  window.addEventListener('mouseup',event=>{if(event.button===0)firePointer=false;if(event.button===2)aiming=false;});
   function hold(button, callback) {
     button.addEventListener('pointerdown', event => {
       event.preventDefault(); button.setPointerCapture(event.pointerId); callback(true, event);
@@ -388,14 +416,16 @@ export function mountNightmare(root, { db, player }) {
   joystick.addEventListener('pointermove', event => { if (stick?.id === event.pointerId) steer(event); });
   hold($('fire'), value => { touchFire = value; });
   hold($('use'), value => { touchUse = value; });
+  hold($('aimTouch'),value=>{touchAim=value;});
+  hold($('sprint'),value=>{touchSprint=value;});
+  $('jump').addEventListener('click',()=>queueAction('jump'));
+  for (const [control,action] of [['swap','swap'],['syringes','adrenaline'],['bandage','bandage'],['kit','kit']]) {
+    $(control).addEventListener('click',()=>queueAction(action));
+  }
   $('ammo').addEventListener('click',()=>{reloadPressed=true;});
   $('light').addEventListener('click', () => { light = !light; });
   $('sound').addEventListener('click', async () => {
-    soundEnabled = !soundEnabled;
-    if (soundEnabled) {
-      try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); tone(220, .12, .025); }
-      catch { soundEnabled = false; }
-    }
+    const soundEnabled=await audio.toggle();
     $('sound').textContent = soundEnabled ? 'Som ligado' : 'Som desligado'; $('sound').setAttribute('aria-pressed', String(soundEnabled));
   });
 

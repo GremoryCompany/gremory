@@ -37,11 +37,15 @@
 .nm-gear b { color: #9de0ad; }
 .nm-ammo { color: #f8e4b7; background: #2a281d; font-family: inherit; cursor: pointer; }
 .nm-ammo:hover { background: #413922; }
+.nm-med { background: #1b3028; color: #bce3c9; font-family: inherit; cursor: pointer; }
+.nm-med:disabled { opacity: .47; cursor: default; }
+.nm-gear progress { align-self: center; width: 42px; height: 8px; padding: 0; accent-color: #8ed4a8; }
 .nm-hud .btn { min-height: 35px; font-size: .82rem; }
 .nm-arena { position: relative; isolation: isolate; background: #091412; }
 .nm-arena canvas { display: block; width: 100%; height: clamp(392px, 63vh, 720px); outline: none; cursor: crosshair; touch-action: none; }
-.nm-reticle { position: absolute; top: 50%; left: 50%; width: 27px; height: 27px; translate: -50% -50%; pointer-events: none; filter: drop-shadow(0 1px 2px #070b0c); }
-.nm-reticle i { position: absolute; border-radius: 2px; background: #f1ead8; }
+.nm-reticle { position: absolute; top: 50%; left: 50%; width: 27px; height: 27px; translate: -50% -50%; pointer-events: none; color: #f1ead8; opacity: .86; filter: drop-shadow(0 1px 2px #070b0c); }
+.nm-reticle i { position: absolute; border-radius: 2px; background: currentColor; }
+.nm-arena:has(canvas[data-aiming="true"]) .nm-reticle { opacity: .22; }
 .nm-reticle i:nth-child(1), .nm-reticle i:nth-child(2) { width: 1.5px; height: 7px; left: 13px; }
 .nm-reticle i:nth-child(1) { top: 1px; }
 .nm-reticle i:nth-child(2) { bottom: 1px; }
@@ -61,7 +65,11 @@
 .nm-result > div { width: min(90%, 420px); border: 1px solid #6d7259; border-radius: 14px; padding: 18px; background: #17251c; text-align: center; }
 .nm-result h3 { margin: 0; font-size: clamp(1.4rem, 4vw, 2.25rem); }
 .nm-touch { display: none; pointer-events: none; position: absolute; inset: auto 10px 10px; justify-content: space-between; align-items: end; }
-.nm-touch > div { display: grid; justify-items: end; gap: 6px; }
+.nm-touch > div { display: grid; gap: 6px; }
+.nm-touch-move { justify-items: center; }
+.nm-touch-actions { grid-template-columns: repeat(2,auto); align-items: end; }
+.nm-touch-actions [data-nm="fire"] { grid-column: span 2; }
+.nm-touch .btn { min-height: 30px; padding: 5px 8px; font-size: .76rem; }
 .nm-touch button { touch-action: none; pointer-events: auto; user-select: none; }
 .nm-stick { border: 2px solid #c1d5bd80; background: #253c33b3; border-radius: 50%; color: inherit; width: 86px; height: 86px; display: grid; place-items: center; }
 .nm-stick i { display: block; width: 33px; height: 33px; border-radius: 50%; background: #91b9a5b0; pointer-events: none; }

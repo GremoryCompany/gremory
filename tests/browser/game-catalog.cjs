@@ -212,6 +212,10 @@ async function main() {
     await nightmare.getByRole('button',{name:'Clique para mirar'}).click();
     await nightmare.locator('[data-nm="aimPrompt"]').waitFor({state:'hidden'});
     assert.equal(await guestGame.getByRole('button',{name:'Atirar',exact:true}).isVisible(),true);
+    const guestSound=guestGame.getByRole('button',{name:'Som desligado'});
+    await guestSound.click();
+    await guestGame.getByRole('button',{name:'Som ligado'}).waitFor({state:'visible'});
+    await guestCanvas.focus();
     const gameState=()=>JSON.parse(roomData.nightmareRooms[code].snapshot);
     const initial=gameState().players.find(p=>p.id==='guest').x;
     await guest.keyboard.down('d');
@@ -227,12 +231,33 @@ async function main() {
     await guest.mouse.up();
     await guest.waitForTimeout(260);
     assert.ok(Math.abs(gameState().players.find(p=>p.id==='guest').angle-guestBefore)>.15);
+    const guestSurvivor=()=>gameState().players.find(p=>p.id==='guest');
+    await guestCanvas.focus();
+    await guest.keyboard.press('Space');
+    await expectState(()=>guestSurvivor().jumpHeight>.13,'pulo do convidado');
+    await guest.keyboard.down('Shift'); await guest.keyboard.down('w');
+    await expectState(()=>guestSurvivor().sprint&&guestSurvivor().stamina<.99,'corrida do convidado');
+    await guest.keyboard.up('w'); await guest.keyboard.up('Shift');
+    await guestGame.getByRole('button',{name:'Trocar de arma'}).click();
+    await expectState(()=>guestSurvivor().weapon==='shotgun','arma do convidado');
+    await guest.waitForFunction(()=>document.querySelector('[data-nm="swap"]').textContent==='Escopeta');
+    await guestCanvas.focus();
+    await guest.keyboard.press('x');
+    await expectState(()=>guestSurvivor().boost>0&&guestSurvivor().syringes===0,'adrenalina do convidado');
     await nightmare.getByText('Onda 1/5',{exact:true}).waitFor({state:'visible'});
     const ammoBefore=gameState().players.find(p=>p.id==='player').ammo;
-    await page.keyboard.down('Space'); await page.waitForTimeout(400); await page.keyboard.up('Space');
+    await page.mouse.move(...await desktopCanvas.evaluate(canvas=>{
+      const bounds=canvas.getBoundingClientRect();return [bounds.x+bounds.width*.68,bounds.y+bounds.height*.39];
+    }));
+    await page.mouse.down({button:'right'});
+    await page.waitForFunction(()=>document.querySelector('[data-nm="canvas"]').dataset.aiming==='true');
+    await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.up();
+    await page.mouse.up({button:'right'});
     await page.waitForTimeout(150);
     assert.ok(gameState().players.find(p=>p.id==='player').ammo<ammoBefore);
     if(process.env.NIGHTMARE_SCREENSHOT)await desktopCanvas.screenshot({path:process.env.NIGHTMARE_SCREENSHOT});
+    await page.keyboard.press('r');
+    await expectState(()=>gameState().players.find(p=>p.id==='player').reloadTime>.1,'recarga do anfitrião');
     await page.evaluate(()=>{if(document.pointerLockElement)document.exitPointerLock();});
     await nightmare.getByRole('button',{name:'Sair da partida'}).click();
     await guestGame.getByText('O anfitrião encerrou a sala.',{exact:true}).waitFor({state:'visible'});
@@ -245,3 +270,12 @@ async function main() {
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function expectState(predicate, description) {
+  const deadline = Date.now()+4500;
+  while (Date.now()<deadline) {
+    if (predicate()) return;
+    await new Promise(resolve=>setTimeout(resolve,45));
+  }
+  assert.fail('O estado não confirmou '+description);
+}
