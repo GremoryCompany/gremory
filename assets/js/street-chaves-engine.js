@@ -121,8 +121,10 @@ function hurtBox(p) {
   return { x0: p.x - half, x1: p.x + half, y0: p.y, y1: p.y + (lying ? 40 : -top) };
 }
 function attackBox(p) {
-  const fm = frameMeta(p, p.frame);
-  const reach = Math.max(fm ? fm.reach : 40, 26), ry = fm ? -fm.ry : 90;
+  // o quadro ativo de alguns golpes foi recortado sem o braço/perna: usa o maior alcance entre os quadros do golpe
+  let fm = frameMeta(p, p.frame);
+  for (const f of p.anim?.frames || []) { const o = frameMeta(p, f); if (o && fm && o.reach > fm.reach) fm = o; }
+  const reach = Math.max(fm ? fm.reach : 40, 38), ry = fm ? -fm.ry : 90;
   const a = p.x + p.face * Math.max(8, reach * 0.35), b = p.x + p.face * (reach + 6);
   return { x0: Math.min(a, b), x1: Math.max(a, b), y0: p.y + ry - 26, y1: p.y + ry + 26 };
 }

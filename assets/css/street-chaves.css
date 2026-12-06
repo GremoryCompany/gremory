@@ -12,7 +12,15 @@
 .sc-view .btn.primary:hover { background: #ffe07a; }
 
 .sc-menu { position: relative; min-height: 380px; display: flex; align-items: center; border: 1px solid #3c3446; border-radius: 20px; background: #120f17; overflow: hidden; }
-.sc-menu[hidden], .sc-select[hidden], .sc-stage[hidden] { display: none; }
+.sc-menu[hidden], .sc-select[hidden], .sc-stage[hidden], .sc-online[hidden] { display: none; }
+.sc-online { position: relative; min-height: 380px; display: flex; align-items: center; border: 1px solid #3c3446; border-radius: 20px; background: #120f17; overflow: hidden; }
+.sc-online-start, .sc-online-room { display: grid; justify-items: start; gap: 10px; }
+.sc-online-start[hidden], .sc-online-room[hidden] { display: none; }
+.sc-online-join { display: flex; gap: 8px; flex-wrap: wrap; }
+.sc-online-join input { min-height: 42px; width: 12.5em; padding: 0 12px; border-radius: 12px; border: 1px solid #5a4d6b; background: #1b1622; color: #fff; font: inherit; font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.sc-online-room small { color: #ffb39a; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; }
+.sc-room-code { font-family: ui-monospace, Consolas, monospace; font-size: clamp(1.4rem, 4vw, 2rem); letter-spacing: .12em; color: #ffd84a; user-select: all; }
+.sc-room-info { color: #ddd4e6; }
 .sc-menu-image { position: absolute; inset: 0; background: linear-gradient(90deg, #110d16 6%, #110d16d9 42%, #110d1630 82%), url('/assets/img/games/street-chaves.webp') 70% 60% / cover; }
 .sc-menu-actions { position: relative; display: grid; justify-items: start; gap: 12px; padding: clamp(22px, 4vw, 48px); width: min(100%, 520px); }
 .sc-menu-actions h3 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.7rem); letter-spacing: -.03em; color: #ffd84a; text-shadow: 2px 2px 0 #8a1d10; }

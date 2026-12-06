@@ -1,18 +1,40 @@
 // Street Chaves — menu, seleção de lutadores, desenho da luta, sons e controles
 // (teclado com as teclas do jogo original, controle/joystick e botões na tela).
 import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
-import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js';
+import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js?v=20261206-03';
 
 const H = 320;
-// Teclas: em 2 jogadores, J1 usa W A S D + F G R T (ou Z X C V, as do jogo original) e J2 usa as
-// setas + K L I O (ou 1 2 4 5 do teclado numérico). No modo solo, todas essas teclas controlam o J1
-// e a CPU nunca recebe teclado.
+// Teclas. Um jogador por teclado (contra a CPU ou online): W A S D andam e as setas batem
+// (← soco fraco, → chute fraco, ↑ soco forte, ↓ chute forte); Q e E são atalhos de soco e chute forte.
+// 2 jogadores no mesmo teclado: J1 usa W A S D + F G R T e J2 usa as setas + K L I O (ou 1 2 4 5 do numérico).
 const KEYS = [
   { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['KeyF', 'KeyZ'], lk: ['KeyG', 'KeyX'], hp: ['KeyR', 'KeyC'], hk: ['KeyT', 'KeyV'] },
   { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], lp: ['KeyK', 'Numpad1'], lk: ['KeyL', 'Numpad2'], hp: ['KeyI', 'Numpad4'], hk: ['KeyO', 'Numpad5'] },
 ];
-const SOLO_KEYS = Object.fromEntries(Object.keys(KEYS[0]).map(k => [k, [...KEYS[0][k], ...KEYS[1][k]]]));
-const GAME_KEYS = new Set([...KEYS.flatMap(k => Object.values(k).flat()), 'KeyM', 'Backspace', 'Digit1', 'Digit2', 'Digit5', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'Space', 'Enter', 'Escape']);
+const ONE_KEYS = { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['ArrowLeft'], lk: ['ArrowRight'], hp: ['ArrowUp', 'KeyQ'], hk: ['ArrowDown', 'KeyE'] };
+// na tela de escolha, um jogador sozinho anda com W A S D ou setas e confirma com Enter, Espaço, Q ou E
+const ONE_SELECT = { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], lp: ['KeyQ', 'KeyE', 'Space'], hp: [] };
+const GAME_KEYS = new Set([...KEYS.flatMap(k => Object.values(k).flat()), ...Object.values(ONE_KEYS).flat(), 'KeyM', 'Backspace', 'Digit1', 'Digit2', 'Digit5', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'Space', 'Enter', 'Escape']);
+// salas online: usam o mesmo formato de sala do co-op do site (nightmareRooms), com códigos que começam com SC
+const ROOT = 'nightmareRooms';
+const ROOM_RE = /^SC[23456789A-HJ-NP-Z]{10}$/;
+const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const ROOM_LIFETIME = 110 * 60 * 1000;
+const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
+const makeCode = () => 'SC' + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => ALPHABET[b & 31]).join('');
+const r1 = v => Math.round(v * 10) / 10;
+function netFailure(error) {
+  if (/permission.denied/i.test(`${error?.code || ''} ${error?.message || ''}`)) return 'O servidor recusou o acesso à sala. Confira se você entrou na sua conta e tente de novo.';
+  return error?.message || 'Não foi possível concluir a ação.';
+}
+// entrada do convidado → campos aceitos pelas regras da sala (x, y, angle, fire, use, light)
+function encodeInput(inp) {
+  return { x: (inp.right ? 1 : 0) - (inp.left ? 1 : 0), y: (inp.up ? 1 : 0) - (inp.down ? 1 : 0), angle: inp.hk ? 1 : 0, fire: !!inp.lp, use: !!inp.lk, light: !!inp.hp };
+}
+function decodeInput(row) {
+  if (!row || row.angle >= 4) return {};
+  return { right: row.x > 0, left: row.x < 0, up: row.y > 0, down: row.y < 0, lp: !!row.fire, lk: !!row.use, hp: !!row.light, hk: row.angle >= 0.5 };
+}
 const BTN_LABEL = { lp: 'Soco fraco', lk: 'Chute fraco', hp: 'Soco forte', hk: 'Chute forte' };
 const CMD_TEXT = { B: '↓', D: '→', E: '←', C: '↑', Y: '←(segure)', P: ' + Soco', K: ' + Chute', '?': ' + qualquer botão' };
 export function commandText(c) {
@@ -32,13 +54,14 @@ function el(tag, attrs = {}, ...kids) {
 }
 const loadImage = src => new Promise((ok, fail) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = fail; i.src = src; });
 
-export function mountStreetChaves(root) {
+export function mountStreetChaves(root, { db = null, player = null } = {}) {
   // ---------- estrutura ----------
   const status = el('p', { class: 'sc-notice', role: 'status' });
   const menu = el('div', { class: 'sc-menu' });
   const select = el('div', { class: 'sc-select', hidden: '' });
   const stage = el('div', { class: 'sc-stage', hidden: '' });
-  root.append(status, menu, select, stage);
+  const online = el('div', { class: 'sc-online', hidden: '' });
+  root.append(status, menu, online, select, stage);
 
   const levelSel = el('select', { 'aria-label': 'Dificuldade da CPU' },
     el('option', { value: '1', text: 'Fácil' }), el('option', { value: '2', text: 'Normal', selected: '' }), el('option', { value: '3', text: 'Difícil' }));
@@ -49,15 +72,32 @@ export function mountStreetChaves(root) {
       el('h3', { text: 'Street Chaves' }),
       el('p', { text: '15 lutadores da vila, golpes especiais e os cenários do jogo original. Lute sozinho contra a CPU ou chame um amigo para jogar no mesmo aparelho.' }),
       el('button', { class: 'btn primary', type: 'button', 'data-sc': 'solo', text: 'Jogar contra a CPU' }),
-      el('button', { class: 'btn', type: 'button', 'data-sc': 'versus', text: '2 jogadores (contra um amigo)' }),
+      el('button', { class: 'btn primary', type: 'button', 'data-sc': 'online', text: 'Online (amigo em outro computador)' }),
+      el('button', { class: 'btn', type: 'button', 'data-sc': 'versus', text: '2 jogadores no mesmo aparelho' }),
       el('label', { class: 'sc-level' }, 'Dificuldade da CPU ', levelSel),
       el('details', { class: 'sc-help' },
         el('summary', { text: 'Teclas' }),
-        el('p', {}, el('b', { text: 'Contra a CPU: ' }), 'W A S D ou setas movem · F/Z/K soco fraco · G/X/L chute fraco · R/C/I soco forte · T/V/O chute forte'),
-        el('p', {}, el('b', { text: '2 jogadores — J1 (esquerda): ' }), 'W A S D movem · F soco fraco · G chute fraco · R soco forte · T chute forte (Z X C V também)'),
-        el('p', {}, el('b', { text: '2 jogadores — J2 (direita): ' }), 'setas movem · K soco fraco · L chute fraco · I soco forte · O chute forte (ou 1 2 4 5 do teclado numérico, ou um controle)'),
+        el('p', {}, el('b', { text: 'Contra a CPU e online: ' }), 'W A S D andam · ← soco fraco · → chute fraco · ↑ soco forte · ↓ chute forte · Q soco forte · E chute forte'),
+        el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J1: ' }), 'W A S D andam · F soco fraco · G chute fraco · R soco forte · T chute forte (Z X C V também)'),
+        el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J2: ' }), 'setas movem · K soco fraco · L chute fraco · I soco forte · O chute forte (ou 1 2 4 5 do teclado numérico, ou um controle)'),
         el('p', { text: 'Esc pausa · M mostra os golpes · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
     ));
+
+  // online
+  const codeInput = el('input', { type: 'text', maxlength: '12', placeholder: 'SC…', 'aria-label': 'Código da sala', autocomplete: 'off', spellcheck: 'false' });
+  const onCreate = el('button', { class: 'btn primary', type: 'button', text: 'Criar sala' });
+  const onJoin = el('button', { class: 'btn', type: 'button', text: 'Entrar' });
+  const onBack = el('button', { class: 'btn', type: 'button', text: 'Voltar' });
+  const onStart = el('div', { class: 'sc-online-start' },
+    el('p', { text: 'Um cria a sala e manda o código; o outro digita o código e entra. Cada um joga no seu computador ou celular.' }),
+    onCreate, el('div', { class: 'sc-online-join' }, codeInput, onJoin));
+  const roomCode = el('strong', { class: 'sc-room-code' });
+  const roomInfo = el('p', { class: 'sc-room-info' });
+  const copyBtn = el('button', { class: 'btn', type: 'button', text: 'Copiar código' });
+  const leaveBtn = el('button', { class: 'btn', type: 'button', text: 'Sair da sala' });
+  const onRoom = el('div', { class: 'sc-online-room', hidden: '' }, el('small', { text: 'Código da sala' }), roomCode, copyBtn, roomInfo, leaveBtn);
+  online.append(el('div', { class: 'sc-menu-image', 'aria-hidden': 'true' }),
+    el('div', { class: 'sc-menu-actions' }, el('p', { class: 'sc-eyebrow', text: 'Online' }), el('h3', { text: 'Jogar com um amigo' }), onStart, onRoom, onBack));
 
   // seleção
   const selTitle = el('h3', { class: 'sc-select-title' });
@@ -88,8 +128,13 @@ export function mountStreetChaves(root) {
   let match = null, raf = 0, last = 0, acc = 0, paused = false, showMoves = false, speed = 1;
   let picks = [null, null], cursor = [0, 1], ladder = [], ladderPos = 0, continues = 0;
   let selectActive = false;
+  // net: sala online atual. isHost = quem criou a sala (roda a luta e manda o estado para o convidado)
+  let net = null;
   const images = { fighters: {}, stages: {}, effects: null, anims: null, faces: null };
   const keys = new Set();
+  // teclas apertadas desde o último passo da luta: um toque rápido entre dois quadros ainda conta
+  const tapped = new Set();
+  const isDown = c => keys.has(c) || tapped.has(c);
   const touchState = [{}, {}];
   let banner = null, sparks = [], comboShow = [null, null], shake = 0;
 
@@ -162,7 +207,7 @@ export function mountStreetChaves(root) {
 
   // ---------- telas ----------
   function show(part) {
-    menu.hidden = part !== 'menu'; select.hidden = part !== 'select'; stage.hidden = part !== 'stage';
+    menu.hidden = part !== 'menu'; select.hidden = part !== 'select'; stage.hidden = part !== 'stage'; online.hidden = part !== 'online';
     selectActive = part === 'select';
   }
   function notice(t) { status.textContent = t || ''; }
@@ -181,7 +226,7 @@ export function mountStreetChaves(root) {
     notice('Carregando o jogo…');
     try { await loadMeta(); } catch { notice('Não foi possível carregar os arquivos do jogo. Verifique a conexão e tente de novo.'); return; }
     notice('');
-    picks = [null, null]; cursor = [0, mode === 'versus' ? 1 : 0];
+    picks = [null, null]; cursor = [0, mode === 'versus' ? 1 : 0]; starting = false;
     grid.replaceChildren(...FIGHTERS.map((f, i) => {
       const face = el('span', { class: 'sc-face', 'aria-hidden': 'true' }); faceStyle(face, faceKey(f.id, 'a'));
       const b = el('button', { type: 'button', class: 'sc-pick', role: 'option', 'data-i': String(i), title: f.name }, face, el('small', { text: f.name }));
@@ -195,10 +240,11 @@ export function mountStreetChaves(root) {
   function chooserFor() { return picks[0] == null ? 0 : (mode === 'versus' && picks[1] == null ? 1 : 0); }
   function renderSelect() {
     const who = picks[0] == null ? 1 : 2;
-    selTitle.textContent = mode === 'versus' ? `Selecione seu lutador — Jogador ${who}` : 'Selecione seu lutador';
+    selTitle.textContent = mode === 'versus' ? `Selecione seu lutador — Jogador ${who}` : mode === 'online' ? 'Selecione seu lutador (online)' : 'Selecione seu lutador';
     selHint.textContent = mode === 'versus'
       ? 'Jogador 1: W A S D + F · Jogador 2: setas + K · ou toque no rosto.'
-      : 'Setas ou W A S D para escolher, Z ou F para confirmar, ou toque no rosto.';
+      : mode === 'online' ? (picks[0] == null ? 'W A S D ou setas para escolher, Enter para confirmar, ou toque no rosto.' : 'Aguardando seu amigo escolher…')
+      : 'W A S D ou setas para escolher, Enter para confirmar, ou toque no rosto.';
     grid.querySelectorAll('.sc-pick').forEach((b, i) => {
       b.classList.toggle('c1', cursor[0] === i && picks[0] == null);
       b.classList.toggle('c2', mode === 'versus' && cursor[1] === i && picks[0] != null && picks[1] == null);
@@ -206,12 +252,20 @@ export function mountStreetChaves(root) {
       b.setAttribute('aria-selected', String(picks[0] === i || picks[1] === i));
     });
     previews.forEach((pv, s) => {
+      if (mode === 'online' && s === 1) {
+        pv.replaceChildren();
+        const ri = net?.remotePick;
+        if (ri == null) { pv.append(el('small', { text: 'Seu amigo' }), el('span', { class: 'sc-cpu', text: '…' })); return; }
+        const f = FIGHTERS[ri], big = el('span', { class: 'sc-face big' }); faceStyle(big, faceKey(f.id, 'c'));
+        pv.append(el('small', { text: 'Seu amigo' }), big, el('strong', { text: f.name }), el('em', { text: 'Pronto!' }));
+        return;
+      }
       const i = picks[s] ?? (s === 0 || mode === 'versus' ? cursor[s] : null);
       pv.replaceChildren();
       if (i == null || (s === 1 && mode !== 'versus')) { pv.append(el('span', { class: 'sc-cpu', text: mode === 'versus' ? '' : 'CPU' })); return; }
       const f = FIGHTERS[i];
       const big = el('span', { class: 'sc-face big' }); faceStyle(big, faceKey(f.id, 'c'));
-      pv.append(...[el('small', { text: s === 0 ? 'Jogador 1' : 'Jogador 2' }), big, el('strong', { text: f.name }), picks[s] != null ? el('em', { text: 'Pronto!' }) : null].filter(Boolean));
+      pv.append(...[el('small', { text: mode === 'online' ? 'Você' : s === 0 ? 'Jogador 1' : 'Jogador 2' }), big, el('strong', { text: f.name }), picks[s] != null ? el('em', { text: 'Pronto!' }) : null].filter(Boolean));
     });
   }
   function moveCursor(s, d) {
@@ -228,6 +282,7 @@ export function mountStreetChaves(root) {
     play(`fala-${String(FIGHTERS[i].id).padStart(2, '0')}-a`);
     renderSelect();
     fighterImg(FIGHTERS[i].id);
+    if (mode === 'online') { netPicked(); return; }
     const done = mode === 'versus' ? picks[0] != null && picks[1] != null : picks[0] != null;
     if (done) setTimeout(startGame, 650);
   }
@@ -240,22 +295,26 @@ export function mountStreetChaves(root) {
       startFight(me, ladder[0]);
     } else startFight(FIGHTERS[picks[0]].id, FIGHTERS[picks[1]].id);
   }
-  async function startFight(a, b) {
+  async function startFight(a, b, opts = {}) {
     const defB = FIGHTERS.find(f => f.id === b), defA = FIGHTERS.find(f => f.id === a);
-    const stageN = mode === 'solo' ? defB.stage : 1 + Math.floor(Math.random() * 12);
+    const stageN = opts.stage || (mode === 'solo' ? defB.stage : 1 + Math.floor(Math.random() * 12));
+    const session = net;
     notice('Carregando a luta…');
     try {
       await Promise.all([track(fighterImg(a), 'f' + a), track(fighterImg(b), 'f' + b), track(stageImg(stageN), 's' + stageN)]);
-    } catch { notice('Não foi possível carregar os lutadores. Tente de novo.'); show('menu'); return; }
+    } catch { notice('Não foi possível carregar os lutadores. Tente de novo.'); if (session) leaveRoom(); show('menu'); return; }
+    if (session !== net) return;
     notice('');
     match = createMatch({ p1: a, p2: b, meta, stage: stageN, cpu: [false, mode === 'solo'], level, seed: (Math.random() * 2 ** 31) | 0 });
+    if (net) { net.view = { prev: null, cur: null, at: 0, dt: 50 }; if (net.isHost) { net.mid = (net.mid || 0) + 1; net.remote = null; net.events = []; net.seq ||= 0; net.sentAt = 0; } else net.mid = opts.mid; }
     sparks = []; banner = null; comboShow = [null, null]; paused = false; showMoves = false; overlay.hidden = true;
-    show('stage'); buildTouch();
+    show('stage'); buildTouch(); pauseBtn.hidden = !!net;
     music(`musica-${String(((mode === 'solo' ? defB.music : defA.music) - 1) % 5 + 1).padStart(2, '0')}`);
     canvas.focus({ preventScroll: true });
     loop();
   }
   function quit() {
+    if (net) leaveRoom();
     match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true; music(''); show('menu');
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   }
@@ -286,6 +345,15 @@ export function mountStreetChaves(root) {
           el('button', { class: 'btn primary', type: 'button', text: 'Continuar', onclick: () => { continues++; startFight(lDef.id, wDef.id); } }),
           el('button', { class: 'btn', type: 'button', text: 'Sair', onclick: quit }));
       }
+    } else if (mode === 'online') {
+      const mine = winner === (net?.isHost ? 0 : 1);
+      box.append(faces, el('h3', { text: mine ? `Você venceu com ${wDef.name}!` : `Seu amigo venceu com ${wDef.name}!` }));
+      if (net?.isHost) box.append(
+        el('button', { class: 'btn primary', type: 'button', text: 'Revanche', onclick: () => startFight(match.players[0].def.id, match.players[1].def.id) }),
+        el('button', { class: 'btn', type: 'button', text: 'Trocar lutadores', onclick: () => { match = null; net.gen++; net.remotePick = null; openSelect('online'); } }),
+        el('button', { class: 'btn', type: 'button', text: 'Sair da sala', onclick: quit }));
+      else box.append(el('p', { text: 'Aguardando quem criou a sala escolher revanche ou trocar de lutadores…' }),
+        el('button', { class: 'btn', type: 'button', text: 'Sair da sala', onclick: quit }));
     } else {
       box.append(faces, el('h3', { text: `Jogador ${winner + 1} venceu com ${wDef.name}!` }),
         el('button', { class: 'btn primary', type: 'button', text: 'Revanche', onclick: () => startFight(match.players[0].def.id, match.players[1].def.id) }),
@@ -310,7 +378,7 @@ export function mountStreetChaves(root) {
         for (const mv of p.def.moves) list.append(el('li', {}, el('b', { text: (mv.super ? '★ ' : '') + mv.n }), el('span', { text: commandText(mv.c) })));
         cols.append(el('div', {}, el('h4', { text: p.def.name }), list));
       }
-      box.append(cols, el('p', { class: 'muted', text: '★ = especial máximo: só sai com a barra de especial cheia. Comandos para quem está olhando para a direita.' }),
+      box.append(cols, el('p', { class: 'muted', text: `★ = especial máximo: só sai com a barra de especial cheia. Comandos para quem está olhando para a direita.${mode === 'versus' ? '' : ' Direções: W cima, S baixo, A esquerda, D direita.'}${mode === 'online' ? ' A luta online não para enquanto esta lista está aberta.' : ''}` }),
         el('button', { class: 'btn primary', type: 'button', text: 'Voltar à luta', onclick: () => { showMoves = false; paused = false; renderOverlay(); } }));
     } else {
       box.append(el('h3', { text: 'Pausa' }),
@@ -320,21 +388,31 @@ export function mountStreetChaves(root) {
     }
     overlay.replaceChildren(box); overlay.hidden = false;
   }
-  pauseBtn.addEventListener('click', () => { if (!match || match.phase === 'over') return; paused = !paused; showMoves = false; renderOverlay(); });
+  pauseBtn.addEventListener('click', () => { if (!match || match.phase === 'over') return; if (net) { notice('A luta online não pode ser pausada.'); return; } paused = !paused; showMoves = false; renderOverlay(); });
   movesBtn.addEventListener('click', () => { if (!match || match.phase === 'over') return; showMoves = !showMoves; paused = showMoves; renderOverlay(); });
   soundBtn.addEventListener('click', () => { ensureAudio(); setSound(!soundOn); });
   fullBtn.addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen?.(); else stage.requestFullscreen?.().catch(() => notice('Este navegador não permite tela cheia aqui.'));
   });
   quitBtn.addEventListener('click', quit);
-  selBack.addEventListener('click', () => { music(''); show('menu'); });
+  selBack.addEventListener('click', () => { if (net) leaveRoom(); music(''); show('menu'); });
   menu.querySelector('[data-sc="solo"]').addEventListener('click', () => openSelect('solo'));
   menu.querySelector('[data-sc="versus"]').addEventListener('click', () => openSelect('versus'));
+  menu.querySelector('[data-sc="online"]').addEventListener('click', () => { notice(''); roomPanel(); show('online'); });
+  onBack.addEventListener('click', () => { if (net) leaveRoom(); show('menu'); });
+  leaveBtn.addEventListener('click', () => { leaveRoom(); show('online'); });
+  onCreate.addEventListener('click', () => createRoom().catch(e => { notice(netFailure(e)); roomPanel(); }));
+  onJoin.addEventListener('click', () => joinRoom(codeInput.value).catch(e => { notice(netFailure(e)); roomPanel(); }));
+  codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') onJoin.click(); });
+  copyBtn.addEventListener('click', () => {
+    if (!net) return;
+    navigator.clipboard?.writeText(net.code).then(() => notice('Código copiado! Mande para seu amigo.'), () => notice('Copie o código: ' + net.code));
+  });
 
   // ---------- controles na tela ----------
   function buildTouch() {
     touch.replaceChildren();
-    const players = mode === 'versus' ? [0, 1] : [0];
+    const players = mode === 'versus' ? [0, 1] : [0];  // online: os botões são sempre do jogador deste aparelho
     touch.classList.toggle('two', players.length > 1);
     for (const s of players) {
       const pad = el('div', { class: 'sc-pad', 'aria-label': `Direcional do jogador ${s + 1}` }, el('i'), el('b', { class: 'u', text: '▲' }), el('b', { class: 'd', text: '▼' }), el('b', { class: 'l', text: '◀' }), el('b', { class: 'r', text: '▶' }));
@@ -364,23 +442,35 @@ export function mountStreetChaves(root) {
   }
 
   // ---------- teclado e controle ----------
+  function readPad(inp, gp) {
+    if (!gp) return inp;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, b = i => !!gp.buttons[i]?.pressed;
+    inp.left ||= ax < -0.45 || b(14); inp.right ||= ax > 0.45 || b(15); inp.up ||= ay < -0.5 || b(12); inp.down ||= ay > 0.5 || b(13);
+    inp.lp ||= b(2); inp.lk ||= b(0); inp.hp ||= b(3); inp.hk ||= b(1);
+    return inp;
+  }
+  // um jogador neste aparelho (contra a CPU ou online): W A S D + setas/Q/E, botões na tela e o 1º controle
+  function readLocal() {
+    const inp = {};
+    for (const [k, codes] of Object.entries(ONE_KEYS)) inp[k] = codes.some(isDown) || !!touchState[0][k];
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    return readPad(inp, pads[0]);
+  }
+  function remoteInput() {
+    const r = net?.remote; if (!r || performance.now() - r.at > 1500) return {};
+    const inp = { ...r.held };
+    for (const k of ['lp', 'lk', 'hp', 'hk']) if (match.tick < (r.until[k] || 0)) inp[k] = true;
+    return inp;
+  }
   function readInputs() {
+    if (mode === 'solo') return [readLocal(), {}];   // a CPU nunca recebe teclado nem toque
+    if (mode === 'online') return [readLocal(), remoteInput()];
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     return [0, 1].map(s => {
       const inp = {};
-      // a CPU (J2 no modo solo) nunca lê teclado nem toque
-      if (match?.cpu?.[s] || (mode === 'solo' && s === 1)) return inp;
-      const map = mode === 'solo' ? SOLO_KEYS : KEYS[s];
-      for (const [k, codes] of Object.entries(map)) inp[k] = codes.some(c => keys.has(c)) || !!touchState[s][k];
-      // controle: no modo solo o primeiro controle é do jogador 1; em 2 jogadores, controle 1 = J1? o J2 usava joystick no original
-      const gp = mode === 'versus' ? pads[pads.length > 1 ? s : 1 - s] ?? (s === 1 ? pads[0] : null) : (s === 0 ? pads[0] : null);
-      if (gp) {
-        const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, b = i => !!gp.buttons[i]?.pressed;
-        inp.left ||= ax < -0.45 || b(14); inp.right ||= ax > 0.45 || b(15); inp.up ||= ay < -0.5 || b(12); inp.down ||= ay > 0.5 || b(13);
-        inp.lp ||= b(2); inp.lk ||= b(0); inp.hp ||= b(3); inp.hk ||= b(1);
-        if (b(9) && !gp._start) { gp._start = true; }
-      }
-      return inp;
+      for (const [k, codes] of Object.entries(KEYS[s])) inp[k] = codes.some(isDown) || !!touchState[s][k];
+      // controle: com dois controles, um para cada; com um só, ele fica com o J2 (no original o J2 usava joystick)
+      return readPad(inp, pads[pads.length > 1 ? s : 1 - s] ?? (s === 1 ? pads[0] : null));
     });
   }
   function onKey(e) {
@@ -392,13 +482,13 @@ export function mountStreetChaves(root) {
     if (selectActive && down) {
       for (const s of [0, 1]) {
         if (s === 1 && mode !== 'versus') continue;
-        const k = mode === 'solo' ? SOLO_KEYS : KEYS[s];
+        const k = mode === 'versus' ? KEYS[s] : ONE_SELECT;
         const active = picks[0] == null ? 0 : (mode === 'versus' ? 1 : -1);
         if (active !== s) continue;
         for (const d of ['left', 'right', 'up', 'down']) if (k[d].includes(e.code)) { e.preventDefault(); moveCursor(s, d); return; }
         if (k.lp.includes(e.code) || k.hp.includes(e.code) || (e.code === 'Enter') || e.code === `Digit${s + 1}`) { e.preventDefault(); choose(s, cursor[s]); return; }
       }
-      if (e.code === 'Escape') { e.preventDefault(); music(''); show('menu'); }
+      if (e.code === 'Escape') { e.preventDefault(); if (net) leaveRoom(); music(''); show('menu'); }
       return;
     }
     if (!match || stage.hidden) return;
@@ -409,8 +499,10 @@ export function mountStreetChaves(root) {
     if (down) {
       ensureAudio();
       if (!e.repeat) {
-        if (e.code === 'Escape' || e.code === 'Backspace') { if (match.phase !== 'over') { paused = !paused; showMoves = false; renderOverlay(); } }
-        if (e.code === 'KeyM') { if (match.phase !== 'over') { showMoves = !showMoves; paused = showMoves; renderOverlay(); } }
+        if (net && (e.code === 'Escape' || e.code === 'Backspace')) { if (showMoves) { showMoves = false; renderOverlay(); } }
+        else if (e.code === 'Escape' || e.code === 'Backspace') { if (match.phase !== 'over') { paused = !paused; showMoves = false; renderOverlay(); } }
+        if (e.code === 'KeyM') { if (match.phase !== 'over') { showMoves = !showMoves; paused = showMoves && !net; renderOverlay(); } }
+        if (net) { keys.add(e.code); tapped.add(e.code); return; }
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') speed = Math.max(0.5, +(speed - 0.25).toFixed(2));
         if (e.code === 'Equal' || e.code === 'NumpadAdd') speed = Math.min(2, +(speed + 0.25).toFixed(2));
         if ((e.code === 'Digit2' || e.code === 'Digit1') && mode === 'solo' && e.code === 'Digit2' && match.phase !== 'over') {
@@ -418,12 +510,12 @@ export function mountStreetChaves(root) {
           mode = 'versus'; match.cpu[1] = false; buildTouch(); notice('Jogador 2 entrou na luta!');
         }
       }
-      keys.add(e.code);
+      keys.add(e.code); tapped.add(e.code);
     } else keys.delete(e.code);
   }
   window.addEventListener('keydown', onKey, { passive: false });
   window.addEventListener('keyup', onKey, { passive: false });
-  window.addEventListener('blur', () => { keys.clear(); for (const t of touchState) for (const k in t) t[k] = false; });
+  window.addEventListener('blur', () => { keys.clear(); tapped.clear(); for (const t of touchState) for (const k in t) t[k] = false; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && match && match.phase !== 'over') { paused = true; renderOverlay(); } });
 
   // ---------- desenho ----------
@@ -518,7 +610,7 @@ export function mountStreetChaves(root) {
     // marcador de quem é quem (continua certo quando um pula por cima do outro)
     for (const p of m.players) {
       const top = p.meta?.frames?.[p.frame]?.top ?? -120;
-      const tag = p.side === 0 ? 'J1' : (m.cpu[1] ? 'CPU' : 'J2');
+      const tag = net ? (p.side === (net.isHost ? 0 : 1) ? 'VOCÊ' : 'AMIGO') : p.side === 0 ? 'J1' : (m.cpu[1] ? 'CPU' : 'J2');
       text(tag, Math.round(p.x), Math.max(54, FLOOR - p.y + top - 10), { size: 10, color: p.side === 0 ? '#7cc1ff' : '#ff8a8a' });
     }
     for (const pr of m.projectiles) {
@@ -550,8 +642,9 @@ export function mountStreetChaves(root) {
     if (paused || showMoves) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H); }
   }
   function say(t, opts = {}) { banner = { text: t, t: match.tick, life: 90, y: 150, size: 40, color: '#ffde3b', ...opts }; }
-  function handleEvents() {
-    for (const e of match.events) {
+  function handleEvents(list = match.events) {
+    if (net?.isHost) for (const e of list) { net.events.push({ ...e, q: ++net.seq }); if (net.events.length > 60) net.events.shift(); }
+    for (const e of list) {
       if (e.type === 'sfx') sfx(e.name);
       else if (e.type === 'spark') { sparks.push({ ...e, t: match.tick }); if (e.kind === 'strong') shake = 6; }
       else if (e.type === 'combo') comboShow[e.side] = { n: e.n, t: match.tick };
@@ -573,28 +666,249 @@ export function mountStreetChaves(root) {
       raf = requestAnimationFrame(tick);
       if (!visible || !match) return;
       const dt = Math.min(100, now - last); last = now;
+      if (net && !net.isHost) { guestFrame(now); draw(); return; }
+      if (net) {
+        if (match.phase !== 'over') {
+          acc += dt;
+          const inputs = readInputs();
+          let n = 0;
+          while (acc >= 1000 / TPS && n < 6) { step(match, inputs); handleEvents(); acc -= 1000 / TPS; n++; }
+          if (n) tapped.clear();
+        }
+        hostSend(now);
+        draw(); return;
+      }
       if (!paused && !showMoves && match.phase !== 'over') {
         acc += dt * speed;
         const inputs = readInputs();
         let n = 0;
         while (acc >= 1000 / TPS && n < 6) { step(match, inputs); handleEvents(); acc -= 1000 / TPS; n++; }
+        if (n) tapped.clear();
       }
       draw();
     };
     raf = requestAnimationFrame(tick);
   }
 
+  // ---------- online ----------
+  let fb = null, starting = false;
+  async function firebase() { fb ||= await import(FB_DB); return fb; }
+  function roomPanel() {
+    onStart.hidden = !!net; onRoom.hidden = !net;
+    if (!net) return;
+    roomCode.textContent = net.code;
+    const friend = net.seats?.p1?.name;
+    roomInfo.textContent = net.isHost ? (friend ? `${friend} entrou! Abrindo a escolha de lutadores…` : 'Aguardando seu amigo entrar com este código…') : 'Conectado. Aguardando quem criou a sala…';
+    copyBtn.hidden = !net.isHost;
+  }
+  function attachRoom(code, entry, isHost) {
+    const { ref, onValue, onDisconnect, set } = fb;
+    const path = `${ROOT}/${code}`;
+    const session = { code, path, uid: entry.id, isHost, listeners: [], disconnects: [], seats: {}, meta: null, gen: 1, remotePick: null, remote: null, events: [], seq: 0, sentAt: 0, sending: false, lastSel: '', mid: 0, view: null, lastQ: 0, out: { last: '', at: 0, sending: false, latch: {} } };
+    net = session; mode = 'online';
+    const listen = (child, fn) => session.listeners.push(onValue(ref(db, `${path}/${child}`), v => { if (net === session) fn(v.val()); }, err => { if (net === session) { leaveRoom(true); notice(netFailure(err)); show('online'); } }));
+    for (const target of isHost ? [ref(db, path)] : [ref(db, `${path}/inputs/${entry.id}`), ref(db, `${path}/seats/p1`)]) {
+      const task = onDisconnect(target); session.disconnects.push(task); task.remove().catch(() => {});
+    }
+    listen('meta', m => {
+      if (!m) { leaveRoom(true); notice('Quem criou a sala saiu. A sala foi encerrada.'); show('online'); return; }
+      session.meta = m;
+    });
+    listen('seats', seats => {
+      session.seats = seats || {};
+      if (!isHost && session.seats.p1?.id !== session.uid) { leaveRoom(true); notice('Você saiu da sala.'); show('online'); return; }
+      if (isHost) {
+        const guest = session.seats.p1;
+        if (guest && session.meta?.phase === 'lobby' && !session.opening) {
+          session.opening = true;
+          set(ref(db, `${path}/meta/phase`), 'running').then(() => { if (net === session) { session.gen++; session.remotePick = null; openSelect('online'); } })
+            .catch(e => notice(netFailure(e)));
+        } else if (!guest && session.meta?.phase === 'running') {
+          session.opening = false; session.remotePick = null;
+          match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true; music('');
+          set(ref(db, `${path}/meta/phase`), 'lobby').catch(() => {});
+          notice('Seu amigo saiu da sala. Mande o código de novo para jogar.'); show('online');
+        }
+      }
+      roomPanel();
+    });
+    if (isHost) listen('inputs', rows => {
+      const row = rows?.[session.seats.p1?.id];
+      if (!row) { session.remote = null; return; }
+      if (row.angle >= 4) {           // escolha de lutador: angle = 5 + paridade da rodada de escolha, x = (índice + 1) / 16
+        if (Math.round(row.angle - 5) === session.gen % 2 && row.x > 0) {
+          const i = Math.round(row.x * 16) - 1;
+          if (i >= 0 && i < FIGHTERS.length && session.remotePick !== i) { session.remotePick = i; fighterImg(FIGHTERS[i].id); if (!select.hidden) renderSelect(); netPicked(); }
+        }
+        return;
+      }
+      const held = decodeInput(row), prev = session.remote?.held || {}, until = session.remote?.until || {};
+      for (const k of ['lp', 'lk', 'hp', 'hk']) if (held[k] && !prev[k] && match) until[k] = match.tick + 3;
+      session.remote = { held, until, at: performance.now() };
+    });
+    if (isHost) session.timer = setInterval(() => hostSend(performance.now()), 200);
+    else {
+      listen('snapshot', v => {
+        if (typeof v !== 'string') return;
+        let d; try { d = JSON.parse(v); } catch { return; }
+        if (d?.g === 'sc') guestSnapshot(d);
+      });
+      session.timer = setInterval(() => guestSend(), 60);
+    }
+    roomPanel(); show('online');
+  }
+  async function createRoom() {
+    const entry = player?.(); if (!entry) throw new Error('Entre na sua conta do Gremory para jogar online.');
+    if (!db) throw new Error('O modo online só funciona dentro do site.');
+    await firebase(); await loadMeta();
+    const { ref, get, set } = fb;
+    const code = makeCode();
+    const offset = Number((await get(ref(db, '.info/serverTimeOffset')).catch(() => null))?.val() || 0);
+    await set(ref(db, `${ROOT}/${code}`), { meta: { host: entry.id, phase: 'lobby', expiresAt: Date.now() + offset + ROOM_LIFETIME }, seats: { p0: entry } });
+    notice('Sala criada! Copie o código e mande para seu amigo.');
+    attachRoom(code, entry, true);
+  }
+  async function joinRoom(raw) {
+    const entry = player?.(); if (!entry) throw new Error('Entre na sua conta do Gremory para jogar online.');
+    if (!db) throw new Error('O modo online só funciona dentro do site.');
+    const code = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!ROOM_RE.test(code)) throw new Error('Digite o código da sala do Street Chaves (começa com SC e tem 12 letras e números).');
+    await firebase(); await loadMeta();
+    const { ref, get, runTransaction } = fb;
+    const room = (await get(ref(db, `${ROOT}/${code}`))).val();
+    if (!room?.meta) throw new Error('Essa sala não existe ou já foi encerrada.');
+    if (room.meta.host === entry.id) throw new Error('Esta sala é sua. Abra em outro computador com outra conta.');
+    if (room.seats?.p1?.id !== entry.id) {
+      if (room.meta.phase !== 'lobby' || room.seats?.p1) throw new Error('A sala já tem dois jogadores.');
+      const claim = await runTransaction(ref(db, `${ROOT}/${code}/seats/p1`), v => v ? undefined : entry, { applyLocally: false });
+      if (!claim?.committed) throw new Error('A sala já tem dois jogadores.');
+    }
+    notice('Você entrou na sala!');
+    attachRoom(code, entry, false);
+  }
+  function leaveRoom(silent) {
+    const session = net; if (!session) return;
+    net = null; mode = 'solo'; starting = false;
+    clearInterval(session.timer);
+    session.listeners.forEach(off => off());
+    if (match) { match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true; }
+    music('');
+    if (fb && !silent) {
+      const { ref, remove } = fb;
+      const done = session.isHost ? remove(ref(db, session.path)) : Promise.all([remove(ref(db, `${session.path}/inputs/${session.uid}`)), remove(ref(db, `${session.path}/seats/p1`))]);
+      done.catch(() => {}).finally(() => session.disconnects.forEach(t => t.cancel().catch(() => {})));
+      notice('Você saiu da sala.');
+    } else session.disconnects.forEach(t => t.cancel().catch(() => {}));
+    roomPanel();
+  }
+  // escolheu lutador no modo online
+  function netPicked() {
+    if (!net) return;
+    if (!net.isHost) { guestSend(true); renderSelect(); return; }
+    renderSelect(); hostSend(performance.now(), true);
+    if (picks[0] != null && net.remotePick != null && !starting && !select.hidden) {
+      starting = true;
+      setTimeout(() => { if (net && !select.hidden) startFight(FIGHTERS[picks[0]].id, FIGHTERS[net.remotePick].id); }, 700);
+    }
+  }
+  function hostSnapshot() {
+    if (!match || select.hidden === false) return { g: 'sc', k: 'sel', gen: net.gen, pk: picks[0] };
+    const m = match;
+    return {
+      g: 'sc', k: 'fight', gen: net.gen, mid: net.mid, ids: m.players.map(p => p.def.id), st: m.stage, t: m.tick, tm: m.time, ph: m.phase, rd: m.round, fz: m.freeze, w: m.winner,
+      P: m.players.map(p => [r1(p.x), r1(p.y), p.face, p.frame, r1(p.hp), Math.round(p.power), p.wins, p.inv, p.flash, p.state]),
+      J: m.projectiles.map(o => [r1(o.x), r1(o.y), o.vx < 0 ? -1 : o.vx > 0 ? 1 : 0, o.e, o.t, o.pillar ? 1 : 0, o.scale || 1]),
+      X: m.fx.map(f => [r1(f.x), r1(f.y), f.e, f.t, f.follow ?? -1, f.scale || 1]),
+      E: net.events.slice(-40),
+    };
+  }
+  function hostSend(now, force) {
+    const session = net;
+    if (!session?.isHost || session.sending || session.meta?.phase !== 'running' || !session.seats.p1) return;
+    const fight = match && select.hidden;
+    if (!force && now - session.sentAt < (fight ? 50 : 400)) return;
+    const data = JSON.stringify(hostSnapshot());
+    if (!fight && data === session.lastSel && now - session.sentAt < 1500) return;
+    if (data.length > 27000) return;
+    session.sending = true; session.sentAt = now; if (!fight) session.lastSel = data;
+    fb.set(fb.ref(db, `${session.path}/snapshot`), data).catch(e => { if (net === session) notice(netFailure(e)); }).finally(() => { session.sending = false; });
+  }
+  // convidado: manda as teclas (com trava para toques rápidos não se perderem) ou a escolha de lutador
+  function guestSend(force) {
+    const session = net; const out = session?.out;
+    if (!session || session.isHost || out.sending || session.meta?.phase !== 'running') return;
+    let row;
+    if (!select.hidden || !match) row = { x: picks[0] != null ? (picks[0] + 1) / 16 : 0, y: 0, angle: 5 + (session.gen % 2), fire: false, use: false, light: false };
+    else {
+      const inp = readLocal(); tapped.clear();
+      for (const k of ['lp', 'lk', 'hp', 'hk']) { if (inp[k]) out.latch[k] = true; if (out.latch[k]) inp[k] = true; }
+      row = encodeInput(inp);
+    }
+    const key = JSON.stringify(row), now = performance.now();
+    if (!force && key === out.last && now - out.at < 450) return;
+    out.sending = true; out.last = key; out.at = now;
+    const sentLatch = { ...out.latch };
+    fb.set(fb.ref(db, `${session.path}/inputs/${session.uid}`), { ...row, at: fb.serverTimestamp() })
+      .then(() => { for (const k in sentLatch) delete out.latch[k]; })
+      .catch(e => { if (net === session) notice(netFailure(e)); })
+      .finally(() => { out.sending = false; });
+  }
+  function guestSnapshot(d) {
+    const session = net;
+    if (d.k === 'sel') {
+      session.remotePick = d.pk ?? null;
+      if (d.gen !== session.gen || (select.hidden && !starting)) {
+        session.gen = d.gen; match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true;
+        openSelect('online');
+      } else renderSelect();
+      return;
+    }
+    if (d.k !== 'fight') return;
+    session.gen = d.gen; session.lastSnap = d;
+    if (session.mid !== d.mid) {
+      if (session.loadingMid === d.mid) return;
+      session.loadingMid = d.mid; starting = true;
+      startFight(d.ids[0], d.ids[1], { stage: d.st, mid: d.mid }).then(() => { if (net === session) { session.loadingMid = 0; if (session.lastSnap) applySnapshot(session.lastSnap); } });
+      return;
+    }
+    applySnapshot(d);
+  }
+  function applySnapshot(d) {
+    const m = match, session = net; if (!m || !session || d.mid !== session.mid) return;
+    Object.assign(m, { tick: d.t, time: d.tm, phase: d.ph, round: d.rd, freeze: d.fz, winner: d.w });
+    const v = session.view, now = performance.now();
+    v.prev = v.cur ? v.cur.map(p => [...p]) : null;
+    v.dt = v.cur ? Math.max(30, Math.min(150, now - v.at)) : 50; v.at = now;
+    v.cur = d.P.map(p => [p[0], p[1]]);
+    d.P.forEach((q, i) => Object.assign(m.players[i], { face: q[2], frame: q[3], hp: q[4], power: q[5], wins: q[6], inv: q[7], flash: q[8], state: q[9] }));
+    m.projectiles = d.J.map(o => ({ x: o[0], y: o[1], vx: o[2], e: o[3], t: o[4], pillar: !!o[5], scale: o[6] }));
+    m.fx = d.X.map(f => ({ x: f[0], y: f[1], e: f[2], t: f[3], follow: f[4] < 0 ? null : f[4], scale: f[5] }));
+    const fresh = (d.E || []).filter(e => e.q > session.lastQ);
+    if (fresh.length) { session.lastQ = fresh[fresh.length - 1].q; handleEvents(fresh); }
+    if (!v.prev) guestFrame(now);
+  }
+  // convidado: desliza os lutadores entre um estado recebido e o próximo
+  function guestFrame(now) {
+    const v = net?.view; if (!v?.cur || !match) return;
+    const a = Math.min(1, (now - v.at) / v.dt);
+    match.players.forEach((p, i) => {
+      const c = v.cur[i], o = v.prev?.[i];
+      if (!o || Math.abs(c[0] - o[0]) > 90) { p.x = c[0]; p.y = c[1]; return; }
+      p.x = o[0] + (c[0] - o[0]) * a; p.y = o[1] + (c[1] - o[1]) * a;
+    });
+  }
+
   // para testes
   window.__sc = {
-    get match() { return match; }, keys, touchState, openSelect, choose, startFight, commandText,
+    get match() { return match; }, get net() { return net; }, keys, touchState, openSelect, choose, startFight, commandText, createRoom, joinRoom, leaveRoom,
     // avança a luta sem depender da tela estar visível (testes)
-    advance(n = 1) { for (let i = 0; i < n && match; i++) { step(match, readInputs()); handleEvents(); } draw(); return match?.tick; },
+    advance(n = 1) { for (let i = 0; i < n && match; i++) { step(match, readInputs()); tapped.clear(); handleEvents(); } draw(); return match?.tick; },
   };
 
   return {
     show(v) {
       visible = v;
-      if (!v) { keys.clear(); if (match && match.phase !== 'over') { paused = true; renderOverlay(); } music(''); }
+      if (!v) { keys.clear(); if (net) { leaveRoom(); show('online'); } if (match && match.phase !== 'over') { paused = true; renderOverlay(); } music(''); }
       else if (match && !stage.hidden) { const d = mode === 'solo' ? match.players[1].def : match.players[0].def; music(`musica-${String((d.music - 1) % 5 + 1).padStart(2, '0')}`); }
       else if (!select.hidden) music('musica-03');
     },
