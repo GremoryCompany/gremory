@@ -192,7 +192,7 @@ function openLibraryGame(gameId){
 function showSanatorioGame(visible){
   if(sanatorioUi){sanatorioUi.show(visible);return}
   if(!visible||sanatorioLoading)return;
-  sanatorioLoading=import('./sanatorio-game.js?v=20261206-04').then(({mountSanatorio})=>{
+  sanatorioLoading=import('./sanatorio-game.js?v=20261206-05').then(({mountSanatorio})=>{
     sanatorioUi=mountSanatorio(gamePages.get('sanatorio'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null
     });

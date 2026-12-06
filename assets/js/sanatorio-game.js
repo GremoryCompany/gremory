@@ -1,7 +1,7 @@
 // Sanatório São Lázaro — menu, salas co-op, controles em primeira pessoa, HUD e som
 import { ref, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
-import { createSanatorio, predict, roomAt, clearLine, levelOf, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME, DOORS, STAIRS, LEVEL_NAMES } from './sanatorio-engine.js?v=20261206-04';
-import { createSanatorioRenderer } from './sanatorio-render.js?v=20261206-04';
+import { createSanatorio, predict, roomAt, clearLine, levelOf, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME, DOORS, STAIRS, LEVEL_NAMES } from './sanatorio-engine.js?v=20261206-05';
+import { createSanatorioRenderer } from './sanatorio-render.js?v=20261206-05';
 
 // Usa as mesmas salas e regras do Entre Pesadelos; o código começa com "SL" para separar os jogos
 const ROOT = 'nightmareRooms';

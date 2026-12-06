@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — visão em primeira pessoa (Three.js)
 import * as T from '../vendor/three/three.module.js';
-import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-04';
+import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-05';
 
 const S = 2;            // metros por ladrilho
 const WALL_H = 3.1;
@@ -632,20 +632,71 @@ export function createSanatorioRenderer(canvas) {
 
   // ---------- jogadores remotos e monstro ----------
   const avatars = new Map();
+  // sobrevivente: frente = +x local, direita = +z
+  const SURV = { skin: material(0xc99b7c, .8), pants: material(0x262a31, .95), shoe: material(0x15130f, .7), hair: material(0x1d1712, 1), pack: material(0x3a3a2c, .95), strap: material(0x22201a, .9) };
+  function limb(parent, x, y, z, upper, lower, w, matA, matB) {
+    const top = new T.Group(); top.position.set(x, y, z); parent.add(top);
+    box(w, upper, w, matA, 0, -upper / 2, 0, top);
+    const knee = new T.Group(); knee.position.y = -upper; top.add(knee);
+    box(w * .9, lower, w * .9, matB, 0, -lower / 2, 0, knee);
+    return { top, knee, end: lower };
+  }
   function avatar(p) {
     const g = new T.Group();
     const color = new T.Color(p.color);
-    const body = new T.Mesh(new T.CapsuleGeometry(.24, .9, 4, 10), material(color.clone().multiplyScalar(.55), .85)); body.position.y = .95; g.add(body);
-    const head = new T.Mesh(new T.SphereGeometry(.17, 14, 10), M.skin); head.position.y = 1.62; g.add(head);
-    const light = new T.SpotLight(0xfff0d0, 0, 18, .42, .5, 1.3); light.position.set(.2, 1.35, 0); light.target.position.set(4, 1, 0); g.add(light, light.target);
-    const torch = box(.06, .06, .25, M.dark, .25, 1.3, 0, g); torch.rotation.y = Math.PI / 2;
+    const jacket = material(color.clone().multiplyScalar(.42), .9), jacketDark = material(color.clone().multiplyScalar(.28), .9);
+    const body = new T.Group(); g.add(body);
+    // pernas
+    const legs = [-.1, .1].map(z => {
+      const l = limb(body, 0, .94, z, .46, .44, .14, SURV.pants, SURV.pants);
+      box(.26, .08, .13, SURV.shoe, .05, -.44 - .04, 0, l.knee); return l;
+    });
+    box(.2, .14, .34, SURV.pants, 0, .96, 0, body); // quadril
+    // tronco com jaqueta, gola e zíper
+    const torso = new T.Group(); torso.position.y = 1.02; body.add(torso);
+    box(.24, .5, .4, jacket, 0, .25, 0, torso);
+    box(.25, .06, .41, jacketDark, 0, .02, 0, torso);
+    box(.2, .08, .3, jacketDark, 0, .52, 0, torso);
+    box(.01, .44, .02, SURV.strap, .125, .26, 0, torso);
+    // mochila
+    box(.14, .36, .3, SURV.pack, -.19, .28, 0, torso); box(.06, .14, .26, SURV.strap, -.28, .2, 0, torso);
+    for (const z of [-.13, .13]) box(.26, .04, .04, SURV.strap, -.02, .4, z, torso);
+    // cabeça
+    box(.08, .08, .08, SURV.skin, 0, .6, 0, torso);
+    const head = new T.Mesh(new T.SphereGeometry(.115, 16, 12), SURV.skin); head.scale.set(1, 1.12, .95); head.position.y = .72; torso.add(head);
+    const hair = new T.Mesh(new T.SphereGeometry(.122, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), SURV.hair); hair.position.set(-.015, .735, 0); hair.rotation.z = .25; torso.add(hair);
+    for (const z of [-.04, .04]) box(.01, .018, .025, SURV.hair, .108, .74, z, torso);
+    // braços: direito segura a lanterna à frente, esquerdo balança
+    const right = limb(torso, 0, .47, .25, .3, .28, .1, jacket, jacket);
+    right.top.rotation.z = 1.25; right.knee.rotation.z = .2;
+    box(.09, .09, .08, SURV.skin, 0, -.32, 0, right.knee);
+    const torch = new T.Group(); torch.position.set(0, -.33, 0); torch.rotation.z = -3.02; right.knee.add(torch);
+    box(.05, .2, .05, M.dark, 0, .02, 0, torch);
+    const lensMat = new T.MeshStandardMaterial({ color: 0x332f28, emissive: 0xfff2cf, emissiveIntensity: 0 });
+    const lens = new T.Mesh(new T.CylinderGeometry(.035, .035, .02, 12), lensMat); lens.position.y = .13; torch.add(lens);
+    const left = limb(torso, 0, .47, -.25, .3, .28, .1, jacket, jacket);
+    box(.09, .09, .08, SURV.skin, 0, -.32, 0, left.knee); left.knee.rotation.z = .25;
+    const light = new T.SpotLight(0xfff0d0, 0, 18, .42, .5, 1.3); light.position.set(.5, 1.32, .25); light.target.position.set(4, 1, .25); g.add(light, light.target);
     const tagCanvas = document.createElement('canvas'); tagCanvas.width = 256; tagCanvas.height = 64;
     const tg = tagCanvas.getContext('2d'); tg.font = 'bold 30px system-ui'; tg.textAlign = 'center'; tg.fillStyle = p.color; tg.fillText(p.name.slice(0, 16), 128, 42);
     const tag = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(tagCanvas), depthTest: false, transparent: true, opacity: .8 }));
     tag.scale.set(1.1, .28, 1); tag.position.y = 2.05; g.add(tag);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(g);
-    return { g, light, body, x: p.x, y: p.y, a: p.a };
+    return { g, light, body, torso, legs, left, right, lensMat, phase: 0, x: p.x, y: p.y, a: p.a };
+  }
+  function animateAvatar(av, p, dt) {
+    const walking = p.status === 'alive' && p.moving, run = walking && p.run;
+    if (walking) av.phase += dt * (run ? 11 : 7);
+    const amp = walking ? (run ? .75 : .45) : 0, sw = Math.sin(av.phase);
+    av.swing = (av.swing || 0) + (amp - (av.swing || 0)) * Math.min(1, dt * 8);
+    const a = av.swing;
+    av.legs[0].top.rotation.z = sw * a; av.legs[1].top.rotation.z = -sw * a;
+    av.legs[0].knee.rotation.z = -Math.max(0, -sw) * a * 1.2; av.legs[1].knee.rotation.z = -Math.max(0, sw) * a * 1.2;
+    av.left.top.rotation.z = -sw * a * .8;
+    av.right.top.rotation.z = 1.25 + Math.sin(av.phase * 2) * .04 * a;
+    av.body.position.y = walking ? Math.abs(Math.cos(av.phase)) * (run ? .05 : .03) : 0;
+    av.torso.rotation.z = run ? -.22 : (p.status === 'alive' && !walking ? Math.sin(performance.now() / 900) * .015 : -.05 * a);
   }
   const monster = new T.Group(); scene.add(monster);
   const mParts = {};
@@ -895,9 +946,11 @@ export function createSanatorioRenderer(canvas) {
       av.x = lerp(av.x, p.x, k); av.y = lerp(av.y, p.y, k);
       let d = p.a - av.a; d = Math.atan2(Math.sin(d), Math.cos(d)); av.a += d * k;
       av.g.visible = p.status !== 'escaped' && p.status !== 'dead' && !p.hide;
-      av.g.position.set(av.x * S, p.status === 'down' ? -.6 : 0, av.y * S);
+      av.g.position.set(av.x * S, p.status === 'down' ? .14 : 0, av.y * S);
+      animateAvatar(av, p, dt);
       av.g.rotation.set(p.status === 'down' ? 1.3 : 0, -av.a, 0, 'YXZ');
       av.light.intensity = p.light && p.status === 'alive' && !p.hide ? 16 : 0;
+      av.lensMat.emissiveIntensity = av.light.intensity ? 2.2 : 0;
     }
     for (const [id, av] of avatars) if (!seen.has(id)) { scene.remove(av.g); avatars.delete(id); }
 

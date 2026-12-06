@@ -128,8 +128,8 @@ test('Portas fechadas bloqueiam passagem e visão; O Interno arromba', async () 
   assert.equal(match.state.doors.enf, true);
   // escada leva ao subsolo
   const st = STAIRS.find(s => s.id === 'desce');
-  holdAt(match, p, st, 1);
-  assert.ok(p.x > 48 && p.y < 17, 'chegou ao subsolo');
+  holdAt(match, p, st, 3);
+  assert.ok(p.x > 48 && p.y < 17, 'chegou ao subsolo e não voltou segurando E');
   // monstro atravessa porta fechada
   match.state.doors.enf = false;
   match.debug.internal.timer = 9; match.state.monster.mode = 'investigate';

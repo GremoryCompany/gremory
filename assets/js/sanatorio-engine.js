@@ -359,7 +359,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
     gens: { g1: 0, g2: 0, g3: 0 }, doors: Object.fromEntries(DOORS.map(d => [d.id, !d.closed])), circuit: false, chain: false, barricade: 0, doorOpen: false,
     nurse: null, searched: {}, ground: [], fx: [], event: 'Vocês acordam na enfermaria. Achem um jeito de sair do sanatório.', fxId: 0,
   };
-  const internal = { holds: new Map(), prevUse: new Map(), noises: [], path: [], pathAt: 0, target: null, timer: START_DELAY,
+  const internal = { holds: new Map(), prevUse: new Map(), release: new Set(), noises: [], path: [], pathAt: 0, target: null, timer: START_DELAY,
     huntId: '', lastHeard: 0, doorWait: 0, nextNoise: new Map(), nextId: 0, nextScare: 16 + random() * 12, nextNurse: 65 + random() * 35 };
 
   const gensDone = () => Object.entries(state.gens).filter(([id, n]) => n >= GENERATORS[id].steps.length).length;
@@ -458,6 +458,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
       } else say(`${g.name}: ${action.step.label.toLowerCase()} — feito.`);
     } else if (action.stairs) {
       const to = action.stairs.to;
+      internal.release.add(p.id);
       p.x = to.x; p.y = to.y; p.a = to.a; fx('stairs', to.x, to.y, { who: p.id, level: levelOf(to.x, to.y) });
       say(`${p.name} foi para: ${LEVEL_NAMES[levelOf(to.x, to.y)]}.`);
     } else if (action.key === 'lever') {
@@ -505,7 +506,9 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
     if (p.hide) { p.moving = false; p.run = false; p.stamina = Math.min(1, p.stamina + dt * .2); internal.holds.delete(p.id); return; }
 
     // segurar E
-    const holding = input.use && action && !action.locked && !action.instant;
+    // depois de usar a escada, precisa soltar o E (senão volta pelo outro lado)
+    if (!input.use) internal.release.delete(p.id);
+    const holding = input.use && action && !action.locked && !action.instant && !internal.release.has(p.id);
     if (holding) {
       const current = internal.holds.get(p.id);
       const hold = current?.key === action.key ? current : { key: action.key, t: 0 };
