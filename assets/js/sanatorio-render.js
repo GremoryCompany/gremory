@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — visão em primeira pessoa (Three.js)
 import * as T from '../vendor/three/three.module.js';
-import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, wallAt } from './sanatorio-engine.js';
+import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-03';
 
 const S = 2;            // metros por ladrilho
 const WALL_H = 3.1;
@@ -68,6 +68,19 @@ const WALLS = {
     g.fillStyle = '#a9a798'; g.fillRect(0, 0, s, s * .25); grime(g, s, 34, 'rgba(60,60,30,.3)', 40); speckle(g, s, 1500);
   },
   concreto: (g, s) => { g.fillStyle = '#6a6862'; g.fillRect(0, 0, s, s); speckle(g, s, 6000, .08, .14); grime(g, s, 40, 'rgba(20,15,10,.45)', 70); },
+  acolchoado: (g, s) => {
+    g.fillStyle = '#bdb5a0'; g.fillRect(0, 0, s, s);
+    const n = 4, c = s / n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const gr = g.createRadialGradient(x * c + c / 2, y * c + c / 2, 2, x * c + c / 2, y * c + c / 2, c * .7);
+      gr.addColorStop(0, 'rgba(255,250,235,.25)'); gr.addColorStop(1, 'rgba(40,30,20,.45)'); g.fillStyle = gr; g.fillRect(x * c, y * c, c, c);
+      g.fillStyle = 'rgba(30,20,10,.6)'; g.beginPath(); g.arc(x * c, y * c, 3, 0, 7); g.fill();
+    }
+    grime(g, s, 40, 'rgba(70,50,20,.35)', 50);
+    g.strokeStyle = 'rgba(60,8,4,.55)'; g.lineWidth = 3;
+    for (let i = 0; i < 9; i++) { const x = RAND() * s, y = s * (.3 + RAND() * .5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (RAND() - .5) * 30, y + 40 + RAND() * 50); g.stroke(); }
+    speckle(g, s, 2000);
+  },
   lambri: (g, s) => {
     g.fillStyle = '#6d5a4c'; g.fillRect(0, 0, s, s * .55);
     for (let x = 0; x < s; x += 22) { g.fillStyle = 'rgba(255,230,190,.05)'; g.fillRect(x, 0, 1, s * .55); for (let y = 6; y < s * .55; y += 18) { g.fillStyle = 'rgba(80,40,20,.25)'; g.fillRect(x + 4, y, 10, 2); } }
@@ -128,9 +141,22 @@ export function createSanatorioRenderer(canvas) {
     const mesh = new T.Mesh(new T.PlaneGeometry(S, S), gapMat); mesh.rotation.x = -Math.PI / 2; mesh.position.set((x + .5) * S, .002, (y + .5) * S); mesh.receiveShadow = true; floorGroup.add(mesh);
   }
   // teto (sem teto no pátio)
-  const ceilTex = canvasTexture(256, (g, s) => { g.fillStyle = '#4a4a44'; g.fillRect(0, 0, s, s); speckle(g, s, 4000, .05, .15); grime(g, s, 30, 'rgba(40,30,10,.5)', 70); }, [W / 2, 31 / 2]);
-  const ceiling = new T.Mesh(new T.PlaneGeometry(W * S, 31 * S), material(0xffffff, 1, 0, { map: ceilTex }));
-  ceiling.rotation.x = Math.PI / 2; ceiling.position.set(W * S / 2, WALL_H, 31 * S / 2); scene.add(ceiling);
+  const ceilTex = canvasTexture(256, (g, s) => {
+    g.fillStyle = '#4a4a44'; g.fillRect(0, 0, s, s); speckle(g, s, 4000, .05, .15); grime(g, s, 30, 'rgba(40,30,10,.5)', 70);
+    g.strokeStyle = 'rgba(20,18,14,.55)'; g.lineWidth = 2; g.strokeRect(1, 1, s - 2, s - 2); // placas de forro
+    grime(g, s, 6, 'rgba(60,40,15,.55)', 45); // infiltração
+  });
+  const ceilMat = material(0xffffff, 1, 0, { map: ceilTex, side: T.DoubleSide });
+  for (const room of ROOMS) {
+    if (room.outside) continue;
+    const tex = ceilTex.clone(); tex.needsUpdate = true; tex.repeat.set(room.w, room.h);
+    const c = new T.Mesh(new T.PlaneGeometry(room.w * S, room.h * S), ceilMat.clone()); c.material.map = tex;
+    c.rotation.x = Math.PI / 2; c.position.set((room.x + room.w / 2) * S, WALL_H, (room.y + room.h / 2) * S); scene.add(c);
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!FLOOR[y * W + x] || ROOMS.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
+    const c = new T.Mesh(new T.PlaneGeometry(S, S), ceilMat); c.rotation.x = Math.PI / 2; c.position.set((x + .5) * S, WALL_H, (y + .5) * S); scene.add(c);
+  }
 
   // paredes: faces viradas para dentro de cada célula de chão, agrupadas por estilo do cômodo
   const faces = {};
@@ -178,6 +204,63 @@ export function createSanatorioRenderer(canvas) {
   const exitSign = new T.Mesh(new T.PlaneGeometry(.9, .28), new T.MeshBasicMaterial({ color: 0x3aff7a }));
   exitSign.position.set(31 * S, 2.95, 31 * S - .2); exitSign.rotation.y = Math.PI; scene.add(exitSign);
 
+  // ---------- portas internas ----------
+  const doorTex = canvasTexture(256, (g, s) => {
+    g.fillStyle = '#3d4f44'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(15,20,16,.6)'; g.lineWidth = 4; g.strokeRect(s * .12, s * .55, s * .76, s * .38);
+    g.fillStyle = '#121513'; g.fillRect(s * .3, s * .1, s * .4, s * .3); // visor
+    g.strokeStyle = '#6d6a5e'; g.lineWidth = 3; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(s * .3 + i * s * .1, s * .1); g.lineTo(s * .3 + i * s * .1, s * .4); g.stroke(); }
+    g.fillStyle = '#8a7a58'; g.fillRect(s * .82, s * .5, s * .08, s * .04);
+    grime(g, s, 40, 'rgba(60,45,20,.45)', 40); speckle(g, s, 2500, .07, .2);
+    g.fillStyle = 'rgba(120,80,40,.35)'; for (let i = 0; i < 30; i++) g.fillRect(RAND() * s, RAND() * s, 2 + RAND() * 6, 2 + RAND() * 6); // ferrugem/tinta descascada
+    g.strokeStyle = 'rgba(60,6,4,.6)'; g.lineWidth = 6; g.lineCap = 'round';
+    if (RAND() < .9) for (let i = 0; i < 4; i++) { const x = s * (.2 + i * .12); g.beginPath(); g.moveTo(x, s * .45); g.lineTo(x + 8, s * .75); g.stroke(); } // arranhões de mão
+  });
+  const doorLeafMat = material(0xffffff, .7, .25, { map: doorTex });
+  const frameMat = material(0x2a2a26, .6, .4);
+  const innerDoors = [];
+  for (const d of DOORS) {
+    const len = d.len * S, horizontal = d.axis === 'h';
+    const base = horizontal ? 0 : -Math.PI / 2;
+    const origin = new T.Vector3(d.x * S, 0, d.y * S);
+    // batente e verga (preenche o vão acima da porta)
+    const frame = new T.Group(); frame.position.copy(origin); frame.rotation.y = base; scene.add(frame);
+    box(len, WALL_H - 2.3, .3, frameMat, len / 2, 2.3 + (WALL_H - 2.3) / 2, 0, frame).material = material(0x55534c, .9);
+    box(.08, 2.3, .32, frameMat, .04, 1.15, 0, frame); box(.08, 2.3, .32, frameMat, len - .04, 1.15, 0, frame); box(len, .08, .32, frameMat, len / 2, 2.3, 0, frame);
+    const leaves = [];
+    const pieces = d.len >= 2 ? [[0, len / 2, 1], [len, len / 2, -1]] : [[0, len, 1]];
+    for (const [at, w, dir] of pieces) {
+      const pivot = new T.Group(); pivot.position.set(at, 0, 0); frame.add(pivot);
+      const leaf = box(w - .1, 2.22, .06, doorLeafMat, dir * (w / 2), 1.12, 0, pivot);
+      box(.04, .04, .14, M.metal, dir * (w - .22), 1.05, 0, pivot); // maçaneta
+      box(w - .14, .25, .065, material(0x6f6d64, .4, .7), dir * (w / 2), .14, 0, pivot); // chapa de chute
+      leaf.castShadow = true; leaves.push({ pivot, dir, angle: 0 });
+    }
+    // abre para dentro do cômodo (nunca para o corredor)
+    const hall = id => !id || /^corredor|^galeria/.test(id);
+    const roomIdAt = (x, y) => { const i = ROOM_AT[Math.floor(y) * W + Math.floor(x)]; return i >= 0 ? ROOMS[i].id : ''; };
+    const swing = horizontal ? (hall(roomIdAt(d.x + d.len / 2, d.y - .7)) ? -1 : 1) : (hall(roomIdAt(d.x + .7, d.y + d.len / 2)) ? -1 : 1);
+    innerDoors.push({ d, leaves, open: !d.closed, swing });
+  }
+  // portas de escada (fixas na parede) com placas
+  function sign(text, color = '#e8e2cf', bg = '#1f3a2c', w = .9, h = .3) {
+    const tex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 86; const g = c.getContext('2d');
+      g.fillStyle = bg; g.fillRect(0, 0, 256, 86); g.fillStyle = color; g.font = 'bold 40px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 45);
+      grime(g, 256, 8, 'rgba(0,0,0,.4)', 30); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+    return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: tex, roughness: .7 }));
+  }
+  function stairDoor(x, y, face, text) {
+    const g = new T.Group(); g.position.set(x * S, 0, y * S); g.rotation.y = FACING_[face]; scene.add(g);
+    box(1.5, 2.3, .06, doorLeafMat, 0, 1.15, .03, g); box(1.66, .1, .1, frameMat, 0, 2.33, .05, g);
+    box(.08, 2.3, .1, frameMat, -.79, 1.15, .05, g); box(.08, 2.3, .1, frameMat, .79, 1.15, .05, g);
+    box(.5, .05, .08, M.metal, 0, 1.05, .1, g); // barra antipânico
+    const sg = sign(text); sg.position.set(0, 2.62, .04); g.add(sg);
+    const arrow = new T.Mesh(new T.PlaneGeometry(.25, .25), new T.MeshStandardMaterial({ color: 0x182018, emissive: 0x2aff60, emissiveIntensity: .5 })); arrow.position.set(.6, 2.62, .05); g.add(arrow);
+  }
+  const FACING_ = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
+  stairDoor(23.5, 3, 's', 'SUBSOLO ↓');
+  stairDoor(23.5, 31, 'n', '2º ANDAR ↑');
+  stairDoor(51.5, 33, 'n', 'TÉRREO ↓');
   // ---------- móveis ----------
   const props = new Map();
   const centerOf = s => [(s.x + s.w / 2) * S, (s.y + s.h / 2) * S];
@@ -244,6 +327,67 @@ export function createSanatorioRenderer(canvas) {
       case 'bancada': box(w, .08, d, M.wood, 0, .9, 0, g); box(w * .95, .85, .05, M.dark, 0, .45, -d * .45, g);
         for (let i = 0; i < 5; i++) box(.15 + RAND() * .2, .05, .06, M.metal, (RAND() - .5) * w * .8, .97, (RAND() - .5) * d * .5, g);
         break;
+      case 'degraus': {
+        const n = 8, mat = material(0x5d5b55, .95);
+        for (let i = 0; i < n; i++) { const h = (i + 1) * .36; box(w, h, d / n, mat, 0, h / 2, d / 2 - (i + .5) * d / n, g); box(w, .03, .04, M.metal, 0, h + .01, d / 2 - i * d / n - .02, g); }
+        const rail = box(.05, .05, d * 1.25, M.rust, w / 2 - .05, 1.9, 0, g); rail.rotation.x = .9;
+        const sg = sign('TÉRREO ↑'); sg.position.set(0, 2.75, d / 2 + .02); g.add(sg);
+        break;
+      }
+      case 'estante': {
+        const along = w >= d, L = along ? w : d, D = along ? d : w;
+        const frameM = material(0x4d4f4a, .6, .5);
+        for (let i = 0; i < 5; i++) { const sh = box(along ? L : D, .04, along ? D : L, frameM, 0, .1 + i * .5, 0, g); sh.receiveShadow = true;
+          for (let j = 0; j < 4; j++) if (RAND() < .8) { const bx = box(.3 + RAND() * .2, .28, .3, material([0x8a7a5a, 0x6e6250, 0x9a8f78][j % 3], 1), 0, .26 + i * .5, 0, g);
+            const off = (j / 3 - .5) * (L - .4); if (along) bx.position.x = off; else bx.position.z = off; bx.rotation.y = (RAND() - .5) * .3; } }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(.04, 2.2, .04, frameM, sx * (along ? L : D) / 2, 1.1, sz * (along ? D : L) / 2, g);
+        break;
+      }
+      case 'eletrochoque': {
+        const wood = material(0x3e2a1c, .7), leather = material(0x2a1a10, .9);
+        const chair = new T.Group(); chair.rotation.y = Math.PI; g.add(chair); // virada para a porta
+        box(.7, .1, .65, wood, 0, .5, 0, chair); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(.07, .5, .07, wood, x * .3, .25, z * .28, chair);
+        box(.7, 1.25, .1, wood, 0, 1.15, -.3, chair); box(.16, .2, .1, wood, 0, 1.85, -.3, chair); // encosto alto com apoio de cabeça
+        for (const sx of [-1, 1]) { box(.08, .06, .6, wood, sx * .36, .78, 0, chair); box(.06, .28, .06, wood, sx * .36, .63, .25, chair);
+          for (let k = 0; k < 2; k++) box(.12, .035, .1, leather, sx * .36, .82, -.12 + k * .26, chair); }
+        box(.5, .035, .1, leather, 0, .98, -.24, chair); box(.5, .035, .1, leather, 0, .35, .3, chair); // cintas no peito e tornozelos
+        const helmet = new T.Mesh(new T.SphereGeometry(.15, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.metal); helmet.position.set(0, 1.78, -.16); chair.add(helmet);
+        for (let k = 0; k < 4; k++) { const wire = cyl(.01, 1.1, M.dark, -.1 + k * .07, 2.25, -.25, chair, 5); wire.rotation.x = .5 + k * .08; }
+        box(.6, .02, .55, material(0x3a0806, .6), 0, .56, 0, chair); // mancha no assento
+        // carrinho com o transformador
+        const cart = new T.Group(); cart.position.set(.95, 0, .35); g.add(cart);
+        box(.45, .05, .35, M.metal, 0, .75, 0, cart); box(.45, .05, .35, M.metal, 0, .25, 0, cart); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(.03, .75, .03, M.metal, x * .2, .38, z * .15, cart);
+        box(.3, .22, .22, material(0x2c3430, .5, .5), 0, .89, 0, cart); cyl(.03, .03, M.red, .08, 1.01, 0, cart, 10);
+        break;
+      }
+      case 'console': {
+        box(w, 1.1, d, material(0x4d5450, .5, .5), 0, .55, 0, g); box(w * .9, .5, d * .9, material(0x3e4541, .5, .5), 0, 1.3, 0, g).rotation.z = .25;
+        for (let k = 0; k < 6; k++) { const knob = cyl(.035, .04, M.dark, -w / 2 - .02, 1.0, -d * .35 + k * d * .14, g, 10); knob.rotation.z = Math.PI / 2; }
+        const dial = new T.Mesh(new T.CircleGeometry(.11, 20), new T.MeshStandardMaterial({ color: 0xd8d0b0, emissive: 0x302000, emissiveIntensity: .3 })); dial.position.set(-w / 2 - .01, 1.35, 0); dial.rotation.y = -Math.PI / 2; g.add(dial);
+        g.userData = { lamp: (() => { const l = new T.Mesh(new T.SphereGeometry(.03, 8, 6), new T.MeshStandardMaterial({ color: 0x300000, emissive: 0xff3010, emissiveIntensity: 1.4 })); l.position.set(-w / 2 - .02, 1.15, d * .3); g.add(l); return l; })() };
+        break;
+      }
+      case 'tanque': {
+        const t = cyl(Math.min(w, d) / 2, 2.5, material(0x5f6a66, .6, .5), 0, 1.25, 0, g, 28);
+        for (let k = 0; k < 4; k++) { const ring = new T.Mesh(new T.TorusGeometry(Math.min(w, d) / 2 + .01, .03, 6, 32), M.rust); ring.rotation.x = Math.PI / 2; ring.position.y = .3 + k * .65; g.add(ring); }
+        const pipe = cyl(.1, 3, M.rust, Math.min(w, d) / 2 + .2, 1.5, 0, g, 10); pipe.rotation.z = .1;
+        const wheel = new T.Mesh(new T.TorusGeometry(.2, .03, 6, 18), M.red); wheel.position.set(Math.min(w, d) / 2 + .35, 1.3, 0); wheel.rotation.y = Math.PI / 2; g.add(wheel);
+        const puddle = new T.Mesh(new T.CircleGeometry(1.6, 24), new T.MeshStandardMaterial({ color: 0x0c1418, roughness: .05, metalness: .3, transparent: true, opacity: .8 })); puddle.rotation.x = -Math.PI / 2; puddle.position.set(-.4, .008, .8); g.add(puddle);
+        t.castShadow = true; break;
+      }
+      case 'mesaDiretor': {
+        box(w, .08, d, material(0x3b2414, .5), 0, .8, 0, g); box(w * .3, .76, d * .9, material(0x2e1c10, .6), -w * .33, .38, 0, g); box(w * .3, .76, d * .9, material(0x2e1c10, .6), w * .33, .38, 0, g);
+        box(.3, .03, .4, M.sheet, -.3, .855, .1, g); box(.2, .25, .2, M.dark, .5, .96, -.1, g);
+        const lampShade = cyl(.12, .14, material(0x2a4a2a, .5, .3), .9, 1.25, -.2, g, 12); lampShade.rotation.x = .3; cyl(.015, .4, M.metal, .9, 1.02, -.2, g, 6);
+        break;
+      }
+      case 'altar': {
+        box(w, 1, d, material(0x4a3a2c, .7), 0, .5, 0, g); box(w * 1.05, .06, d * 1.1, material(0xd8d0bc, 1), 0, 1.03, 0, g);
+        for (const sx of [-.9, .9]) { cyl(.04, .3, material(0xe8e0c8, .9), sx, 1.21, 0, g, 8); }
+        const cross = new T.Group(); cross.position.set(0, 2.1, -d / 2 + .05); box(.08, 1, .06, M.wood, 0, 0, 0, cross); box(.55, .08, .06, M.wood, 0, .22, 0, cross); cross.rotation.z = Math.PI; g.add(cross);
+        break;
+      }
+      case 'bancoIgreja': box(w, .07, d, M.wood, 0, .45, 0, g); box(w, .55, .06, M.wood, 0, .75, d / 2, g); box(.06, .45, d, M.wood, -w / 2 + .05, .22, 0, g); box(.06, .45, d, M.wood, w / 2 - .05, .22, 0, g); break;
       case 'esconderijo': box(w, 2.15, d, material(0x3b2c22, .85), 0, 1.07, 0, g); box(w * .02, 1.9, d * .9, M.dark, 0, 1.05, 0, g);
         for (let i = 0; i < 5; i++) box(w * .9, .02, .02, M.dark, 0, 1.6 + i * .05, d / 2 + .01, g);
         break;
@@ -278,6 +422,14 @@ export function createSanatorioRenderer(canvas) {
   writing('IIII IIII IIII II', 13, 3, 's', { size: 1.3, h: 1.4, color: '#2a2018', font: 'bold 70px monospace' });
   writing('APAGUE A LUZ', 25, 12, 'w', { size: 1.5, color: '#3a0a06' });
   writing('31', 41.5, 20, 's', { size: 1, h: 2.2, color: '#1e1a14' });
+  writing('ELE DESCE', 50, 5.6, 'e', { size: 1.4 });
+  writing('NÃO OLHE PRO TANQUE', 66, 11, 'e', { size: 1.5, color: '#2a1810' });
+  writing('ME DEIXA SAIR', 54, 21.5, 'e', { size: 1.3, h: 1.3 });
+  writing('ME DEIXA SAIR', 59, 20.5, 'e', { size: 1.1, h: .9, color: '#3a0a06' });
+  writing('ELE ESTÁ AQUI', 64, 22, 'e', { size: 1.3, h: 1.5 });
+  writing('PERDOAI-NOS', 63.5, 29, 's', { size: 1.6, h: 2.3, color: '#2a0606' });
+  writing('IIII IIII IIII IIII IIII', 57.98, 22, 'w', { size: 1.4, h: 1.2, color: '#2a2018', font: 'bold 70px monospace' });
+  writing('12 VOLTS', 58, 10, 'e', { size: 1.1, h: 1.9, color: '#1e1a14' });
   function floorDecal(x, y, r, paint, rot = RAND() * 6) {
     const tex = decalTexture(paint, 256, 256);
     const m = new T.Mesh(new T.PlaneGeometry(r, r), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -287,11 +439,21 @@ export function createSanatorioRenderer(canvas) {
     for (let i = 0; i < 9; i++) { const x = w / 2 + (RAND() - .5) * w * .5, y = w / 2 + (RAND() - .5) * w * .5, r = 15 + RAND() * 45; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(70,4,2,.95)'); gr.addColorStop(.7, 'rgba(50,3,2,.75)'); gr.addColorStop(1, 'rgba(40,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
   };
   const drag = (g, w) => { g.strokeStyle = 'rgba(60,4,2,.7)'; g.lineCap = 'round'; for (let i = 0; i < 3; i++) { g.lineWidth = 10 + RAND() * 14; g.beginPath(); g.moveTo(10, w / 2 + i * 12 - 12); g.bezierCurveTo(w * .3, w * .4 + RAND() * 40, w * .6, w * .6 - RAND() * 40, w - 10, w / 2 + i * 10); g.stroke(); } };
-  for (const [x, y, r] of [[8.5, 9.5, 1.6], [6.8, 24.5, 2], [19.8, 16.6, 1.4], [30.5, 27.5, 1.8], [40.5, 26.5, 1.3], [13.5, 26.5, 1.5]]) floorDecal(x, y, r, blood);
-  for (const [x, y, r] of [[21, 16.3, 3], [23.5, 20.5, 3.2], [9, 21.5, 2.6]]) floorDecal(x, y, r, drag, x === 23.5 ? Math.PI / 2 : 0);
+  for (const [x, y, r] of [[56, 21.5, 1.6], [61, 26.8, 1.8], [61, 12.4, 1.5], [70, 22.6, 1.3], [53.5, 5.8, 1.6], [60.5, 30.2, 1.2], [8.5, 9.5, 1.6], [6.8, 24.5, 2], [19.8, 16.6, 1.4], [30.5, 27.5, 1.8], [40.5, 26.5, 1.3], [13.5, 26.5, 1.5]]) floorDecal(x, y, r, blood);
+  for (const [x, y, r] of [[21, 16.3, 3], [23.5, 20.5, 3.2], [9, 21.5, 2.6], [63, 26.9, 3.2], [57, 6, 3]]) floorDecal(x, y, r, drag, x === 23.5 ? Math.PI / 2 : 0);
+  // camisas de força e correias penduradas nas celas, cadeira de rodas no corredor de cima
+  for (const [x, y] of [[57.4, 20.2], [62.4, 22.6], [67.4, 20.6]]) {
+    const g = new T.Group(); g.position.set(x * S, 0, y * S); scene.add(g);
+    const jacket = box(.5, .65, .25, material(0xb5ad96, 1), 0, .2, 0, g); jacket.rotation.set(-1.4, RAND() * 3, 0);
+    for (let k = 0; k < 3; k++) { const st = box(.6, .02, .05, material(0x3a2a18, .9), (RAND() - .5) * .3, .06, (RAND() - .5) * .5, g); st.rotation.y = RAND() * 3; }
+  }
+  // tubos no teto do subsolo e pingos
+  for (const z of [5.3, 6.7]) { const pipe = cyl(.07, 22 * S, M.rust, 61.5 * S, WALL_H - .2, z * S, scene, 10); pipe.rotation.z = Math.PI / 2; }
+  { const pipe = cyl(.1, 22 * S, M.rust, 61.5 * S, WALL_H - .25, 27.3 * S, scene, 10); pipe.rotation.z = Math.PI / 2; }
   const paperMat = new T.MeshStandardMaterial({ color: 0xd9d3c0, roughness: 1 });
-  for (let i = 0; i < 70; i++) {
-    const room = ROOMS[Math.floor(RAND() * (ROOMS.length - 1))];
+  const indoor = ROOMS.filter(r => !r.outside && !r.stair);
+  for (let i = 0; i < 110; i++) {
+    const room = indoor[Math.floor(RAND() * indoor.length)];
     const m = new T.Mesh(new T.PlaneGeometry(.22, .3), paperMat); m.rotation.x = -Math.PI / 2; m.rotation.z = RAND() * 6;
     m.position.set((room.x + .3 + RAND() * (room.w - .6)) * S, .004 + RAND() * .004, (room.y + .3 + RAND() * (room.h - .6)) * S); m.receiveShadow = true; scene.add(m);
   }
@@ -307,7 +469,7 @@ export function createSanatorioRenderer(canvas) {
     for (const sx of [-.28, .28]) { const w = new T.Mesh(new T.TorusGeometry(.28, .025, 6, 20), M.metal); w.position.set(sx, .3, 0); w.rotation.y = Math.PI / 2; g.add(w); }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
   }
-  wheelchair(27, 16.9, .7); wheelchair(10.5, 8, -1.2); wheelchair(23.6, 28, 2.4);
+  wheelchair(27, 16.9, .7); wheelchair(10.5, 8, -1.2); wheelchair(23.6, 28, 2.4); wheelchair(68.5, 26.6, 1.9); wheelchair(52.2, 6.3, -.6);
   for (const [x, y] of [[6.6, 5.6], [10.6, 9.6], [16.5, 10.5]]) {
     const g = new T.Group(); g.position.set(x * S, 0, y * S);
     cyl(.02, 1.9, M.metal, 0, .95, 0, g, 8); box(.16, .24, .06, material(0xa0b8a8, .3, 0, { transparent: true, opacity: .7 }), .1, 1.7, 0, g);
@@ -345,7 +507,7 @@ export function createSanatorioRenderer(canvas) {
     roomLights.push({ room, light, fixtures, on: false, flicker: RAND() * 10 });
   }
   // luzes de emergência vermelhas antes do circuito
-  const emergency = [[12, 16], [33, 16], [23, 9], [31, 26]].map(([x, y]) => {
+  const emergency = [[12, 16], [33, 16], [23, 9], [31, 26], [60, 6], [61, 27], [51.5, 3], [51.5, 31]].map(([x, y]) => {
     const l = new T.PointLight(0xff2a1a, 3, 10, 1.8); l.position.set(x * S, WALL_H - .3, y * S); scene.add(l);
     const bulb = new T.Mesh(new T.BoxGeometry(.25, .12, .12), new T.MeshStandardMaterial({ color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2 }));
     bulb.position.copy(l.position).setY(WALL_H - .08); scene.add(bulb); return { l, bulb, seed: RAND() * 50 };
@@ -355,14 +517,31 @@ export function createSanatorioRenderer(canvas) {
   const flashlight = new T.SpotLight(0xfff1d6, 26, 26, .46, .5, 1.25);
   flashlight.castShadow = true; flashlight.shadow.mapSize.set(mobile ? 512 : 1024, mobile ? 512 : 1024); flashlight.shadow.bias = -.0006;
   flashlight.shadow.camera.near = .2; flashlight.shadow.camera.far = 26;
-  camera.add(flashlight); flashlight.position.set(.18, -.2, 0); flashlight.target.position.set(0, -.1, -5); camera.add(flashlight.target);
-  const glow = new T.PointLight(0xc8d4d0, .5, 3.2, 2); camera.add(glow);
-  // mão com lanterna (viewmodel)
-  const hand = new T.Group(); camera.add(hand); hand.position.set(.24, -.24, -.62); hand.scale.setScalar(.62); hand.rotation.y = .08;
-  cyl(.035, .26, material(0x2b2b2b, .4, .6), 0, 0, 0, hand).rotation.x = Math.PI / 2;
-  const lens = new T.Mesh(new T.CircleGeometry(.04, 16), new T.MeshBasicMaterial({ color: 0xfff6dc })); lens.position.set(0, 0, -.131); lens.rotation.y = Math.PI; hand.add(lens);
-  box(.09, .07, .16, material(0x2a2420, .9), .02, -.04, .1, hand);
-  const heldItem = new T.Group(); camera.add(heldItem); heldItem.position.set(-.3, -.32, -.55);
+  const glow = new T.PointLight(0xc8d4d0, .5, 3.2, 2); camera.add(glow); glow.position.set(0, .2, -1.4);
+  // braço + mão segurando a lanterna, perto da câmera (viewmodel)
+  const hand = new T.Group(); camera.add(hand); hand.position.set(.17, -.17, -.3); hand.rotation.set(.06, .1, 0); hand.scale.setScalar(.9);
+  {
+    const sleeve = material(0x2e3a40, .95), glove = material(0x3a2d24, .85), body = material(0x3d4247, .45, .5), knurl = material(0x1e2124, .7, .4);
+    const arm = new T.Mesh(new T.CapsuleGeometry(.045, .3, 4, 10), sleeve); arm.rotation.x = Math.PI / 2 - .25; arm.position.set(.04, -.06, .2); hand.add(arm);
+    const cuff = cyl(.05, .04, material(0x1d262a, 1), .03, -.035, .07, hand, 14); cuff.rotation.x = Math.PI / 2 - .25;
+    const palm = box(.075, .06, .1, glove, .008, -.012, 0, hand); palm.rotation.x = -.05;
+    for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.CapsuleGeometry(.0125, .04, 3, 6), glove); f.position.set(-.028, -.003 + (i - 1.5) * .0008, -.034 + i * .022); f.rotation.z = Math.PI / 2; hand.add(f); }
+    const thumb = new T.Mesh(new T.CapsuleGeometry(.013, .045, 3, 6), glove); thumb.position.set(.02, .03, -.03); thumb.rotation.set(.6, 0, .4); hand.add(thumb);
+    // lanterna: corpo, grip serrilhado, cabeça mais larga, lente
+    const tube = cyl(.019, .19, body, -.005, .02, -.03, hand, 16); tube.rotation.x = Math.PI / 2;
+    const grip = cyl(.0205, .07, knurl, -.005, .02, 0, hand, 16); grip.rotation.x = Math.PI / 2;
+    const headT = new T.Mesh(new T.CylinderGeometry(.03, .02, .05, 18), body); headT.rotation.x = -Math.PI / 2; headT.position.set(-.005, .02, -.145); hand.add(headT);
+    const bezel = new T.Mesh(new T.TorusGeometry(.029, .005, 6, 20), material(0x6a6e72, .45, .6)); bezel.position.set(-.005, .02, -.171); hand.add(bezel);
+    const button = box(.012, .006, .016, material(0x6a1010, .5), -.005, .041, -.02, hand);
+    hand.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    button.visible = true;
+    // luz curtinha só para a mão e a lanterna não sumirem no escuro
+    const handLight = new T.PointLight(0xffe2c0, .035, .45, 2); handLight.position.set(-.06, .1, -.05); hand.add(handLight);
+  }
+  const lens = new T.Mesh(new T.CircleGeometry(.028, 18), new T.MeshBasicMaterial({ color: 0xfff6dc })); lens.position.set(-.005, .02, -.1735); lens.rotation.y = Math.PI; hand.add(lens);
+  // o facho sai da lente e acompanha o balanço da mão
+  hand.add(flashlight); flashlight.position.set(-.005, .02, -.18); flashlight.target.position.set(-.01, .0, -6); hand.add(flashlight.target);
+  const heldItem = new T.Group(); camera.add(heldItem); heldItem.position.set(-.2, -.2, -.36); heldItem.scale.setScalar(.8);
 
   // ---------- jogadores remotos e monstro ----------
   const avatars = new Map();
@@ -384,15 +563,74 @@ export function createSanatorioRenderer(canvas) {
   const monster = new T.Group(); scene.add(monster);
   const mParts = {};
   {
-    const torso = new T.Mesh(new T.CapsuleGeometry(.22, .8, 4, 10), M.gown); torso.position.y = 1.45; torso.scale.set(1, 1, .7); monster.add(torso);
-    const head = new T.Mesh(new T.SphereGeometry(.16, 14, 10), M.skin); head.position.set(0, 2.08, .05); head.scale.set(.9, 1.15, 1); monster.add(head);
-    const band = new T.Mesh(new T.CylinderGeometry(.165, .165, .12, 16, 1, true), M.bandage); band.position.set(0, 2.1, .05); monster.add(band);
-    const jaw = new T.Mesh(new T.SphereGeometry(.06, 12, 8), new T.MeshBasicMaterial({ color: 0x0a0202 })); jaw.scale.set(1, 1.7, .45); jaw.position.set(0, 1.96, .185); monster.add(jaw);
-    for (const sx of [-.05, .05]) { const tooth = new T.Mesh(new T.BoxGeometry(.012, .03, .01), M.bandage); tooth.position.set(sx * .5, 2.0, .205); monster.add(tooth); }
-    const limb = (len, r) => { const pivot = new T.Group(); const m = new T.Mesh(new T.CapsuleGeometry(r, len, 4, 8), M.skin); m.position.y = -len / 2 - r; pivot.add(m); return pivot; };
-    mParts.armL = limb(.95, .055); mParts.armL.position.set(-.3, 1.78, 0); mParts.armR = limb(.95, .055); mParts.armR.position.set(.3, 1.78, 0);
-    mParts.legL = limb(.75, .075); mParts.legL.position.set(-.12, .95, 0); mParts.legR = limb(.75, .075); mParts.legR.position.set(.12, .95, 0);
-    monster.add(mParts.armL, mParts.armR, mParts.legL, mParts.legR); mParts.head = head; mParts.torso = torso;
+    // texturas: pele cinzenta com veias e hematomas; camisa de força imunda
+    const skinTex = canvasTexture(256, (g, s) => {
+      g.fillStyle = '#9d988a'; g.fillRect(0, 0, s, s); speckle(g, s, 5000, .06, .12);
+      grime(g, s, 18, 'rgba(70,60,90,.45)', 40); grime(g, s, 12, 'rgba(90,20,15,.4)', 25);
+      g.strokeStyle = 'rgba(55,50,85,.55)'; g.lineWidth = 1.5;
+      for (let i = 0; i < 26; i++) { let x = RAND() * s, y = RAND() * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (RAND() - .5) * 30; y += 8 + RAND() * 14; g.lineTo(x, y); } g.stroke(); }
+    }, [1, 2]);
+    const gownTex = canvasTexture(256, (g, s) => {
+      g.fillStyle = '#a9a48f'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(50,45,35,.35)'; g.lineWidth = 1; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(0, i * 7 + RAND() * 2); g.lineTo(s, i * 7 + RAND() * 4); g.stroke(); }
+      grime(g, s, 45, 'rgba(60,50,25,.5)', 45); grime(g, s, 14, 'rgba(80,6,4,.8)', 35);
+      g.fillStyle = 'rgba(70,5,3,.75)'; for (let i = 0; i < 10; i++) { const x = RAND() * s; g.fillRect(x, s * .2 + RAND() * s * .3, 2 + RAND() * 3, 30 + RAND() * 80); }
+      g.fillStyle = '#2b2620'; g.font = 'bold 34px monospace'; g.fillText('31', s * .58, s * .3);
+    });
+    const bandTex = canvasTexture(128, (g, s) => {
+      g.fillStyle = '#cfc6a8'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(90,80,50,.5)'; for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(0, i * 13); g.lineTo(s, i * 13 + 6); g.stroke(); }
+      for (const x of [s * .09, s * .91]) { const gr = g.createRadialGradient(x, s * .5, 2, x, s * .5, 26); gr.addColorStop(0, 'rgba(60,0,0,1)'); gr.addColorStop(1, 'rgba(90,10,5,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(60,0,0,.9)'; g.fillRect(x - 2, s * .5, 4, s * .5); }
+    });
+    const SKIN = material(0x6a6e66, .55, 0, { map: skinTex }), GOWN = material(0x76715f, .95, 0, { map: gownTex });
+    const BAND = material(0x9c947c, 1, 0, { map: bandTex }), STRAP = material(0x3a2c1c, .8), BUCKLE = material(0x8d8a7c, .35, .8);
+    const MOUTH = new T.MeshBasicMaterial({ color: 0x140202 }), TOOTH = material(0x8f8160, .45);
+    const cap = (r, len, mat) => new T.Mesh(new T.CapsuleGeometry(r, len, 4, 10), mat);
+    // tronco curvado em camisa de força aberta (costelas à mostra)
+    const torso = new T.Group(); torso.position.y = 1.02; monster.add(torso);
+    const jacket = cap(.21, .62, GOWN); jacket.position.y = .4; jacket.scale.set(1.05, 1, .66); torso.add(jacket);
+    const chest = new T.Mesh(new T.CapsuleGeometry(.15, .3, 4, 10), SKIN); chest.position.set(0, .5, .07); chest.scale.set(.9, 1, .55); torso.add(chest);
+    for (let i = 0; i < 5; i++) { const rib = new T.Mesh(new T.TorusGeometry(.13 - i * .006, .011, 5, 14, Math.PI * .9), material(0xc0b8a0, .6)); rib.position.set(0, .66 - i * .06, .1); rib.rotation.set(.15, 0, Math.PI * 1.05); rib.scale.z = .5; torso.add(rib); }
+    for (let i = 0; i < 4; i++) { const st = box(.46, .045, .3, STRAP, 0, .15 + i * .17, -.005, torso); st.scale.z = .5 + (i % 2) * .1; box(.05, .06, .02, BUCKLE, .2, .15 + i * .17, .1, torso); }
+    for (let i = 0; i < 3; i++) { const hang = box(.035, .5 + RAND() * .3, .01, STRAP, -.15 + i * .14, -.15, .12, torso); hang.rotation.z = (RAND() - .5) * .4; hang.userData.sway = RAND() * 6; (mParts.straps ||= []).push(hang); }
+    const neck = cap(.045, .22, SKIN); neck.position.set(0, .86, .08); neck.rotation.x = .5; torso.add(neck);
+    // cabeça alongada, vendada, mandíbula deslocada
+    const head = new T.Group(); head.position.set(0, 1.02, .16); torso.add(head);
+    const skull = new T.Mesh(new T.SphereGeometry(.14, 18, 14), SKIN); skull.scale.set(.85, 1.28, .98); head.add(skull);
+    const band = new T.Mesh(new T.CylinderGeometry(.128, .132, .09, 18, 1, true), BAND); band.position.set(0, .03, .005); band.scale.z = 1.12; head.add(band);
+    // sangue escorrendo por baixo da venda
+    for (const sx of [-.045, .045]) for (let k = 0; k < 2; k++) { const drip = box(.008, .06 + RAND() * .07, .006, material(0x3a0302, .3), sx + (k - .5) * .012, -.04 - k * .015, .128, head); drip.rotation.z = (RAND() - .5) * .2; }
+    const brow = new T.Mesh(new T.SphereGeometry(.05, 10, 8), SKIN); brow.position.set(0, .1, .1); brow.scale.set(2, .5, .8); head.add(brow);
+    const jaw = new T.Group(); jaw.position.set(0, -.08, .02); head.add(jaw);
+    const jawBone = new T.Mesh(new T.SphereGeometry(.09, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), SKIN); jawBone.scale.set(1, 1.6, 1.15); jawBone.position.set(0, -.02, .02); jaw.add(jawBone);
+    const mouth = new T.Mesh(new T.SphereGeometry(.052, 12, 10), MOUTH); mouth.scale.set(.85, 1.7, .4); mouth.position.set(0, -.1, .1); head.add(mouth);
+    for (let i = 0; i < 9; i++) {
+      const a = -.6 + i * .15;
+      const up = box(.012, .038, .01, TOOTH, Math.sin(a) * .07, -.075, .1 + Math.cos(a) * .015, head); up.rotation.z = (RAND() - .5) * .4;
+      const low = box(.012, .034, .01, TOOTH, Math.sin(a) * .065, -.03, .095 + Math.cos(a) * .015, jaw); low.rotation.z = (RAND() - .5) * .5;
+    }
+    for (let i = 0; i < 7; i++) { const hair = box(.006, .22 + RAND() * .18, .006, material(0x14110e, 1), (RAND() - .5) * .2, -.05, -.03 - RAND() * .09, head); hair.rotation.set((RAND() - .5) * .6, 0, (RAND() - .5) * .5); }
+    // membros longos com cotovelo/joelho e dedos compridos
+    const limb = (r, upper, lower, hand) => {
+      const root = new T.Group();
+      const a = cap(r, upper, SKIN); a.position.y = -upper / 2 - r; root.add(a);
+      const joint = new T.Group(); joint.position.y = -upper - r * 1.6; root.add(joint);
+      const b = cap(r * .82, lower, SKIN); b.position.y = -lower / 2 - r; joint.add(b);
+      const end = new T.Group(); end.position.y = -lower - r * 1.8; joint.add(end);
+      if (hand) {
+        const palm = box(.07, .09, .03, SKIN, 0, -.03, 0, end);
+        for (let f = 0; f < 4; f++) { const fg = cap(.008, .13 + (f === 1 || f === 2 ? .04 : 0), SKIN); fg.position.set(-.027 + f * .018, -.15, .015); fg.rotation.x = -.35; end.add(fg); const nail = box(.01, .02, .006, material(0x2a2018, .4), -.027 + f * .018, -.24, .05, end); nail.rotation.x = -.35; }
+        palm.castShadow = true;
+      } else { box(.09, .05, .22, SKIN, 0, -.02, .06, end); }
+      return { root, joint };
+    };
+    const armL = limb(.042, .48, .5, true), armR = limb(.042, .48, .5, true);
+    armL.root.position.set(-.26, .63, .02); armR.root.position.set(.26, .63, .02); torso.add(armL.root, armR.root);
+    const legL = limb(.065, .44, .46, false), legR = limb(.065, .44, .46, false);
+    legL.root.position.set(-.11, 1.02, 0); legR.root.position.set(.11, 1.02, 0);
+    for (const l of [legL, legR]) { const shorts = cap(.085, .2, GOWN); shorts.position.y = -.14; l.root.add(shorts); }
+    monster.add(legL.root, legR.root);
+    Object.assign(mParts, { armL: armL.root, armR: armR.root, elbowL: armL.joint, elbowR: armR.joint, legL: legL.root, legR: legR.root, kneeL: legL.joint, kneeR: legR.joint, head, torso, jaw, twitch: 0, twitchAt: 0 });
+    monster.scale.setScalar(1.14);
     monster.traverse(o => { if (o.isMesh) o.castShadow = true; });
   }
   const mView = { x: 41, y: 25.5, a: Math.PI, phase: 0 };
@@ -502,6 +740,13 @@ export function createSanatorioRenderer(canvas) {
     leafL.rotation.y = lerp(leafL.rotation.y, snap.doorOpen ? 1.6 : 0, k * .6);
     leafR.rotation.y = lerp(leafR.rotation.y, snap.doorOpen ? -1.6 : 0, k * .6);
     exitSign.material.color.set(snap.doorOpen ? 0x3aff7a : 0x0e4020);
+    for (const door of innerDoors) {
+      const open = snap.doors ? snap.doors[door.d.id] !== false : !door.d.closed;
+      const kd = 1 - Math.exp(-dt * (open ? 7 : 11));
+      for (const l of door.leaves) { l.angle = lerp(l.angle, open ? 1.5 : 0, kd); l.pivot.rotation.y = l.angle * l.dir * door.swing; }
+    }
+    const consoleLamp = props.get('console')?.userData.lamp;
+    if (consoleLamp) consoleLamp.material.emissiveIntensity = Math.sin(tNow * 6) > 0 ? 1.6 : .1;
 
     // itens no chão
     const seenItems = new Set();
@@ -518,15 +763,24 @@ export function createSanatorioRenderer(canvas) {
     let da = ms.a - mView.a; da = Math.atan2(Math.sin(da), Math.cos(da)); mView.a += da * k;
     const speed = { patrol: 4, investigate: 6, hunt: 9, retreat: 6, dormant: 0 }[ms.mode] || 4;
     if (ms.moving) mView.phase += dt * speed;
-    const sw = Math.sin(mView.phase) * (ms.moving ? .6 : .05);
-    monster.position.set(mView.x * S, 0, mView.y * S); monster.rotation.y = -mView.a + Math.PI / 2;
-    mParts.legL.rotation.x = sw; mParts.legR.rotation.x = -sw;
+    const sw = Math.sin(mView.phase) * (ms.moving ? .55 : .04);
+    monster.position.set(mView.x * S, ms.moving ? Math.abs(Math.sin(mView.phase)) * .05 : 0, mView.y * S); monster.rotation.y = -mView.a + Math.PI / 2;
     const hunt = ms.mode === 'hunt';
-    mParts.armL.rotation.x = hunt ? -1.3 + sw * .3 : -sw * .4 + .1; mParts.armR.rotation.x = hunt ? -1.3 - sw * .3 : sw * .4 + .1;
-    mParts.torso.rotation.x = hunt ? .35 : .12; mParts.head.position.z = hunt ? .25 : .05;
-    mParts.head.rotation.z = Math.sin(now / 1000 * (hunt ? 9 : 1.3)) * (hunt ? .15 : .3);
-    monster.visible = ms.mode !== 'dormant' || true;
-    if (ms.mode === 'dormant') { monster.position.y = -.25; mParts.torso.rotation.x = 1.0; }
+    // andar manco: perna direita arrasta
+    mParts.legL.rotation.x = sw; mParts.legR.rotation.x = -sw * .6;
+    mParts.kneeL.rotation.x = Math.max(0, -Math.sin(mView.phase)) * .9 + .15; mParts.kneeR.rotation.x = Math.max(0, Math.sin(mView.phase)) * .5 + .1;
+    const reach = hunt ? -1.45 : -.15;
+    mParts.armL.rotation.x = reach + (hunt ? sw * .25 : -sw * .35); mParts.armR.rotation.x = reach * (hunt ? .92 : 1) - (hunt ? sw * .25 : -sw * .35);
+    mParts.armL.rotation.z = hunt ? .1 : .18; mParts.armR.rotation.z = hunt ? -.1 : -.12;
+    mParts.elbowL.rotation.x = hunt ? -.25 : -.35 - Math.max(0, sw) * .3; mParts.elbowR.rotation.x = hunt ? -.4 : -.2;
+    mParts.torso.rotation.x = hunt ? .5 : .32; mParts.torso.rotation.z = Math.sin(mView.phase * .5) * .06;
+    // tiques na cabeça (puxões bruscos) e mandíbula que abre ao caçar
+    if (tNow > mParts.twitchAt) { mParts.twitch = (Math.random() - .5) * (hunt ? 1.4 : .9); mParts.twitchAt = tNow + .25 + Math.random() * (hunt ? .6 : 1.8); }
+    mParts.head.rotation.z = lerp(mParts.head.rotation.z, mParts.twitch, Math.min(1, dt * 25));
+    mParts.head.rotation.x = hunt ? -.55 : -.25 + Math.sin(tNow * .7) * .1; mParts.head.rotation.y = Math.sin(tNow * 1.7) * .2;
+    mParts.jaw.rotation.x = hunt ? .55 + Math.sin(tNow * 18) * .08 : .18 + Math.sin(tNow * 2.3) * .05;
+    (mParts.straps || []).forEach(st => { st.rotation.x = Math.sin(tNow * 3 + st.userData.sway) * .25 + (ms.moving ? sw * .3 : 0); });
+    if (ms.mode === 'dormant') { monster.position.y = -.35; mParts.torso.rotation.x = 1.1; mParts.head.rotation.x = .5; }
 
     // A Enfermeira e o vulto
     nurse.visible = !!snap.nurse;
@@ -578,10 +832,11 @@ export function createSanatorioRenderer(canvas) {
     if (jump > 0) {
       jump -= dt;
       const fwd = new T.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-      monster.position.set(camera.position.x + fwd.x * .8, camera.position.y - 2.05, camera.position.z + fwd.z * .8);
+      monster.position.set(camera.position.x + fwd.x * .8, camera.position.y - 2.2, camera.position.z + fwd.z * .75);
       monster.rotation.y = Math.atan2(-fwd.x, -fwd.z);
-      mParts.armL.rotation.x = mParts.armR.rotation.x = -1.9; mParts.torso.rotation.x = .2; mParts.head.position.z = .12;
-      mParts.head.rotation.z = Math.sin(tNow * 40) * .25;
+      mParts.armL.rotation.x = mParts.armR.rotation.x = -1.7; mParts.armL.rotation.z = .5; mParts.armR.rotation.z = -.5;
+      mParts.torso.rotation.x = .25; mParts.head.rotation.x = -.15; mParts.jaw.rotation.x = 1.05;
+      mParts.head.rotation.z = Math.sin(tNow * 40) * .3;
       camera.rotateZ((Math.random() - .5) * .08); camera.rotateX((Math.random() - .5) * .05);
     }
 
@@ -597,7 +852,8 @@ export function createSanatorioRenderer(canvas) {
     for (let i = 0; i < dustCount; i++) { dp.array[i * 3] += Math.sin(tNow * .5 + dustSeed[i]) * .0006; dp.array[i * 3 + 1] += Math.cos(tNow * .4 + dustSeed[i] * 2) * .0005; }
     dp.needsUpdate = true;
     hand.visible = me?.status === 'alive' && !me?.hide;
-    hand.position.y = -.24 + (view.bob || 0) * .5; hand.rotation.z = (view.sway || 0) * .5;
+    hand.position.y = -.17 + (view.bob || 0) * .35; hand.position.x = .17 + (view.sway || 0) * .04;
+    hand.rotation.z = (view.sway || 0) * .4; hand.rotation.x = .06 + (view.bob || 0) * .3 + (near < 5 && ms.mode === 'hunt' ? (Math.random() - .5) * .03 : 0);
     if ((me?.item || '') !== heldKind) { heldKind = me?.item || ''; heldItem.clear(); if (heldKind) heldItem.add(itemMesh(heldKind)); }
     heldItem.visible = hand.visible;
 

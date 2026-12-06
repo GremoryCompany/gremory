@@ -41,6 +41,8 @@ test('Solo player can restore the generators, open the main door and escape', as
   fetch('correia'); runGenerator('g2');
   fetch('volante'); runGenerator('g3');
   holdAt(match, p, LEVER, 1.8);
+  assert.equal(match.state.circuit, false, 'sem a chave o quadro fica trancado');
+  fetch('chave'); holdAt(match, p, LEVER, 1.8);
   assert.equal(match.state.circuit, true);
   fetch('alicate'); holdAt(match, p, CHAIN, 2.7);
   assert.equal(match.state.chain, true);
@@ -109,4 +111,32 @@ test('A Enfermeira grita se a lanterna estiver acesa e vai embora se o jogador f
     if (lightOn) { assert.equal(match.state.nurse, null); assert.equal(match.state.monster.mode, 'hunt'); }
     else { advance(match, 2.5, still); assert.equal(match.state.nurse, null); assert.notEqual(match.state.monster.mode, 'hunt'); }
   }
+});
+
+test('Portas fechadas bloqueiam passagem e visão; O Interno arromba', async () => {
+  const { createSanatorio, DOORS, blocked, clearLine, STAIRS } = await engine;
+  const match = createSanatorio(team.slice(0, 1), 9);
+  const [p] = match.state.players;
+  match.debug.internal.timer = 1e9;
+  const d = DOORS.find(x => x.id === 'enf');
+  match.state.doors.enf = false;
+  assert.equal(blocked(9, 14, .3, match.state), true);
+  assert.equal(clearLine({ x: 9, y: 12 }, { x: 9, y: 16 }, match.state), false);
+  // abrir com E
+  Object.assign(p, { x: 9, y: 13.2 });
+  advance(match, .1, new Map([[p.id, { use: true }]])); advance(match, .1);
+  assert.equal(match.state.doors.enf, true);
+  // escada leva ao subsolo
+  const st = STAIRS.find(s => s.id === 'desce');
+  holdAt(match, p, st, 1);
+  assert.ok(p.x > 48 && p.y < 17, 'chegou ao subsolo');
+  // monstro atravessa porta fechada
+  match.state.doors.enf = false;
+  match.debug.internal.timer = 9; match.state.monster.mode = 'investigate';
+  Object.assign(match.state.monster, { x: 9, y: 16.3 });
+  match.debug.internal.target = { x: 9, y: 9 }; match.debug.internal.pathAt = -1;
+  advance(match, 3);
+  assert.equal(match.state.doors.enf, true);
+  assert.ok(match.state.monster.y < 13, 'entrou na enfermaria');
+  assert.ok(d);
 });

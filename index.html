@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
   <link rel="stylesheet" href="/assets/css/games-library.css?v=20261205-catalogo">
   <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-atmosfera">
-  <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-02">
+  <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-03">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
@@ -758,9 +758,7 @@
                     <div class="sn-goals-box"><strong data-sn="room"></strong><ul class="sn-goals" data-sn="goals"></ul></div>
                     <div class="sn-hud-buttons">
                       <button class="btn" data-sn="mapBtn" type="button">Mapa</button>
-                      <button class="btn" data-sn="sound" type="button" aria-pressed="true">Som ligado</button>
-                      <button class="btn" data-sn="full" type="button">Tela cheia</button>
-                      <button class="btn" data-sn-exit data-sn-operation type="button">Sair</button>
+                      <button class="btn" data-sn="menuBtn" type="button" aria-label="Menu">☰ Menu</button>
                     </div>
                   </div>
                   <div class="sn-hud-bottom">
@@ -771,7 +769,19 @@
                   </div>
                   <canvas class="sn-map" data-sn="map" width="480" height="340" hidden></canvas>
                   <div class="sn-note" data-sn="note" hidden><h4 data-sn="noteTitle"></h4><p data-sn="noteText"></p><small>[E] guardar</small></div>
-                  <button class="sn-lock" data-sn="lockHint" type="button" hidden>Clique para jogar<br><small>WASD anda · mouse olha · Shift corre · E segura para interagir · F lanterna · M mapa · Esc solta o mouse</small></button>
+                  <div class="sn-fade" data-sn="fade" aria-hidden="true"></div>
+                  <div class="sn-pause" data-sn="pause" hidden>
+                    <h3>Sanatório São Lázaro</h3>
+                    <button class="btn primary" data-sn="resume" type="button">▶ Jogar</button>
+                    <div class="sn-pause-row">
+                      <button class="btn" data-sn="pMap" type="button">Mapa</button>
+                      <button class="btn" data-sn="pFull" type="button">Tela cheia</button>
+                      <button class="btn" data-sn="sound" type="button" aria-pressed="true">Som: ligado</button>
+                    </div>
+                    <button class="btn" data-sn-exit data-sn-operation type="button">Sair da partida</button>
+                    <p class="sn-keys"><b>WASD</b> andar · <b>mouse</b> olhar · <b>Shift</b> correr · <b>E</b> (segurar) interagir/portas · <b>F</b> lanterna · <b>M</b> mapa · <b>Esc</b> menu · <b>F1</b> sai da tela cheia</p>
+                    <p class="sn-keys sn-keys-touch">Analógico à esquerda anda · arraste à direita para olhar · botões Usar, Luz e Correr</p>
+                  </div>
                   <div class="sn-touch" aria-label="Controles por toque">
                     <button class="sn-stick" data-sn="stick" type="button" aria-label="Andar"><i></i></button>
                     <div class="sn-look" data-sn="look" aria-label="Arraste para olhar"></div>
@@ -1497,7 +1507,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261206-pesadelos-atmosfera"></script>
+  <script type="module" src="/assets/js/app.js?v=20261206-portas-atmosfera"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>

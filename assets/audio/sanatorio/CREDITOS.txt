@@ -1,0 +1,11 @@
+Sons do Sanatório São Lázaro — todos CC0 (domínio público), via OpenGameArt.org.
+Editados (corte, tom, volume, mixagem) para o jogo.
+
+passo1-6.mp3          https://opengameart.org/content/footsteps-0
+porta-range.mp3       https://opengameart.org/content/creaky-door-hinge-spooky
+porta-fecha1/2.mp3, porta-bate.mp3   https://opengameart.org/content/4-door-closes
+grunhido1-6.mp3       https://opengameart.org/content/16-monster-growls
+rugido.mp3            https://opengameart.org/content/cc0-deep-monster-roar
+grito-enfermeira.mp3  https://opengameart.org/content/female-high-pitched-scream-sfx
+jumpscare.mp3         mistura de cc0-deep-monster-roar + female-high-pitched-scream-sfx
+gemido1-3.mp3         https://opengameart.org/content/ghost-monster-voice-moaning-growling
