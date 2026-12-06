@@ -130,6 +130,7 @@ function authFlowError(err){
 
 let shopUi=null;
 let nightmareUi=null,nightmareLoading=null,sanatorioUi=null,sanatorioLoading=null;
+let streetChavesUi=null,streetChavesLoading=null;
 const gameCategories=new Set(['games','minigames']);
 const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
 const routeMeta={
@@ -159,6 +160,7 @@ function navigate(route,{gameId='',replace=false}={}){
   if(inLibrary){renderGameLibrary(route,gamePage);renderGameFriendSelects()}
   showNightmareGame(state.gameId==='entre-pesadelos');
   showSanatorioGame(state.gameId==='sanatorio');
+  showStreetChavesGame(state.gameId==='street-chaves');
   if(route==='studio') initGremoryDesignStudio().catch(e=>toast(e.message||'Não foi possível abrir o Design Studio.'));
   if(route==='watch'&&state.user&&!state.watchCode) loadWatchRooms();
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
@@ -196,6 +198,14 @@ function showSanatorioGame(visible){
     });
     sanatorioUi.show(state.gameId==='sanatorio');
   }).catch(e=>{console.error(e);sanatorioLoading=null;toast('Não foi possível carregar o Sanatório. Abra o jogo novamente.')});
+}
+function showStreetChavesGame(visible){
+  if(streetChavesUi){streetChavesUi.show(visible);return}
+  if(!visible||streetChavesLoading)return;
+  streetChavesLoading=import('./street-chaves-game.js?v=20261206-01').then(({mountStreetChaves})=>{
+    streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'));
+    streetChavesUi.show(state.gameId==='street-chaves');
+  }).catch(e=>{console.error(e);streetChavesLoading=null;toast('Não foi possível carregar o Street Chaves. Abra o jogo novamente.')});
 }
 function showNightmareGame(visible){
   if(nightmareUi){nightmareUi.show(visible);return}
