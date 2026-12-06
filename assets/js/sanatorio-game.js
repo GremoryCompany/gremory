@@ -2,6 +2,7 @@
 import { ref, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
 import { createSanatorio, predict, roomAt, clearLine, levelOf, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME, DOORS, STAIRS, LEVEL_NAMES } from './sanatorio-engine.js?v=20261206-05';
 import { createSanatorioRenderer } from './sanatorio-render.js?v=20261206-05';
+import { reportWin } from './site-ranking.js?v=20261206-r1';
 
 // Usa as mesmas salas e regras do Entre Pesadelos; o código começa com "SL" para separar os jogos
 const ROOT = 'nightmareRooms';
@@ -330,7 +331,7 @@ export function mountSanatorio(root, { db, player }) {
     listPlayers($('team'), snap.players);
     for (const fx of snap.fx) if (fx.id > lastFx) { lastFx = fx.id; playFx(fx); if (fx.type === 'caught' && fx.who === me.id) shake(); }
     if (me.status !== lastStatus) { lastStatus = me.status; if (me.status !== 'alive') document.exitPointerLock?.(); }
-    if (DONE.has(snap.phase) && !doneAt) { doneAt = performance.now(); setTimeout(() => { if (snapshot) syncHud(snapshot); }, 1900); }
+    if (DONE.has(snap.phase) && !doneAt) { doneAt = performance.now(); if (snap.phase === 'escaped' && me.status === 'escaped') reportWin('sanatorio', { detail: 'escapou do sanatório' }); setTimeout(() => { if (snapshot) syncHud(snapshot); }, 1900); }
     const showResult = DONE.has(snap.phase) && performance.now() - doneAt > 1800;
     $('result').hidden = !showResult;
     if (showResult) {

@@ -1,0 +1,18 @@
+/* Ranking dos jogadores do site (06/12) */
+.sr-panel{margin:14px 0 18px;padding:16px 18px;border-radius:18px;background:linear-gradient(135deg,rgba(255,196,0,.10),rgba(140,60,255,.10));border:1px solid rgba(255,214,90,.25)}
+.sr-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.sr-head h3{margin:4px 0 2px}.sr-head p{margin:0;max-width:680px;font-size:13px}
+.sr-box{margin-top:12px}
+.sr-me{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sr-me>div{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;text-align:center}
+.sr-me small{display:block;font-size:11px;opacity:.75}.sr-me strong{font-size:20px;color:#ffd75a}
+.sr-games{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sr-games span{font-size:12px;background:rgba(255,255,255,.07);border-radius:999px;padding:4px 10px}.sr-games b{color:#ffd75a;margin-left:2px}
+.sr-top{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.sr-top li{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.25);border-radius:10px;padding:7px 10px}
+.sr-top li.me{outline:1px solid #ffd75a;background:rgba(255,215,90,.10)}
+.sr-pos{width:30px;text-align:center;font-weight:700}.sr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-wins{font-size:12px;color:#ffd75a;white-space:nowrap}
+.sr-empty,.sr-loading{opacity:.75;font-size:13px;margin:6px 0}
+.sr-profile{margin:12px 0;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,214,90,.18)}
+.sr-profile h4{margin:0 0 4px;font-size:14px}

@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-atmosfera">
   <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-04">
   <link rel="stylesheet" href="/assets/css/street-chaves.css?v=20261206-03">
+  <link rel="stylesheet" href="/assets/css/site-ranking.css?v=20261206-r1">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
@@ -613,6 +614,10 @@
               <button class="btn" type="button" data-route="games" aria-current="page">Jogos</button>
               <button class="btn" type="button" data-route="minigames">Minigames</button>
             </nav>
+            <article class="panel sr-panel" aria-labelledby="gameRankingTitle">
+              <div class="sr-head"><div><span class="tag">RANKING</span><h3 id="gameRankingTitle">🏆 Ranking dos jogadores</h3><p class="muted">Cada vitória no Street Chaves, Corrida, Jogo da Velha, 21, Forca, Duelo Pokémon e Sanatório fica no seu perfil. A Charlotte posta o TOP no grupo do WhatsApp.</p></div><button class="btn" id="gameRankingRefresh" type="button">Atualizar</button></div>
+              <div id="gameRankingBox" class="sr-box"></div>
+            </article>
             <div class="game-library-featured" data-game-gallery="games">
               <article class="game-library-cover game-library-racing" aria-labelledby="gameLibraryRacingCover">
                 <img src="/assets/img/games/racing.webp" alt="" width="1280" height="800" fetchpriority="low">
@@ -1439,6 +1444,7 @@
       <div class="profile-own-cover pf-banner" id="profileOwnCover"><img id="profileBannerPreview" class="pf-banner-img" alt="" hidden><div class="profile-own-media" id="profileOwnMedia" aria-hidden="true"></div><img class="pf-banner-logo" src="/assets/img/gremory-logo.png" alt=""><label class="pf-banner-edit" data-pane-only="profile">✎ Banner<input id="profileBannerFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label></div>
       <div class="profile-summary pf-summary"><label class="pf-avatar" title="Trocar foto"><img id="profileAvatarPreview" src="/assets/img/profile.jpg" alt=""><span class="pf-avatar-edit">✎</span><input id="profileAvatarFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><div><strong id="profileNameView">Usuário</strong><span id="profileUsernameView">@usuario</span><span id="profilePlanView">Padrão</span></div></div>
       <div class="profile-personal-preview pf-bio-preview" data-pane-only="profile"><p id="profileBioPreview">Seu próximo grupo de amigos começa aqui.</p><span id="profileGamePreview" hidden>Escolha seu jogo favorito</span></div>
+      <section class="sr-profile" data-pane-only="profile"><h4>🏆 Vitórias nos jogos</h4><div id="profileRankingBox" class="sr-box"></div></section>
       <form id="profileForm" class="profile-form">
        <div class="drawer-pane" data-pane="profile">
         <small class="field-hint" id="profileAvatarUploadStatus">Toque na foto ou no banner para trocar. Depois clique em Salvar.</small>
@@ -1495,6 +1501,7 @@
         </div>
       </div>
       <section class="public-profile-about"><span>Bio</span><p id="publicProfileBio">Conta Gremory</p></section>
+      <section class="sr-profile"><h4>🏆 Vitórias nos jogos</h4><div id="publicProfileRanking" class="sr-box"></div></section>
       <div id="publicProfileExtra" class="public-profile-details profile-extra-public" hidden></div><section class="public-profile-music" id="publicProfileMusic" hidden><span>Música do perfil</span><strong id="publicProfileSongTitle">—</strong><div class="modal-actions compact"><a class="mini-btn" id="publicProfileSongLink" target="_blank" rel="noopener noreferrer">Ouvir</a><a class="mini-btn" id="publicProfilePlaylistLink" target="_blank" rel="noopener noreferrer">Playlist</a></div></section>
       <div class="public-profile-details">
         <div><span>Anime favorito</span><strong id="publicProfileAnime">—</strong></div>
@@ -1523,7 +1530,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261206-sc3"></script>
+  <script type="module" src="/assets/js/app.js?v=20261206-rank-01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
@@ -1532,7 +1539,8 @@
   <script type="module" src="/assets/js/panels-ui.js?v=20261204-u02"></script>
   <script type="module" src="/assets/js/bj-table.js?v=20261201-b01"></script>
   <script type="module" src="/assets/js/watch-ui.js?v=20261201-w01"></script>
-  <script type="module" src="/assets/js/racing.js?v=20261204-drive-01"></script>
+  <script type="module" src="/assets/js/racing.js?v=20261206-rank-01"></script>
+  <script type="module" src="/assets/js/site-ranking.js?v=20261206-r1"></script>
 <dialog id="publicationChooseDialog"><h3>Compartilhar publicação</h3><div id="publicationChooseList" class="stack-form"></div><p id="publicationChooseStatus" role="status"></p><button id="publicationChooseCancel" type="button" class="btn">Cancelar</button><button id="publicationChooseSend" type="button" class="btn primary">Agendar envio</button></dialog>
 </body>
 </html>

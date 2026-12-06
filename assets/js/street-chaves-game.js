@@ -2,6 +2,7 @@
 // (teclado com as teclas do jogo original, controle/joystick e botões na tela).
 import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
 import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js?v=20261206-03';
+import { reportWin } from './site-ranking.js?v=20261206-r1';
 
 const H = 320;
 // Teclas. Um jogador por teclado (contra a CPU ou online): W A S D andam e as setas batem
@@ -330,6 +331,7 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
     const faces = el('div', { class: 'sc-result-faces' }, wFace, lFace);
     if (mode === 'solo') {
       if (winner === human) {
+        reportWin('street_chaves', { detail: `${wDef.name} venceu ${lDef.name} (CPU nível ${level})` });
         ladderPos++;
         if (ladderPos >= ladder.length) {
           music('musica-06');
@@ -347,6 +349,7 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
       }
     } else if (mode === 'online') {
       const mine = winner === (net?.isHost ? 0 : 1);
+      if (mine) reportWin('street_chaves', { detail: `${wDef.name} venceu online`, matchKey: `${net?.code || ''}_${net?.mid || 0}` });
       box.append(faces, el('h3', { text: mine ? `Você venceu com ${wDef.name}!` : `Seu amigo venceu com ${wDef.name}!` }));
       if (net?.isHost) box.append(
         el('button', { class: 'btn primary', type: 'button', text: 'Revanche', onclick: () => startFight(match.players[0].def.id, match.players[1].def.id) }),

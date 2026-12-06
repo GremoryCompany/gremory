@@ -11,6 +11,7 @@ import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
 import {Sound} from './race-audio.js?v=20261204-a1';
+import {reportWin} from './site-ranking.js?v=20261206-r1';
 import {stepNitro} from './racing-nitro.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
@@ -524,7 +525,7 @@ function pauseMenu(){
 function showResults(race){
   if(race.results)return;const rows=race.standings();race.results=rows;const pos=rows.findIndex(r=>r.me)+1;
   const key=race.o.raceId||('solo_'+race.o.seed);let reward=0;
-  if(!S.garage.claimed[key]&&race.p.finished){const factor=(race.mode==='online'?1:.6)*(race.laps/3)*clamp(rows.length/4,.5,1.5);reward=Math.max(30,Math.round((REWARDS[pos-1]||50)*factor/10)*10);S.garage.credits+=reward;S.garage.claimed[key]=Date.now();S.garage.stats.races++;if(pos===1)S.garage.stats.wins++;if(pos<=3)S.garage.stats.podiums++;const bk=race.track.id;if(race.p.bestLap&&(!S.garage.best[bk]||race.p.bestLap<S.garage.best[bk]))S.garage.best[bk]=Math.round(race.p.bestLap*1000)/1000;saveGarage()}
+  if(!S.garage.claimed[key]&&race.p.finished){const factor=(race.mode==='online'?1:.6)*(race.laps/3)*clamp(rows.length/4,.5,1.5);reward=Math.max(30,Math.round((REWARDS[pos-1]||50)*factor/10)*10);S.garage.credits+=reward;S.garage.claimed[key]=Date.now();S.garage.stats.races++;if(pos===1){S.garage.stats.wins++;if(rows.length>=2)reportWin('corrida',{detail:`1º lugar em ${race.track.name||race.track.id}${race.mode==='online'?' (online)':''}`,matchKey:race.mode==='online'?String(key):''})}if(pos<=3)S.garage.stats.podiums++;const bk=race.track.id;if(race.p.bestLap&&(!S.garage.best[bk]||race.p.bestLap<S.garage.best[bk]))S.garage.best[bk]=Math.round(race.p.bestLap*1000)/1000;saveGarage()}
   const ov=$('grOverlay');ov.hidden=false;
   ov.innerHTML=`<div class="gr-card gr-results"><span class="tag">${esc(race.track.def.name)}</span><h3>${pos===1?'🏆 Vitória!':pos<=3?`${pos}º lugar — pódio!`:`${pos}º lugar`}</h3>
    <ol class="gr-standings">${rows.map((r,i)=>`<li class="${r.me?'me':''}"><b>${i+1}</b><span class="gr-dot" style="background:${esc(r.look?.paint||'#fff')}"></span><span>${esc(r.name)}${r.bot?' <small>bot</small>':''}</span><em>${r.finished?fmtTime(r.finishTime):'—'}</em></li>`).join('')}</ol>
