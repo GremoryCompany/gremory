@@ -129,7 +129,7 @@ function authFlowError(err){
 }
 
 let shopUi=null;
-let nightmareUi=null,nightmareLoading=null;
+let nightmareUi=null,nightmareLoading=null,sanatorioUi=null,sanatorioLoading=null;
 const gameCategories=new Set(['games','minigames']);
 const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
 const routeMeta={
@@ -158,6 +158,7 @@ function navigate(route,{gameId='',replace=false}={}){
   if(route==='updates') renderUpdates();
   if(inLibrary){renderGameLibrary(route,gamePage);renderGameFriendSelects()}
   showNightmareGame(state.gameId==='entre-pesadelos');
+  showSanatorioGame(state.gameId==='sanatorio');
   if(route==='studio') initGremoryDesignStudio().catch(e=>toast(e.message||'Não foi possível abrir o Design Studio.'));
   if(route==='watch'&&state.user&&!state.watchCode) loadWatchRooms();
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
@@ -185,6 +186,16 @@ function renderGameLibrary(category,activePage){
 function openLibraryGame(gameId){
   const page=gamePages.get(gameId);
   if(page)navigate(page.dataset.gameCategory,{gameId});
+}
+function showSanatorioGame(visible){
+  if(sanatorioUi){sanatorioUi.show(visible);return}
+  if(!visible||sanatorioLoading)return;
+  sanatorioLoading=import('./sanatorio-game.js?v=20261206-01').then(({mountSanatorio})=>{
+    sanatorioUi=mountSanatorio(gamePages.get('sanatorio'),{
+      db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null
+    });
+    sanatorioUi.show(state.gameId==='sanatorio');
+  }).catch(e=>{console.error(e);sanatorioLoading=null;toast('Não foi possível carregar o Sanatório. Abra o jogo novamente.')});
 }
 function showNightmareGame(visible){
   if(nightmareUi){nightmareUi.show(visible);return}
@@ -3881,7 +3892,7 @@ await withTimeout(initialAuthPolicy(),7000,'PERSISTENCE_TIMEOUT').catch(e=>conso
 onAuthStateChanged(auth,user=>{
   document.body.classList.remove('auth-loading');
   const previousUid=state.user?.uid;state.user=user||null;
-  nightmareUi?.authChanged();
+  nightmareUi?.authChanged();sanatorioUi?.authChanged();
   if(previousUid!==user?.uid){charlotteLinkDraft=null;charlotteLinkPending=null;$('createLinkCodeBtn').disabled=false;$('createLinkCodeBtn').textContent='Gerar código';$('linkCodeValue').textContent='------';$('linkCodeBox').hidden=true;$('openCharlotteLinkBtn').hidden=true;}
   imageResolver.reset();
   if(state.profile?.uid!==user?.uid){state.profileRevision=(state.profileRevision||0)+1;state.profile=null;state.privateData={};profileFormDirty=false;}

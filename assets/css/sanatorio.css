@@ -1,0 +1,76 @@
+/* Sanatório São Lázaro — terror em primeira pessoa */
+.sn-view { color: #ece8dc; }
+.sn-notice { margin: 0 0 12px; color: #e9c48a; }
+.sn-notice:empty { display: none; }
+.sn-menu { position: relative; min-height: 380px; display: flex; align-items: center; border: 1px solid #3a3530; border-radius: 20px; background: #0d0c0b; overflow: hidden; }
+.sn-menu-image { position: absolute; inset: 0; background: linear-gradient(90deg, #0b0a09 4%, #0b0a09d9 40%, #0b0a0930 80%), url('/assets/img/games/terror.webp') center 50% / cover; filter: saturate(.7); }
+.sn-menu-actions { position: relative; display: grid; justify-items: start; gap: 13px; padding: clamp(22px, 4vw, 49px); width: min(100%, 500px); }
+.sn-menu-actions h3 { margin: 0; font-size: clamp(1.6rem, 3.5vw, 2.4rem); letter-spacing: -.03em; }
+.sn-menu-actions p { margin: 0 0 4px; color: #cfc8b8; line-height: 1.55; max-width: 38ch; }
+.sn-view .btn { min-height: 42px; }
+.sn-view .btn.primary { color: #1a120d; background: #e6c27e; border-color: #c9a463; }
+.sn-view .btn.primary:hover { background: #f5d9a4; }
+.sn-join { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; align-items: end; width: min(100%, 320px); }
+.sn-join label { display: grid; gap: 5px; font-size: .85rem; color: #cfc8b8; }
+.sn-join input { text-transform: uppercase; letter-spacing: .08em; }
+.sn-lobby { display: grid; gap: 14px; }
+.sn-lobby-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.sn-lobby-head h3 { margin: 0 0 4px; }
+.sn-lobby-head code { font-size: 1.15rem; letter-spacing: .12em; color: #e6c27e; }
+.sn-team { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sn-team li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #1a1714; }
+.sn-team small { color: #b5ab97; }
+.sn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sn-match-team { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 10px; }
+
+.sn-stage { display: grid; }
+.sn-screen { position: relative; aspect-ratio: 16 / 9; max-height: 78vh; width: 100%; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid #2c2925; user-select: none; -webkit-user-select: none; touch-action: none; }
+.sn-screen:fullscreen { max-height: none; border-radius: 0; aspect-ratio: auto; }
+.sn-screen canvas[data-sn="canvas"] { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.sn-cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff8; pointer-events: none; }
+.sn-hud-top { position: absolute; inset: 10px 10px auto 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+.sn-goals-box { padding: 8px 12px; border-radius: 10px; background: #0008; backdrop-filter: blur(2px); max-width: 290px; }
+.sn-goals-box strong { display: block; font-size: .8rem; color: #e6c27e; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.sn-goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: .8rem; color: #ddd5c4; }
+.sn-goals li.done { color: #7fd890; }
+.sn-goals small { color: #9c9381; }
+.sn-hud-buttons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
+.sn-hud-buttons .btn { min-height: 32px; padding: 4px 10px; font-size: .8rem; background: #000a; }
+.sn-hud-bottom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; width: min(92%, 560px); pointer-events: none; text-align: center; }
+.sn-prompt { margin: 0; padding: 5px 12px; border-radius: 8px; background: #000a; font-weight: 700; color: #fff3d6; font-size: .95rem; }
+.sn-prompt:empty { display: none; }
+.sn-prompt.locked { color: #f0a58f; }
+.sn-bar { width: 220px; height: 6px; border-radius: 4px; background: #fff2; overflow: hidden; }
+.sn-bar i { display: block; height: 100%; width: calc(var(--v, 0) * 100%); background: #e6c27e; }
+.sn-status { display: flex; gap: 12px; align-items: center; font-size: .82rem; color: #d8cfbd; text-shadow: 0 1px 2px #000; }
+.sn-stamina { width: 120px; height: 4px; border-radius: 3px; background: #fff2; overflow: hidden; }
+.sn-stamina i { display: block; height: 100%; width: calc(var(--v, 1) * 100%); background: #cfe3d6; transition: width .1s; }
+.sn-stamina.tired i { background: #e0705a; }
+.sn-event { margin: 0; font-size: .85rem; color: #e9e1cf; text-shadow: 0 1px 3px #000; min-height: 1.2em; }
+.sn-slits { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #000 0 26px, transparent 26px 34px), radial-gradient(ellipse at center, transparent 30%, #000 75%); opacity: .93; }
+.sn-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(ellipse at center, transparent 35%, #6a0000cc 100%); }
+.sn-hurt.on { opacity: 1; animation: sn-pulse 1.2s infinite; }
+@keyframes sn-pulse { 50% { opacity: .55; } }
+.sn-screen.shake { animation: sn-shake .5s; }
+@keyframes sn-shake { 20% { transform: translate(8px, -5px); } 40% { transform: translate(-9px, 4px); } 60% { transform: translate(6px, 6px); } 80% { transform: translate(-4px, -3px); } }
+.sn-map { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80%, 640px); height: auto; border-radius: 12px; border: 1px solid #fff2; pointer-events: none; }
+.sn-lock { position: absolute; inset: 0; margin: auto; width: min(90%, 460px); height: fit-content; padding: 18px; border-radius: 14px; border: 1px solid #e6c27e66; background: #000c; color: #f3e6c8; font: 700 1.1rem system-ui; cursor: pointer; }
+.sn-lock small { font-weight: 400; font-size: .78rem; color: #c9bfa9; line-height: 1.6; }
+.sn-result { position: absolute; inset: 0; display: grid; place-items: center; background: #000c; text-align: center; padding: 20px; }
+.sn-result h3 { font-size: clamp(1.6rem, 4vw, 2.6rem); margin: 0 0 8px; }
+.sn-result p { color: #d6ccb8; margin: 0 0 16px; }
+.sn-result[hidden], .sn-map[hidden], .sn-lock[hidden], .sn-slits[hidden], .sn-bar[hidden] { display: none; }
+
+.sn-touch { display: none; }
+@media (pointer: coarse) {
+  .sn-screen { aspect-ratio: auto; height: min(78vh, 560px); }
+  .sn-cross { display: block; }
+  .sn-touch { display: block; position: absolute; inset: 0; pointer-events: none; }
+  .sn-stick { position: absolute; left: 16px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid #fff3; background: #0006; pointer-events: auto; touch-action: none; }
+  .sn-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #fff4; }
+  .sn-look { position: absolute; right: 0; top: 70px; bottom: 90px; width: 55%; pointer-events: auto; touch-action: none; }
+  .sn-touch-buttons { position: absolute; right: 12px; bottom: 16px; display: flex; gap: 8px; pointer-events: auto; }
+  .sn-touch-buttons .btn { min-width: 64px; min-height: 54px; background: #000a; touch-action: none; }
+  .sn-hud-bottom { bottom: 150px; }
+  .sn-goals-box { max-width: 200px; font-size: .75rem; }
+}

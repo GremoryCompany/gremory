@@ -1,4 +1,4 @@
-const CACHE='gremory-v23-20261205-pesadelos';
+const CACHE='gremory-v24-20261206-sanatorio';
 const CORE=[
   '/assets/css/capture.css?v=20261130-pokemon-01',
   '/assets/js/capture.js?v=20261130-pokemon-01',
@@ -8,8 +8,9 @@ const CORE=[
   '/',
   '/index.html',
   '/assets/css/app.css?v=20261031-community-v8',
-  '/assets/js/app.js?v=20261205-pesadelos',
+  '/assets/js/app.js?v=20261206-sanatorio',
   '/assets/css/nightmare.css?v=20261205-01',
+  '/assets/css/sanatorio.css?v=20261206-01',
   '/assets/css/games-library.css?v=20261205-catalogo',
   '/assets/js/games-fx.js?v=20261205-catalogo',
   '/assets/js/community.js?v=20261031-community-v8',

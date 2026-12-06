@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
   <link rel="stylesheet" href="/assets/css/games-library.css?v=20261205-catalogo">
   <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261205-01">
+  <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-01">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
@@ -629,9 +630,9 @@
               <article class="game-library-cover game-library-horror" aria-labelledby="gameLibraryHorrorCover">
                 <img src="/assets/img/games/terror.webp" alt="" width="900" height="600" loading="lazy">
                 <div class="game-library-cover-body">
-                  <p>Terror psicológico</p>
-                  <h3 id="gameLibraryHorrorCover">Jogo de terror</h3>
-                  <span class="game-library-status">Planejado</span>
+                  <p>Terror em primeira pessoa <span aria-hidden="true">·</span> Solo ou 2 a 4</p>
+                  <h3 id="gameLibraryHorrorCover">Sanatório<br>São Lázaro</h3>
+                  <button class="btn primary" type="button" data-open-game="sanatorio">Jogar Sanatório <span aria-hidden="true">›</span></button>
                 </div>
               </article>
             </div>
@@ -707,6 +708,62 @@
                 <p class="nm-event" data-nm="event" role="status"></p>
                 <ul class="nm-team nm-match-team" data-nm="team" aria-label="Estado da equipe"></ul>
                 <p class="nm-keys muted"><kbd>WASD</kbd> ou setas para mover · mouse para mirar e atirar · <kbd>E</kbd> para interagir · <kbd>F</kbd> para lanterna</p>
+              </div>
+            </section>
+
+            <section class="game-library-page sn-view" data-game-page="sanatorio" data-game-category="games" aria-labelledby="sanatorioTitle" hidden>
+              <h2 class="game-library-game-title" id="sanatorioTitle" tabindex="-1">Sanatório São Lázaro</h2>
+              <p class="sn-notice" data-sn="status" role="status"></p>
+              <div class="sn-menu" data-sn="menu">
+                <div class="sn-menu-image" aria-hidden="true"></div>
+                <div class="sn-menu-actions">
+                  <h3>Acorde. Não faça barulho.</h3>
+                  <p>Religue os três geradores, abra a porta principal e fuja do sanatório. O Interno é cego, mas ouve cada passo. Corra só quando precisar e esconda-se nos armários.</p>
+                  <button class="btn primary" data-sn="solo" type="button">Jogar sozinho</button>
+                  <button class="btn" data-sn="create" data-sn-operation type="button">Criar sala co-op (até 4)</button>
+                  <form class="sn-join" data-sn="roomForm">
+                    <label>Código da sala<input data-sn="codeInput" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+                    <button class="btn" data-sn-operation type="submit">Entrar</button>
+                  </form>
+                </div>
+              </div>
+              <div class="panel sn-lobby" data-sn="lobby" hidden>
+                <div class="sn-lobby-head"><div><h3>Sala do Sanatório</h3><code data-sn="roomCode"></code></div><button class="btn" data-sn="copy" data-sn-operation type="button">Copiar convite</button></div>
+                <ul class="sn-team" data-sn="lobbyPlayers" aria-label="Jogadores na sala"></ul>
+                <p class="muted" data-sn="roomMessage"></p>
+                <div class="sn-actions"><button class="btn primary" data-sn="start" data-sn-operation type="button">Iniciar partida</button><button class="btn" data-sn-exit data-sn-operation type="button">Sair da sala</button></div>
+              </div>
+              <div class="sn-stage" data-sn="stage" hidden>
+                <div class="sn-screen" data-sn="screen">
+                  <canvas data-sn="canvas" tabindex="-1" aria-label="Visão em primeira pessoa do sanatório"></canvas>
+                  <div class="sn-slits" data-sn="slits" hidden></div>
+                  <div class="sn-hurt" data-sn="hurt"></div>
+                  <i class="sn-cross" aria-hidden="true"></i>
+                  <div class="sn-hud-top">
+                    <div class="sn-goals-box"><strong data-sn="room"></strong><ul class="sn-goals" data-sn="goals"></ul></div>
+                    <div class="sn-hud-buttons">
+                      <button class="btn" data-sn="mapBtn" type="button">Mapa</button>
+                      <button class="btn" data-sn="sound" type="button" aria-pressed="true">Som ligado</button>
+                      <button class="btn" data-sn="full" type="button">Tela cheia</button>
+                      <button class="btn" data-sn-exit data-sn-operation type="button">Sair</button>
+                    </div>
+                  </div>
+                  <div class="sn-hud-bottom">
+                    <p class="sn-prompt" data-sn="prompt"></p>
+                    <div class="sn-bar" data-sn="bar" hidden><i></i></div>
+                    <div class="sn-status"><span data-sn="item"></span><div class="sn-stamina" data-sn="stamina"><i></i></div></div>
+                    <p class="sn-event" data-sn="event" role="status"></p>
+                  </div>
+                  <canvas class="sn-map" data-sn="map" width="480" height="340" hidden></canvas>
+                  <button class="sn-lock" data-sn="lockHint" type="button" hidden>Clique para jogar<br><small>WASD anda · mouse olha · Shift corre · E segura para interagir · F lanterna · M mapa · Esc solta o mouse</small></button>
+                  <div class="sn-touch" aria-label="Controles por toque">
+                    <button class="sn-stick" data-sn="stick" type="button" aria-label="Andar"><i></i></button>
+                    <div class="sn-look" data-sn="look" aria-label="Arraste para olhar"></div>
+                    <div class="sn-touch-buttons"><button class="btn" data-sn="light" type="button">Luz</button><button class="btn" data-sn="use" type="button">Usar</button><button class="btn primary" data-sn="run" type="button">Correr</button></div>
+                  </div>
+                  <div class="sn-result" data-sn="result" hidden><div><h3 data-sn="resultTitle"></h3><p data-sn="resultStats"></p><button class="btn primary" data-sn-exit data-sn-operation type="button">Voltar ao menu do jogo</button></div></div>
+                </div>
+                <ul class="sn-team sn-match-team" data-sn="team" aria-label="Estado da equipe"></ul>
               </div>
             </section>
 
@@ -1424,7 +1481,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261205-pesadelos"></script>
+  <script type="module" src="/assets/js/app.js?v=20261206-sanatorio"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
