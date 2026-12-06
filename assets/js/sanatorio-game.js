@@ -1,7 +1,7 @@
 // Sanatório São Lázaro — menu, salas co-op, controles em primeira pessoa, HUD e som
 import { ref, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
-import { createSanatorio, predict, roomAt, clearLine, levelOf, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME, DOORS, STAIRS, LEVEL_NAMES } from './sanatorio-engine.js?v=20261206-03';
-import { createSanatorioRenderer } from './sanatorio-render.js?v=20261206-03';
+import { createSanatorio, predict, roomAt, clearLine, levelOf, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME, DOORS, STAIRS, LEVEL_NAMES } from './sanatorio-engine.js?v=20261206-04';
+import { createSanatorioRenderer } from './sanatorio-render.js?v=20261206-04';
 
 // Usa as mesmas salas e regras do Entre Pesadelos; o código começa com "SL" para separar os jogos
 const ROOT = 'nightmareRooms';
@@ -309,10 +309,12 @@ export function mountSanatorio(root, { db, player }) {
     const me = mine(); if (!me) return;
     const g = snap.gens, gDone = id => g[id] >= GENERATORS[id].steps.length;
     const genLine = (id, where) => goalText(gDone(id), `${GENERATORS[id].name} <small>${where} · ${g[id]}/${GENERATORS[id].steps.length}</small>`);
-    $('goals').innerHTML = genLine('g1', 'Casa de Máquinas') + genLine('g2', 'Lavanderia') + genLine('g3', 'Casa de Caldeiras') +
+    const goalsHtml = genLine('g1', 'Casa de Máquinas') + genLine('g2', 'Lavanderia') + genLine('g3', 'Casa de Caldeiras') +
       goalText(snap.circuit || me.item === 'chave', 'Achar a chave do quadro <small>2º andar</small>') +
       goalText(snap.circuit, 'Quadro de emergência <small>Recepção</small>') + goalText(snap.chain, 'Cortar a corrente <small>alicate · subsolo</small>') +
       goalText(snap.barricade >= 1, `Barricada <small>${Math.round(snap.barricade * 100)}%</small>`) + goalText(me.status === 'escaped', 'Sair pelo pátio');
+    // marca o primeiro objetivo pendente (no celular só ele aparece)
+    { const html = goalsHtml.replace('<li class="">', '<li class="next">'); if ($('goals').innerHTML !== html) $('goals').innerHTML = html; }
     { const r = roomAt(me.x, me.y), lv = levelOf(me.x, me.y); $('room').textContent = r ? (r.level ? r.name : `Térreo · ${r.name}`) : LEVEL_NAMES[lv]; }
     $('item').textContent = me.item ? `Na mão: ${ITEMS[me.item]}` : 'Mãos livres';
     $('stamina').style.setProperty('--v', me.stamina.toFixed(3)); $('stamina').classList.toggle('tired', !!me.tired);

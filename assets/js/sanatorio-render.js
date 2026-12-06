@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — visão em primeira pessoa (Three.js)
 import * as T from '../vendor/three/three.module.js';
-import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-03';
+import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-04';
 
 const S = 2;            // metros por ladrilho
 const WALL_H = 3.1;
@@ -481,6 +481,90 @@ export function createSanatorioRenderer(canvas) {
   { const hole = new T.Mesh(new T.PlaneGeometry(1.4, 1.4), new T.MeshBasicMaterial({ color: 0x000000 })); hole.rotation.x = Math.PI / 2; hole.position.set(23.4 * S, WALL_H - .01, 11 * S); scene.add(hole); }
   { const clock = cyl(.2, .05, material(0xd8d2c0, .6), 18 * S, 2.2, 6.04 * S, scene, 24); clock.rotation.x = Math.PI / 2; box(.015, .14, .01, M.dark, 18 * S + .03, 2.24, 6.08 * S, scene).rotation.z = .9; }
   { const cross = new T.Group(); cross.position.set(35.98 * S, 2.1, 25 * S); box(.04, .6, .06, M.wood, 0, 0, 0, cross); box(.04, .06, .34, M.wood, 0, .12, 0, cross); cross.rotation.x = Math.PI; scene.add(cross); }
+  // ---------- janelas com grade, chuva escorrendo e relâmpago ----------
+  const rainTex = canvasTexture(128, (g, s) => {
+    g.fillStyle = '#0b1220'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) { const x = RAND() * s, y = RAND() * s, l = 6 + RAND() * 22; g.strokeStyle = `rgba(170,190,220,${.15 + RAND() * .35})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (RAND() - .5) * 2, y + l); g.stroke(); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(200,215,235,${.2 + RAND() * .3})`; g.beginPath(); g.arc(RAND() * s, RAND() * s, .8 + RAND() * 1.6, 0, 7); g.fill(); }
+  }, [1, 1]);
+  const patchTex = decalTexture((g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(180,200,255,.9)'); gr.addColorStop(1, 'rgba(180,200,255,0)'); g.fillStyle = gr; g.fillRect(w * .15, 0, w * .7, h);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (let i = 1; i < 5; i++) g.fillRect(w * .15 + i * w * .14 - 4, 0, 8, h); g.fillRect(0, h * .45, w, 10);
+  }, 256, 256);
+  const windows = [];
+  function windowAt(x, y, face, { w = 1.15, h = 1.25, bottom = 1.3, bars = 4 } = {}) {
+    const g = new T.Group(); const off = { s: [0, .02], n: [0, -.02], e: [.02, 0], w: [-.02, 0] }[face];
+    g.position.set(x * S + off[0], 0, y * S + off[1]); g.rotation.y = FACING[face]; scene.add(g);
+    const tex = rainTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / .6, h / .6);
+    const glass = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: tex, color: 0x6a7890, emissive: 0x9fb4d8, emissiveMap: tex, emissiveIntensity: .08, roughness: .2 }));
+    glass.position.set(0, bottom + h / 2, .005); g.add(glass);
+    const frame = material(0x2c2620, .8);
+    box(w + .12, .07, .08, frame, 0, bottom - .02, .03, g); box(w + .12, .07, .08, frame, 0, bottom + h + .02, .03, g);
+    box(.07, h, .08, frame, -w / 2 - .02, bottom + h / 2, .03, g); box(.07, h, .08, frame, w / 2 + .02, bottom + h / 2, .03, g);
+    box(w + .2, .05, .18, material(0x55524a, .9), 0, bottom - .06, .08, g); // peitoril
+    for (let i = 1; i <= bars; i++) cyl(.015, h + .05, M.rust, -w / 2 + i * w / (bars + 1), bottom + h / 2, .08, g, 6);
+    box(w, .03, .03, M.rust, 0, bottom + h * .5, .08, g);
+    // mancha de luz no chão que aparece com o relâmpago
+    const patch = new T.Mesh(new T.PlaneGeometry(w * 1.3, 2.2), new T.MeshBasicMaterial({ map: patchTex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+    patch.rotation.x = -Math.PI / 2; patch.position.set(0, .012, 1.25); g.add(patch);
+    windows.push({ glass, tex, patch });
+  }
+  for (const x of [4.6, 8.6, 12.4]) windowAt(x, 3, 's');
+  windowAt(3, 7.4, 'e');
+  for (const x of [28, 32.4]) windowAt(x, 3, 's');
+  windowAt(45, 6.4, 'w');
+  for (const x of [57.6, 64.4]) windowAt(x, 33, 'n', { bottom: 1.6, h: 1.2 });
+  windowAt(73, 20.2, 'w');
+  for (const x of [56.6, 61.6, 66.6]) windowAt(x, 19, 's', { w: .55, h: .4, bottom: 2.2, bars: 3 });
+  for (const x of [27.6, 34.4]) windowAt(x, 31, 'n', { bottom: 1.4 });
+
+  // ---------- mais detalhes ----------
+  // cortinas hospitalares entre os leitos da enfermaria
+  const curtainTex = canvasTexture(128, (g, s) => { g.fillStyle = '#9fb0a2'; g.fillRect(0, 0, s, s); for (let x = 0; x < s; x += 8) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, 0, 3, s); } grime(g, s, 16, 'rgba(70,50,20,.5)', 30); grime(g, s, 5, 'rgba(90,10,5,.6)', 18); });
+  for (const [x, pulled] of [[5.1, 1], [7.1, .55], [9.1, 1], [11.1, .3]]) {
+    const len = 3.6 * pulled, geo = new T.PlaneGeometry(len, 2.1, 24, 1);
+    const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 9) * .06);
+    geo.computeVertexNormals();
+    const c = new T.Mesh(geo, new T.MeshStandardMaterial({ map: curtainTex, side: T.DoubleSide, roughness: 1, transparent: true, opacity: .93 }));
+    c.rotation.y = Math.PI / 2; c.position.set(x * S, 1.5, 3 * S + len / 2); c.castShadow = true; scene.add(c);
+    const rail = cyl(.015, 3.8, M.metal, x * S, 2.6, 3 * S + 1.9, scene, 6); rail.rotation.x = Math.PI / 2;
+  }
+  // criados-mudos com frascos
+  for (const x of [4.85, 8.85]) { const g = new T.Group(); g.position.set(x * S, 0, 3.35 * S); scene.add(g); box(.45, .62, .42, material(0x7b7f74, .6, .3), 0, .31, 0, g);
+    for (let k = 0; k < 3; k++) cyl(.03, .12 + RAND() * .06, material([0x4a2a10, 0x24402a, 0x8a8f90][k], .2, 0, { transparent: true, opacity: .85 }), -.12 + k * .11, .7, (RAND() - .5) * .2, g, 10); }
+  // armário de remédios no posto
+  { const g = new T.Group(); g.position.set(19.2 * S, 1.55, 12.97 * S); g.rotation.y = Math.PI; scene.add(g);
+    box(1.3, 1.3, .3, material(0xbdbcb0, .5, .3), 0, 0, -.15, g);
+    for (let r = 0; r < 3; r++) { box(1.2, .02, .26, M.metal, 0, -.4 + r * .42, -.15, g); for (let k = 0; k < 6; k++) if (RAND() < .75) cyl(.035, .14 + RAND() * .08, material([0x5a3410, 0x2a4a30, 0x9a9a92, 0x6a1a10][k % 4], .25), -.5 + k * .2, -.3 + r * .42, -.15, g, 8); }
+    const door = new T.Mesh(new T.PlaneGeometry(.62, 1.24), new T.MeshStandardMaterial({ color: 0x9fb8b0, transparent: true, opacity: .22, roughness: .05 })); door.position.set(-.32, 0, .01); door.rotation.y = -.9; door.position.x = -.62; g.add(door); }
+  // lâmpadas penduradas que balançam e um tubo quebrado faiscando
+  const swingers = [];
+  for (const [x, y] of [[16, 16.5], [28.5, 16.4], [61, 6], [60.5, 27]]) {
+    const pivot = new T.Group(); pivot.position.set(x * S, WALL_H, y * S); scene.add(pivot);
+    cyl(.006, .7, M.dark, 0, -.35, 0, pivot, 4);
+    const shade = new T.Mesh(new T.ConeGeometry(.2, .18, 16, 1, true), material(0x2f3a33, .6, .4, { side: T.DoubleSide })); shade.position.y = -.78; pivot.add(shade);
+    const bulb = new T.Mesh(new T.SphereGeometry(.05, 10, 8), new T.MeshStandardMaterial({ color: 0x302010, emissive: 0xffd8a0, emissiveIntensity: .2 })); bulb.position.y = -.84; pivot.add(bulb);
+    swingers.push({ pivot, bulb, seed: RAND() * 10 });
+  }
+  const brokenTube = new T.Mesh(new T.BoxGeometry(1.2, .06, .14), new T.MeshStandardMaterial({ color: 0x222222, emissive: 0xe8f0ff, emissiveIntensity: 0 }));
+  brokenTube.position.set(37 * S, WALL_H - .45, 16.2 * S); brokenTube.rotation.z = .6; scene.add(brokenTube);
+  // correntes penduradas na casa de caldeiras
+  for (const [x, y] of [[15.6, 25.2], [16.8, 27.4]]) for (let i = 0; i < 12; i++) { const l = new T.Mesh(new T.TorusGeometry(.05, .014, 6, 10), M.rust); l.position.set(x * S, WALL_H - .06 - i * .085, y * S); l.rotation.y = i % 2 ? Math.PI / 2 : 0; scene.add(l); }
+  // marcas de mão ensanguentadas nas paredes
+  function handprint(x, y, face, h = 1.2, size = .32, rot = 0) {
+    const tex = decalTexture((g, w, hh) => {
+      g.fillStyle = 'rgba(80,4,2,.85)'; g.translate(w / 2, hh / 2); g.rotate(rot);
+      g.beginPath(); g.ellipse(0, 18, 34, 40, 0, 0, 7); g.fill();
+      for (const [fx, len, a] of [[-30, 40, -.5], [-14, 58, -.12], [2, 64, 0], [18, 56, .1], [32, 44, .3]]) { g.save(); g.translate(fx, -14); g.rotate(a); g.fillRect(-6, -len, 12, len); g.beginPath(); g.arc(0, -len, 6, 0, 7); g.fill(); g.restore(); }
+      g.fillRect(-26, 52, 10, 40 + RAND() * 40); g.fillRect(6, 54, 8, 30 + RAND() * 50);
+    }, 256, 256);
+    const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const off = { s: [0, .013], n: [0, -.013], e: [.013, 0], w: [-.013, 0] }[face];
+    m.position.set(x * S + off[0], h, y * S + off[1]); m.rotation.y = FACING[face]; scene.add(m);
+  }
+  for (const [x, y, f, h, r] of [[6.5, 18, 'n', 1.3, .2], [6.8, 18, 'n', 1.05, -.3], [12, 20, 's', 1.4, .1], [44.98, 26, 'w', 1.2, .5], [26, 24.5, 'e', 1.5, -.2],
+    [57.98, 22.5, 'w', .9, .4], [62.98, 21, 'w', 1.6, 0], [72.98, 5.6, 'w', 1.1, .3], [50, 13, 'e', 1.3, -.4], [64.5, 26, 's', 1.4, .2], [22, 12, 'e', 1.2, 0]]) handprint(x, y, f, h, .3, r);
+
   // armários de busca A1..A5 = arm0..arm4
   const lockerOf = { A1: 'arm0', A2: 'arm1', A3: 'arm2', A4: 'arm3', A5: 'arm4' };
 
@@ -540,7 +624,10 @@ export function createSanatorioRenderer(canvas) {
   }
   const lens = new T.Mesh(new T.CircleGeometry(.028, 18), new T.MeshBasicMaterial({ color: 0xfff6dc })); lens.position.set(-.005, .02, -.1735); lens.rotation.y = Math.PI; hand.add(lens);
   // o facho sai da lente e acompanha o balanço da mão
-  hand.add(flashlight); flashlight.position.set(-.005, .02, -.18); flashlight.target.position.set(-.01, .0, -6); hand.add(flashlight.target);
+  // a luz fica na câmera (não some quando a mão esconde) e segue a lente da mão a cada quadro
+  camera.add(flashlight); camera.add(flashlight.target);
+  const lensWorld = new T.Vector3(), aimWorld = new T.Vector3();
+  const faceLight = new T.PointLight(0xffd8c0, 0, 2.2, 2); camera.add(faceLight); faceLight.position.set(0, -.25, -.3);
   const heldItem = new T.Group(); camera.add(heldItem); heldItem.position.set(-.2, -.2, -.36); heldItem.scale.setScalar(.8);
 
   // ---------- jogadores remotos e monstro ----------
@@ -837,6 +924,11 @@ export function createSanatorioRenderer(canvas) {
       mParts.armL.rotation.x = mParts.armR.rotation.x = -1.7; mParts.armL.rotation.z = .5; mParts.armR.rotation.z = -.5;
       mParts.torso.rotation.x = .25; mParts.head.rotation.x = -.15; mParts.jaw.rotation.x = 1.05;
       mParts.head.rotation.z = Math.sin(tNow * 40) * .3;
+      // encaixa o ROSTO bem na frente da câmera
+      monster.updateMatrixWorld(true);
+      const hp = mParts.head.getWorldPosition(new T.Vector3());
+      const want = camera.position.clone().addScaledVector(fwd, .5 + Math.max(0, jump - .9) * 1.5); want.y -= .04;
+      monster.position.add(want.sub(hp));
       camera.rotateZ((Math.random() - .5) * .08); camera.rotateX((Math.random() - .5) * .05);
     }
 
@@ -845,23 +937,33 @@ export function createSanatorioRenderer(canvas) {
     const lit = view.light && me?.status === 'alive' && !me?.hide;
     let intensity = lit ? 26 : 0;
     if (lit && near < 7 && ms.mode !== 'dormant') intensity *= Math.random() < (7 - near) / 18 ? .1 : 1;
-    if (jump > 0) intensity = 30;
+    if (jump > 0) intensity = 5 + Math.random() * 4; // perto do rosto: luz forte demais estoura
     flashlight.intensity = intensity; lens.material.color.set(lit ? 0xfff6dc : 0x333333);
     dust.visible = intensity > 5;
     const dp = dustGeo.attributes.position;
     for (let i = 0; i < dustCount; i++) { dp.array[i * 3] += Math.sin(tNow * .5 + dustSeed[i]) * .0006; dp.array[i * 3 + 1] += Math.cos(tNow * .4 + dustSeed[i] * 2) * .0005; }
     dp.needsUpdate = true;
     hand.visible = me?.status === 'alive' && !me?.hide;
-    hand.position.y = -.17 + (view.bob || 0) * .35; hand.position.x = .17 + (view.sway || 0) * .04;
+    hand.position.y = -.17 + (view.bob || 0) * .35; hand.position.x = Math.min(.17, .2 * camera.aspect * .62) + (view.sway || 0) * .04;
     hand.rotation.z = (view.sway || 0) * .4; hand.rotation.x = .06 + (view.bob || 0) * .3 + (near < 5 && ms.mode === 'hunt' ? (Math.random() - .5) * .03 : 0);
     if ((me?.item || '') !== heldKind) { heldKind = me?.item || ''; heldItem.clear(); if (heldKind) heldItem.add(itemMesh(heldKind)); }
     heldItem.visible = hand.visible;
+    // posiciona o facho na lente da mão (ou no peito, se a mão está escondida)
+    if (hand.visible) {
+      hand.updateMatrix(); lensWorld.set(-.005, .02, -.18).applyMatrix4(hand.matrix); aimWorld.set(-.01, 0, -6).applyMatrix4(hand.matrix);
+      flashlight.position.copy(lensWorld); flashlight.target.position.copy(aimWorld);
+    } else { flashlight.position.set(.1, -.2, 0); flashlight.target.position.set(0, -.05, -5); }
+    faceLight.intensity = jump > 0 ? .35 + Math.random() * .3 : 0;
 
     // relâmpago (pelas janelas do pátio / clima)
     lightningAt -= dt;
     if (lightningAt <= 0) { flash = 1; lightningAt = 10 + Math.random() * 18; draw.onThunder?.(); }
     flash = Math.max(0, flash - dt * 3.5);
     sky.intensity = flash > .6 || (flash > .2 && flash < .35) ? flash * .9 : 0;
+    const strike = flash > .6 || (flash > .2 && flash < .35) ? flash : 0;
+    for (const w of windows) { w.tex.offset.y += dt * .35; w.glass.material.emissiveIntensity = .06 + strike * 3.5; w.patch.material.opacity = strike * .55; }
+    for (const sw of swingers) { sw.pivot.rotation.z = Math.sin(tNow * .9 + sw.seed) * .12; sw.pivot.rotation.x = Math.cos(tNow * .7 + sw.seed) * .06; sw.bulb.material.emissiveIntensity = Math.random() < .02 ? 1.2 : .2; }
+    brokenTube.material.emissiveIntensity = Math.random() < .035 ? 2 + Math.random() * 2 : 0;
     ambient.intensity = me?.status === 'alive' ? .08 : .14;
     renderer.render(scene, camera);
   }

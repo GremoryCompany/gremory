@@ -1,4 +1,4 @@
-const CACHE='gremory-v28-20261206-portas-atmosfera';
+const CACHE='gremory-v29-20261206-janelas';
 const CORE=[
   '/assets/css/capture.css?v=20261130-pokemon-01',
   '/assets/js/capture.js?v=20261130-pokemon-01',
@@ -8,9 +8,9 @@ const CORE=[
   '/',
   '/index.html',
   '/assets/css/app.css?v=20261031-community-v8',
-  '/assets/js/app.js?v=20261206-portas-atmosfera',
+  '/assets/js/app.js?v=20261206-janelas',
   '/assets/css/nightmare.css?v=20261206-atmosfera',
-  '/assets/css/sanatorio.css?v=20261206-03',
+  '/assets/css/sanatorio.css?v=20261206-04',
   '/assets/css/games-library.css?v=20261205-catalogo',
   '/assets/js/games-fx.js?v=20261205-catalogo',
   '/assets/js/community.js?v=20261031-community-v8',
