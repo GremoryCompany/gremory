@@ -202,7 +202,7 @@ function showSanatorioGame(visible){
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261206-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261206-02').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'));
     streetChavesUi.show(state.gameId==='street-chaves');
   }).catch(e=>{console.error(e);streetChavesLoading=null;toast('Não foi possível carregar o Street Chaves. Abra o jogo novamente.')});
