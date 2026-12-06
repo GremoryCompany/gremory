@@ -35,9 +35,23 @@
 .nm-gear { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 0 230px; }
 .nm-gear > * { border: 1px solid #425447; border-radius: 6px; padding: 4px 7px; font-size: .8rem; }
 .nm-gear b { color: #9de0ad; }
+.nm-ammo { color: #f8e4b7; background: #2a281d; font-family: inherit; cursor: pointer; }
+.nm-ammo:hover { background: #413922; }
 .nm-hud .btn { min-height: 35px; font-size: .82rem; }
 .nm-arena { position: relative; isolation: isolate; background: #091412; }
-.nm-arena canvas { display: block; width: 100%; height: clamp(360px, 60vh, 660px); outline: none; cursor: crosshair; touch-action: none; }
+.nm-arena canvas { display: block; width: 100%; height: clamp(392px, 63vh, 720px); outline: none; cursor: crosshair; touch-action: none; }
+.nm-reticle { position: absolute; top: 50%; left: 50%; width: 27px; height: 27px; translate: -50% -50%; pointer-events: none; filter: drop-shadow(0 1px 2px #070b0c); }
+.nm-reticle i { position: absolute; border-radius: 2px; background: #f1ead8; }
+.nm-reticle i:nth-child(1), .nm-reticle i:nth-child(2) { width: 1.5px; height: 7px; left: 13px; }
+.nm-reticle i:nth-child(1) { top: 1px; }
+.nm-reticle i:nth-child(2) { bottom: 1px; }
+.nm-reticle i:nth-child(3), .nm-reticle i:nth-child(4) { width: 7px; height: 1.5px; top: 13px; }
+.nm-reticle i:nth-child(3) { left: 1px; }
+.nm-reticle i:nth-child(4) { right: 1px; }
+.nm-interaction { position: absolute; inset: auto auto 19% 50%; translate: -50% 0; margin: 0; width: max-content; max-width: 76%; pointer-events: none; border: 1px solid #ddc88b6e; border-radius: 8px; padding: 7px 10px; background: #111c1ce6; text-align: center; font-size: .83rem; }
+.nm-interaction:empty { display: none; }
+.nm-aim-prompt { position: absolute; display: grid; place-content: center; justify-items: center; gap: 9px; inset: 0; z-index: 1; background: #0c121a34; }
+.nm-aim-prompt small { color: #f7f0dc; text-shadow: 0 1px 4px #000; }
 .nm-event, .nm-keys { margin: 8px 12px; min-height: 1.2em; }
 .nm-event { color: #f1d1a4; font-size: .88rem; }
 .nm-match-team { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 12px; }
@@ -58,6 +72,7 @@
   .nm-hud { gap: 5px 8px; }
   .nm-gear { flex-basis: 100%; order: 2; }
   .nm-match-team { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nm-interaction { bottom: 26%; }
 }
 @media (max-width: 650px) {
   .nm-menu { min-height: 400px; align-items: end; }

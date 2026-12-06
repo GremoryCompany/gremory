@@ -80,6 +80,7 @@ async function main() {
     if(url.pathname==='/_test-db'){
       const keys=(url.searchParams.get('key')||'').split('/');
       if(keys[0]!=='nightmareRooms'||keys.some(key=>!/^[\w-]+$/.test(key)))return response.writeHead(400).end();
+      if(request.method!=='GET'&&keys.length>2&&!getRoomField(keys.slice(0,2)))return response.writeHead(403).end();
       let result;
       if(request.method==='GET') result=getRoomField(keys);
       else if(request.method==='DELETE'){setRoomField(keys,null);result=true;}
@@ -105,7 +106,7 @@ async function main() {
     ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium');
   let browser;
   try {
-    browser = await chromium.launch({ executablePath, args: ['--mute-audio'] });
+    browser = await chromium.launch({ executablePath, args: ['--mute-audio','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
     const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
     await context.addInitScript(() => localStorage.setItem('gremory:remember', '1'));
     await context.route('**/*', route => {
@@ -181,6 +182,7 @@ async function main() {
     await checkCatalog('minigames');
 
     await tabs.getByRole('button', { name: 'Jogos', exact: true }).click();
+    await page.setViewportSize({width:1280,height:900});
     await gallery('games').getByRole('button', { name: 'Jogar Entre Pesadelos' }).click();
     await checkGame('entre-pesadelos', 'games');
     const nightmare=page.locator('[data-game-page="entre-pesadelos"]');
@@ -197,11 +199,18 @@ async function main() {
     await guest.goto(origin+'/?fixturePlayer=guest&nightmare='+code+'#games/entre-pesadelos');
     const guestGame=guest.locator('[data-game-page="entre-pesadelos"]');
     await guestGame.getByRole('button',{name:'Entrar',exact:true}).waitFor({state:'visible'});
+    await guest.waitForFunction(code=>document.querySelector('[data-nm="codeInput"]').value===code,code);
     assert.equal(await guestGame.getByLabel('Código da sala').inputValue(),code);
     await guestGame.getByRole('button',{name:'Entrar',exact:true}).click();
     await nightmare.getByText('Amiga',{exact:true}).waitFor({state:'visible'});
     await nightmare.getByRole('button',{name:'Iniciar partida'}).click();
-    await guestGame.locator('[data-nm="canvas"]').waitFor({state:'visible'});
+    const desktopCanvas=nightmare.locator('[data-nm="canvas"]');
+    const guestCanvas=guestGame.locator('[data-nm="canvas"]');
+    await guestCanvas.waitFor({state:'visible'});
+    await page.waitForFunction(()=>{const canvas=document.querySelector('[data-nm="canvas"]');return canvas.width>300&&Boolean(canvas.getContext('webgl2'));});
+    assert.equal(await guestCanvas.evaluate(canvas=>canvas.width>300&&Boolean(canvas.getContext('webgl2'))),true);
+    await nightmare.getByRole('button',{name:'Clique para mirar'}).click();
+    await nightmare.locator('[data-nm="aimPrompt"]').waitFor({state:'hidden'});
     assert.equal(await guestGame.getByRole('button',{name:'Atirar',exact:true}).isVisible(),true);
     const gameState=()=>JSON.parse(roomData.nightmareRooms[code].snapshot);
     const initial=gameState().players.find(p=>p.id==='guest').x;
@@ -210,16 +219,25 @@ async function main() {
     await guest.keyboard.up('d');
     await guest.waitForTimeout(150);
     assert.ok(gameState().players.find(p=>p.id==='guest').x > initial+20);
+    const guestBefore=gameState().players.find(p=>p.id==='guest').angle;
+    const arenaBounds=await guestCanvas.boundingBox();
+    await guest.mouse.move(arenaBounds.x+arenaBounds.width*.51,arenaBounds.y+arenaBounds.height*.35);
+    await guest.mouse.down();
+    await guest.mouse.move(arenaBounds.x+arenaBounds.width*.66,arenaBounds.y+arenaBounds.height*.39,{steps:5});
+    await guest.mouse.up();
+    await guest.waitForTimeout(260);
+    assert.ok(Math.abs(gameState().players.find(p=>p.id==='guest').angle-guestBefore)>.15);
     await nightmare.getByText('Onda 1/5',{exact:true}).waitFor({state:'visible'});
     const ammoBefore=gameState().players.find(p=>p.id==='player').ammo;
     await page.keyboard.down('Space'); await page.waitForTimeout(400); await page.keyboard.up('Space');
     await page.waitForTimeout(150);
     assert.ok(gameState().players.find(p=>p.id==='player').ammo<ammoBefore);
-    if(process.env.NIGHTMARE_SCREENSHOT)await page.screenshot({path:process.env.NIGHTMARE_SCREENSHOT});
+    if(process.env.NIGHTMARE_SCREENSHOT)await desktopCanvas.screenshot({path:process.env.NIGHTMARE_SCREENSHOT});
+    await page.evaluate(()=>{if(document.pointerLockElement)document.exitPointerLock();});
     await nightmare.getByRole('button',{name:'Sair da partida'}).click();
     await guestGame.getByText('O anfitrião encerrou a sala.',{exact:true}).waitFor({state:'visible'});
     assert.deepEqual(errors, []);
-    console.log('Catálogos e partida sincronizada de Entre Pesadelos com dois jogadores validados no Chromium.');
+    console.log('Catálogos e FPS 3D de Entre Pesadelos validados com dois jogadores no Chromium.');
   } finally {
     await browser?.close();
     server.close();

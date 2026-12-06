@@ -1,6 +1,11 @@
 export const WIDTH = 1320;
 export const HEIGHT = 880;
 export const WAVES = 5;
+export const WORLD_SCALE = .036;
+export const EYE_HEIGHT = 1.62;
+export const MAX_PITCH = 1.05;
+export const MAGAZINE_SIZE = 10;
+export const RELOAD_DURATION = 1.08;
 export const RESCUE = { x: 653, y: 708, radius: 85 };
 export const OBSTACLES = [
   { x: 70, y: 80, w: 360, h: 196, kind: 'depot' },
@@ -11,25 +16,53 @@ export const OBSTACLES = [
   { x: 764, y: 430, w: 117, h: 57, kind: 'car' },
   { x: 339, y: 444, w: 95, h: 62, kind: 'barrier' },
   { x: 930, y: 327, w: 116, h: 44, kind: 'cargo' },
+  { x: 609, y: 732, w: 88, h: 48, kind: 'van' },
 ];
 export const MONSTERS = {
-  comum: { hp: 2, speed: 88, radius: 15, damage: 11, color: '#aab87a' },
-  bruto: { hp: 7, speed: 57, radius: 24, damage: 25, color: '#d88765' },
-  vulto: { hp: 3, speed: 146, radius: 12, damage: 14, color: '#aad2ff' },
+  comum: { hp: 2, speed: 88, radius: 15, damage: 11, height: 1.91, color: '#839565' },
+  bruto: { hp: 7, speed: 57, radius: 24, damage: 25, height: 2.64, color: '#9e604d' },
+  vulto: { hp: 3, speed: 146, radius: 12, damage: 14, height: 2.26, color: '#6684a1' },
 };
 const GATES = [[35, 365], [665, 36], [1280, 473], [405, 844], [930, 843], [1258, 286]];
 const SUPPLIES = [[134, 382], [277, 318], [1100, 435], [813, 256], [490, 645], [897, 727], [1238, 556], [638, 512]];
 const PLAYER_COLORS = ['#ffd18a', '#89e4d2', '#a9c4ff', '#f6a5c5'];
-const EMPTY_INPUT = { x: 0, y: 0, angle: 0, fire: false, use: false, light: true };
+const EMPTY_INPUT = { x: 0, y: 0, angle: 0, pitch: 0, reload: false, fire: false, use: false, light: true };
 const TAU = Math.PI * 2;
+const AIM_MARKER = 4;
+const YAW_STEPS = 4096;
+const PITCH_STEPS = 512;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = value => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
+// Use the existing numeric angle field for both axes. Older guests send a plain yaw in [-π, π].
+export function packAim(yaw, pitch, reload = false) {
+  const turn = ((finite(yaw) + Math.PI) % TAU + TAU) % TAU;
+  const row = Math.floor(turn / TAU * YAW_STEPS);
+  const column = Math.round((clamp(finite(pitch), -MAX_PITCH, MAX_PITCH) / MAX_PITCH + 1) / 2 * (PITCH_STEPS - 1));
+  return AIM_MARKER + Number(reload === true) + (row * PITCH_STEPS + column) / (YAW_STEPS * PITCH_STEPS);
+}
+
+function unpackAim(value) {
+  const angle = finite(value?.angle);
+  if (angle >= AIM_MARKER && angle < AIM_MARKER + 2) {
+    const reload = angle >= AIM_MARKER + 1;
+    const index = Math.floor((angle - AIM_MARKER - Number(reload)) * YAW_STEPS * PITCH_STEPS);
+    return { angle: Math.floor(index / PITCH_STEPS) / YAW_STEPS * TAU - Math.PI,
+      pitch: (index % PITCH_STEPS / (PITCH_STEPS - 1) * 2 - 1) * MAX_PITCH, reload };
+  }
+  return { angle: angle % TAU, pitch: clamp(finite(value?.pitch), -MAX_PITCH, MAX_PITCH), reload: value?.reload === true };
+}
+
+export function movementFromView(strafe, forward, yaw) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  return { x: cos * forward - sin * strafe, y: sin * forward + cos * strafe };
+}
+
 export function cleanInput(value) {
   const x = clamp(finite(value?.x), -1, 1), y = clamp(finite(value?.y), -1, 1);
   const length = Math.max(1, Math.hypot(x, y));
-  return { x: x / length, y: y / length, angle: finite(value?.angle) % TAU,
+  return { x: x / length, y: y / length, ...unpackAim(value),
     fire: value?.fire === true, use: value?.use === true, light: value?.light !== false };
 }
 
@@ -77,7 +110,7 @@ function flowField(goal, radius) {
 
 function newPlayer(entry, slot) {
   return { id: entry.id, name: entry.name, color: PLAYER_COLORS[slot], x: 592 + slot * 39, y: 628 + (slot % 2) * 26,
-    angle: -Math.PI / 2, hp: 100, ammo: 32, syringes: 1, status: 'alive', light: true,
+    angle: -Math.PI / 2, pitch: 0, hp: 100, ammo: 32, magazine: MAGAZINE_SIZE, reloadTime: 0, syringes: 1, status: 'alive', light: true,
     cooldown: 0, actionCooldown: 0, interact: 0, bleed: 0, rescued: false, carrying: '' };
 }
 
@@ -129,26 +162,42 @@ export function createNightmare(team) {
   }
 
   function shoot(player) {
-    player.ammo--; player.cooldown = .24;
+    player.ammo--; player.magazine--; player.cooldown = .24;
     const aim = { x: Math.cos(player.angle), y: Math.sin(player.angle) };
-    let hit = null, length = 320;
+    const rise = Math.tan(player.pitch) * WORLD_SCALE;
+    let hit = null, length = rise < 0 ? Math.min(320, EYE_HEIGHT / -rise) : 320;
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0) continue;
       const dx = enemy.x - player.x, dy = enemy.y - player.y;
       const along = dx * aim.x + dy * aim.y;
-      if (along < 0 || along > length || Math.abs(dx * aim.y - dy * aim.x) > MONSTERS[enemy.kind].radius + 8) continue;
+      const height = EYE_HEIGHT + along * rise, shape = MONSTERS[enemy.kind];
+      if (along < 0 || along > length || height < .18 || height > shape.height || Math.abs(dx * aim.y - dy * aim.x) > shape.radius + 4) continue;
       if (clearLine(player, enemy)) { hit = enemy; length = along; }
     }
     for (let offset = 17; offset < length; offset += 10) {
       if (blocked(player.x + aim.x * offset, player.y + aim.y * offset, 2)) { length = offset; hit = null; break; }
     }
-    state.shots.push({ id: ++nextId, x: player.x, y: player.y, angle: player.angle, length, ttl: .14 });
+    state.shots.push({ id: ++nextId, owner: player.id, x: player.x, y: player.y, angle: player.angle, pitch: player.pitch, length, ttl: .16 });
     if (!hit) return;
     hit.hp--; hit.hit = .15;
     if (hit.hp === 0) {
       state.kills++;
       if (state.kills % 4 === 0) state.loot.push({ id: ++nextId, kind: 'ammo', x: hit.x, y: hit.y });
     }
+  }
+
+  function stepWeapon(player, input, dt) {
+    const loadable = Math.min(MAGAZINE_SIZE, player.ammo);
+    if (player.reloadTime > 0) {
+      player.reloadTime = Math.max(0, player.reloadTime - dt);
+      if (player.reloadTime === 0) player.magazine = loadable;
+      return;
+    }
+    if (player.magazine < loadable && (input.reload || player.magazine === 0)) {
+      player.reloadTime = RELOAD_DURATION;
+      return;
+    }
+    if (input.fire && player.cooldown <= 0 && player.magazine > 0 && state.phase === 'wave') shoot(player);
   }
 
   function interact(player, dt) {
@@ -198,11 +247,15 @@ export function createNightmare(team) {
     state.phase = state.round >= WAVES ? 'won' : 'intermission';
     state.timer = 12;
     for (const p of state.players) {
-      if (p.rescued) Object.assign(p, { x: RESCUE.x, y: RESCUE.y - 55, status: 'alive', hp: 60, ammo: 25, syringes: 0, rescued: false });
+      if (p.rescued) restoreRescued(p);
       if (p.status === 'alive') { p.hp = Math.min(100, p.hp + 14); p.ammo = Math.min(72, p.ammo + 10); }
     }
     giveSupplies();
     state.event = state.phase === 'won' ? 'A equipe sobreviveu à madrugada.' : 'A onda acabou. Aproveite para recolher suprimentos e reanimar a equipe.';
+  }
+
+  function restoreRescued(player) {
+    Object.assign(player,{x:RESCUE.x,y:RESCUE.y-55,status:'alive',hp:60,ammo:25,magazine:MAGAZINE_SIZE,reloadTime:0,syringes:0,rescued:false});
   }
 
   function step(dt, inputs = new Map(), present = null) {
@@ -214,11 +267,11 @@ export function createNightmare(team) {
       if (present && !present.has(p.id) && p.status !== 'dead') { eliminate(p); continue; }
       if (p.status === 'down') { p.bleed -= dt; if (p.bleed <= 0) eliminate(p); continue; }
       if (p.status !== 'alive') continue;
-      const input = inputs.has(p.id) ? cleanInput(inputs.get(p.id)) : { ...EMPTY_INPUT, light: p.light, angle: p.angle };
-      p.angle = input.angle; p.light = input.light;
+      const input = inputs.has(p.id) ? cleanInput(inputs.get(p.id)) : { ...EMPTY_INPUT, light: p.light, angle: p.angle, pitch: p.pitch };
+      p.angle = input.angle; p.pitch = input.pitch; p.light = input.light;
       move(p, input.x * 184 * dt, input.y * 184 * dt);
       p.cooldown -= dt; p.actionCooldown -= dt;
-      if (input.fire && p.cooldown <= 0 && p.ammo > 0 && state.phase === 'wave') shoot(p);
+      stepWeapon(p,input,dt);
       if (input.use) interact(p, dt); else p.interact = 0;
     }
     const living = state.players.filter(p => p.status === 'alive');
@@ -226,9 +279,7 @@ export function createNightmare(team) {
     if (state.phase !== 'wave') {
       state.timer -= dt;
       if (state.timer <= 0) {
-        if (state.phase === 'intermission') for (const p of state.players.filter(p => p.rescued)) {
-          Object.assign(p, { x: RESCUE.x, y: RESCUE.y - 55, status: 'alive', hp: 60, ammo: 25, syringes: 0, rescued: false });
-        }
+        if (state.phase === 'intermission') for (const p of state.players.filter(p => p.rescued)) restoreRescued(p);
         startWave();
       }
       return;
