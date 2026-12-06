@@ -4,13 +4,15 @@ import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
 import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js';
 
 const H = 320;
-// Teclas do jogo original para o jogador 1 (setas, Z X C V). O jogador 2 usava joystick;
-// aqui ele também pode jogar no teclado com W A S D + Y U H J.
+// Teclas: em 2 jogadores, J1 usa W A S D + F G R T (ou Z X C V, as do jogo original) e J2 usa as
+// setas + K L I O (ou 1 2 4 5 do teclado numérico). No modo solo, todas essas teclas controlam o J1
+// e a CPU nunca recebe teclado.
 const KEYS = [
-  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], lp: ['KeyZ'], lk: ['KeyX'], hp: ['KeyC'], hk: ['KeyV'] },
-  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['KeyY'], lk: ['KeyU'], hp: ['KeyH'], hk: ['KeyJ'] },
+  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], lp: ['KeyF', 'KeyZ'], lk: ['KeyG', 'KeyX'], hp: ['KeyR', 'KeyC'], hk: ['KeyT', 'KeyV'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], lp: ['KeyK', 'Numpad1'], lk: ['KeyL', 'Numpad2'], hp: ['KeyI', 'Numpad4'], hk: ['KeyO', 'Numpad5'] },
 ];
-const GAME_KEYS = new Set([...KEYS.flatMap(k => Object.values(k).flat()), 'KeyP', 'KeyG', 'Digit1', 'Digit2', 'Digit5', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'Space', 'Enter', 'Escape']);
+const SOLO_KEYS = Object.fromEntries(Object.keys(KEYS[0]).map(k => [k, [...KEYS[0][k], ...KEYS[1][k]]]));
+const GAME_KEYS = new Set([...KEYS.flatMap(k => Object.values(k).flat()), 'KeyM', 'Backspace', 'Digit1', 'Digit2', 'Digit5', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'Space', 'Enter', 'Escape']);
 const BTN_LABEL = { lp: 'Soco fraco', lk: 'Chute fraco', hp: 'Soco forte', hk: 'Chute forte' };
 const CMD_TEXT = { B: '↓', D: '→', E: '←', C: '↑', Y: '←(segure)', P: ' + Soco', K: ' + Chute', '?': ' + qualquer botão' };
 export function commandText(c) {
@@ -51,9 +53,10 @@ export function mountStreetChaves(root) {
       el('label', { class: 'sc-level' }, 'Dificuldade da CPU ', levelSel),
       el('details', { class: 'sc-help' },
         el('summary', { text: 'Teclas' }),
-        el('p', {}, el('b', { text: 'Jogador 1: ' }), 'setas movem · Z soco fraco · X chute fraco · C soco forte · V chute forte'),
-        el('p', {}, el('b', { text: 'Jogador 2: ' }), 'W A S D movem · Y soco fraco · U chute fraco · H soco forte · J chute forte (ou um controle/joystick)'),
-        el('p', { text: 'P pausa · G mostra os golpes · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
+        el('p', {}, el('b', { text: 'Contra a CPU: ' }), 'W A S D ou setas movem · F/Z/K soco fraco · G/X/L chute fraco · R/C/I soco forte · T/V/O chute forte'),
+        el('p', {}, el('b', { text: '2 jogadores — J1 (esquerda): ' }), 'W A S D movem · F soco fraco · G chute fraco · R soco forte · T chute forte (Z X C V também)'),
+        el('p', {}, el('b', { text: '2 jogadores — J2 (direita): ' }), 'setas movem · K soco fraco · L chute fraco · I soco forte · O chute forte (ou 1 2 4 5 do teclado numérico, ou um controle)'),
+        el('p', { text: 'Esc pausa · M mostra os golpes · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
     ));
 
   // seleção
@@ -70,8 +73,8 @@ export function mountStreetChaves(root) {
   const overlay = el('div', { class: 'sc-overlay', hidden: '' });
   screen.append(canvas, overlay);
   const bar = el('div', { class: 'sc-bar' });
-  const pauseBtn = el('button', { class: 'btn', type: 'button', text: 'Pausar (P)' });
-  const movesBtn = el('button', { class: 'btn', type: 'button', text: 'Golpes (G)' });
+  const pauseBtn = el('button', { class: 'btn', type: 'button', text: 'Pausar (Esc)' });
+  const movesBtn = el('button', { class: 'btn', type: 'button', text: 'Golpes (M)' });
   const soundBtn = el('button', { class: 'btn', type: 'button', 'aria-pressed': 'true', text: 'Som ligado' });
   const fullBtn = el('button', { class: 'btn', type: 'button', text: 'Tela cheia' });
   const quitBtn = el('button', { class: 'btn', type: 'button', text: 'Sair da luta' });
@@ -194,8 +197,8 @@ export function mountStreetChaves(root) {
     const who = picks[0] == null ? 1 : 2;
     selTitle.textContent = mode === 'versus' ? `Selecione seu lutador — Jogador ${who}` : 'Selecione seu lutador';
     selHint.textContent = mode === 'versus'
-      ? 'Jogador 1: setas + Z · Jogador 2: W A S D + Y · ou toque no rosto.'
-      : 'Setas para escolher e Z para confirmar, ou toque no rosto.';
+      ? 'Jogador 1: W A S D + F · Jogador 2: setas + K · ou toque no rosto.'
+      : 'Setas ou W A S D para escolher, Z ou F para confirmar, ou toque no rosto.';
     grid.querySelectorAll('.sc-pick').forEach((b, i) => {
       b.classList.toggle('c1', cursor[0] === i && picks[0] == null);
       b.classList.toggle('c2', mode === 'versus' && cursor[1] === i && picks[0] != null && picks[1] == null);
@@ -365,7 +368,10 @@ export function mountStreetChaves(root) {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     return [0, 1].map(s => {
       const inp = {};
-      for (const [k, codes] of Object.entries(KEYS[s])) inp[k] = codes.some(c => keys.has(c)) || !!touchState[s][k];
+      // a CPU (J2 no modo solo) nunca lê teclado nem toque
+      if (match?.cpu?.[s] || (mode === 'solo' && s === 1)) return inp;
+      const map = mode === 'solo' ? SOLO_KEYS : KEYS[s];
+      for (const [k, codes] of Object.entries(map)) inp[k] = codes.some(c => keys.has(c)) || !!touchState[s][k];
       // controle: no modo solo o primeiro controle é do jogador 1; em 2 jogadores, controle 1 = J1? o J2 usava joystick no original
       const gp = mode === 'versus' ? pads[pads.length > 1 ? s : 1 - s] ?? (s === 1 ? pads[0] : null) : (s === 0 ? pads[0] : null);
       if (gp) {
@@ -386,7 +392,7 @@ export function mountStreetChaves(root) {
     if (selectActive && down) {
       for (const s of [0, 1]) {
         if (s === 1 && mode !== 'versus') continue;
-        const k = KEYS[s];
+        const k = mode === 'solo' ? SOLO_KEYS : KEYS[s];
         const active = picks[0] == null ? 0 : (mode === 'versus' ? 1 : -1);
         if (active !== s) continue;
         for (const d of ['left', 'right', 'up', 'down']) if (k[d].includes(e.code)) { e.preventDefault(); moveCursor(s, d); return; }
@@ -403,8 +409,8 @@ export function mountStreetChaves(root) {
     if (down) {
       ensureAudio();
       if (!e.repeat) {
-        if (e.code === 'KeyP' || e.code === 'Escape') { if (match.phase !== 'over') { paused = !paused; showMoves = false; renderOverlay(); } }
-        if (e.code === 'KeyG') { if (match.phase !== 'over') { showMoves = !showMoves; paused = showMoves; renderOverlay(); } }
+        if (e.code === 'Escape' || e.code === 'Backspace') { if (match.phase !== 'over') { paused = !paused; showMoves = false; renderOverlay(); } }
+        if (e.code === 'KeyM') { if (match.phase !== 'over') { showMoves = !showMoves; paused = showMoves; renderOverlay(); } }
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') speed = Math.max(0.5, +(speed - 0.25).toFixed(2));
         if (e.code === 'Equal' || e.code === 'NumpadAdd') speed = Math.min(2, +(speed + 0.25).toFixed(2));
         if ((e.code === 'Digit2' || e.code === 'Digit1') && mode === 'solo' && e.code === 'Digit2' && match.phase !== 'over') {
@@ -509,6 +515,12 @@ export function mountStreetChaves(root) {
     // quem atacou por último fica na frente
     const order = [...m.players].sort((p, q) => (p.state === 'attack' || p.state === 'special') - (q.state === 'attack' || q.state === 'special'));
     for (const p of order) drawFrame(p, ready['f' + p.def.id]);
+    // marcador de quem é quem (continua certo quando um pula por cima do outro)
+    for (const p of m.players) {
+      const top = p.meta?.frames?.[p.frame]?.top ?? -120;
+      const tag = p.side === 0 ? 'J1' : (m.cpu[1] ? 'CPU' : 'J2');
+      text(tag, Math.round(p.x), Math.max(54, FLOOR - p.y + top - 10), { size: 10, color: p.side === 0 ? '#7cc1ff' : '#ff8a8a' });
+    }
     for (const pr of m.projectiles) {
       const keyN = pr.e[Math.floor(pr.t / 4) % pr.e.length];
       if (pr.pillar) drawEffect(effName(keyN), pr.x, FLOOR, { scale: 1.3, anchor: 'bottom', flip: pr.vx < 0 });
