@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — menu, salas co-op, controles em primeira pessoa, HUD e som
 import { ref, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
-import { createSanatorio, predict, roomAt, clearLine, GENERATORS, ITEMS, W, H, FLOOR, ROOMS, GAME } from './sanatorio-engine.js';
+import { createSanatorio, predict, roomAt, clearLine, GENERATORS, ITEMS, NOTES, W, H, FLOOR, ROOMS, GAME } from './sanatorio-engine.js';
 import { createSanatorioRenderer } from './sanatorio-render.js';
 
 // Usa as mesmas salas e regras do Entre Pesadelos; o código começa com "SL" para separar os jogos
@@ -29,7 +29,7 @@ export function mountSanatorio(root, { db, player }) {
   let frame = 0, interval = 0, inputInterval = 0, simAt = 0, sentAt = 0, writing = false, finalSaved = false;
   let yaw = -Math.PI / 2, pitch = 0, light = true, touchRun = false, touchUse = false, stick = null, look = null;
   const view = { x: 6, y: 7, bob: 0, sway: 0, step: 0 };
-  let lastFrame = 0, lastFx = 0, lastStatus = '', startedAt = 0;
+  let lastFrame = 0, lastFx = 0, lastStatus = '', startedAt = 0, doneAt = 0;
 
   function notice(text) { $('status').textContent = text; }
   function locked(value) {
@@ -72,7 +72,8 @@ export function mountSanatorio(root, { db, player }) {
   }
 
   // ---------------- som (WebAudio procedural) ----------------
-  let audio = null, soundOn = true, master = null, noiseBuffer = null, ambience = null, humGain = null, nextMonsterStep = 0, nextHeart = 0;
+  let audio = null, soundOn = true, master = null, noiseBuffer = null, ambience = null, humGain = null, nextMonsterStep = 0, nextHeart = 0, nextBox = 0, boxNote = 0, nextBreath = 0;
+  const MELODY = [1568, 1319, 1175, 1319, 1568, 1760, 1568, 1175, 1047, 1175, 1319, 988];
   function initAudio() {
     if (audio) { audio.resume().catch(() => {}); return; }
     try {
@@ -131,6 +132,18 @@ export function mountSanatorio(root, { db, player }) {
       tone({ freq: 62, to: 40, dur: .12, vol: v }); tone({ freq: 58, to: 38, dur: .12, vol: v * .8, delay: .18 });
       nextHeart = now + Math.max(.38, .5 + d * .09);
     }
+    // respiração dele bem perto
+    if (m.mode !== 'dormant' && d < 4.5 && now > nextBreath) {
+      burst({ freq: 700, type: 'bandpass', q: .8, dur: .9, vol: (1 - d / 4.5) * .22, pan }); nextBreath = now + 1.6 + Math.random();
+    }
+    // caixinha de música da Enfermeira
+    if (snap.nurse && now > nextBox) {
+      const r = relative(snap.nurse.x, snap.nurse.y), v = Math.max(.05, 1 - r.d / 14) * (snap.nurse.phase === 'here' ? .16 : .11);
+      const f = MELODY[boxNote++ % MELODY.length] * (1 + (Math.random() - .5) * .012);
+      tone({ freq: f, to: f * .995, type: 'triangle', dur: .55, vol: v, pan: r.pan }); tone({ freq: f * 2, to: f * 2, dur: .25, vol: v * .25, pan: r.pan });
+      nextBox = now + (snap.nurse.phase === 'here' ? .42 : .34);
+    }
+    if (!snap.nurse) boxNote = 0;
     // gerador mais próximo funcionando
     let hum = 0;
     for (const [id, g] of Object.entries(GENERATORS)) if (snap.gens[id] >= g.steps.length) hum = Math.max(hum, Math.max(0, 1 - Math.hypot(g.x - view.x, g.y - view.y) / 12));
@@ -146,7 +159,10 @@ export function mountSanatorio(root, { db, player }) {
     const { d, pan } = relative(fx.x, fx.y);
     const v = Math.max(.15, 1 - d / 20);
     switch (fx.type) {
-      case 'caught': burst({ freq: 2400, type: 'highpass', dur: .7, vol: .5 * v, pan }); tone({ freq: 380, to: 90, type: 'sawtooth', dur: .9, vol: .18 * v, pan }); break;
+      case 'caught':
+        if (fx.who === mine()?.id) { burst({ freq: 1500, type: 'highpass', dur: 1.2, vol: .9 }); tone({ freq: 160, to: 55, type: 'sawtooth', dur: 1.2, vol: .4 }); tone({ freq: 620, to: 1900, type: 'square', dur: .8, vol: .12 }); }
+        else { burst({ freq: 2400, type: 'highpass', dur: .7, vol: .5 * v, pan }); tone({ freq: 380, to: 90, type: 'sawtooth', dur: .9, vol: .18 * v, pan }); }
+        break;
       case 'hunt': tone({ freq: 90, to: 60, type: 'sawtooth', dur: 1.1, vol: .16 * v, pan }); burst({ freq: 300, dur: .9, vol: .25 * v, pan }); break;
       case 'wake': tone({ freq: 70, to: 45, type: 'sawtooth', dur: 2, vol: .12, pan }); break;
       case 'gen': tone({ freq: 40, to: 70, type: 'sawtooth', dur: 1.6, vol: .2 * v, pan }); burst({ freq: 150, dur: 1.2, vol: .3 * v, pan }); break;
@@ -158,6 +174,15 @@ export function mountSanatorio(root, { db, player }) {
       case 'revive': tone({ freq: 440, to: 660, dur: .3, vol: .08 }); break;
       case 'escape': tone({ freq: 523, to: 784, dur: .5, vol: .1 }); break;
       case 'dead': tone({ freq: 200, to: 60, dur: 1.2, vol: .12 }); break;
+      case 'nurseScream': burst({ freq: 3200, type: 'highpass', dur: 1.3, vol: .5, pan }); tone({ freq: 880, to: 1500, type: 'sawtooth', dur: 1.2, vol: .12, pan }); tone({ freq: 1320, to: 2100, type: 'square', dur: 1, vol: .05, pan }); break;
+      case 'nurseGone': tone({ freq: 1047, to: 520, type: 'triangle', dur: 1.4, vol: .05, pan }); break;
+      case 'scare':
+        if (fx.kind === 'slam') { burst({ freq: 180, dur: .5, vol: .55 * v, pan }); burst({ freq: 1800, type: 'bandpass', q: 2, dur: .12, vol: .3 * v, pan }); }
+        else if (fx.kind === 'whisper') { for (let i = 0; i < 6; i++) burst({ freq: 2500 + Math.random() * 1500, type: 'bandpass', q: 6, dur: .25 + Math.random() * .2, vol: .09, pan, delay: i * .22 }); }
+        else if (fx.kind === 'run') { for (let i = 0; i < 5; i++) burst({ freq: 300, dur: .09, vol: .35 * v, pan: pan + (i - 2) * .2, delay: i * .12 }); tone({ freq: 70, to: 40, type: 'sawtooth', dur: .7, vol: .1 }); }
+        else if (fx.kind === 'blackout') { tone({ freq: 120, to: 30, type: 'square', dur: .5, vol: .06 }); burst({ freq: 4000, type: 'highpass', dur: .06, vol: .2 }); }
+        else if (fx.kind === 'cry') { tone({ freq: 620, to: 420, type: 'sine', dur: 1.8, vol: .07 * v, pan }); tone({ freq: 640, to: 450, type: 'triangle', dur: 1.6, vol: .04 * v, pan, delay: 1.9 }); }
+        break;
     }
   }
 
@@ -222,12 +247,17 @@ export function mountSanatorio(root, { db, player }) {
     $('bar').style.setProperty('--v', String(me.progress || 0)); $('bar').hidden = !(me.progress > 0);
     if ($('event').textContent !== snap.event) $('event').textContent = snap.event;
     $('slits').hidden = !me.hide;
+    const note = NOTES.find(n => n.id === me.note);
+    $('note').hidden = !note;
+    if (note && $('noteTitle').textContent !== note.title) { $('noteTitle').textContent = note.title; $('noteText').textContent = note.text; }
     $('hurt').classList.toggle('on', me.status === 'down');
     listPlayers($('team'), snap.players);
     for (const fx of snap.fx) if (fx.id > lastFx) { lastFx = fx.id; playFx(fx); if (fx.type === 'caught' && fx.who === me.id) shake(); }
     if (me.status !== lastStatus) { lastStatus = me.status; if (me.status !== 'alive') document.exitPointerLock?.(); }
-    $('result').hidden = !DONE.has(snap.phase);
-    if (DONE.has(snap.phase)) {
+    if (DONE.has(snap.phase) && !doneAt) { doneAt = performance.now(); setTimeout(() => { if (snapshot) syncHud(snapshot); }, 1900); }
+    const showResult = DONE.has(snap.phase) && performance.now() - doneAt > 1800;
+    $('result').hidden = !showResult;
+    if (showResult) {
       const out = snap.players.filter(p => p.status === 'escaped').map(p => p.name);
       $('resultTitle').textContent = snap.phase === 'escaped' ? (me.status === 'escaped' ? 'Você escapou' : 'A equipe escapou') : 'O sanatório venceu';
       const time = Math.round(snap.clock), mm = Math.floor(time / 60), ss = String(time % 60).padStart(2, '0');
@@ -255,7 +285,7 @@ export function mountSanatorio(root, { db, player }) {
     const fresh = !snapshot;
     snapshot = next;
     if (fresh) {
-      lastFx = 0; lastStatus = ''; notice(''); startedAt = performance.now();
+      lastFx = 0; lastStatus = ''; doneAt = 0; notice(''); startedAt = performance.now();
       const me = mine(); if (me) { view.x = me.x; view.y = me.y; yaw = me.a; pitch = 0; }
       renderer ||= createSanatorioRenderer(canvas);
       renderer.draw.onThunder = () => { burst({ freq: 140, dur: 2.6, vol: .45 }); burst({ freq: 900, dur: .4, vol: .15 }); };

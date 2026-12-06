@@ -59,7 +59,11 @@
 .sn-result { position: absolute; inset: 0; display: grid; place-items: center; background: #000c; text-align: center; padding: 20px; }
 .sn-result h3 { font-size: clamp(1.6rem, 4vw, 2.6rem); margin: 0 0 8px; }
 .sn-result p { color: #d6ccb8; margin: 0 0 16px; }
-.sn-result[hidden], .sn-map[hidden], .sn-lock[hidden], .sn-slits[hidden], .sn-bar[hidden] { display: none; }
+.sn-note { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%) rotate(-1.5deg); width: min(82%, 380px); padding: 18px 20px 14px; background: #e9dfc4; color: #2a2118; border-radius: 3px; box-shadow: 0 10px 40px #000c; font-family: 'Courier New', monospace; pointer-events: none; }
+.sn-note h4 { margin: 0 0 8px; font-size: 1rem; text-decoration: underline; }
+.sn-note p { margin: 0 0 10px; line-height: 1.5; font-size: .92rem; }
+.sn-note small { color: #6a5a44; }
+.sn-note[hidden], .sn-result[hidden], .sn-map[hidden], .sn-lock[hidden], .sn-slits[hidden], .sn-bar[hidden] { display: none; }
 
 .sn-touch { display: none; }
 @media (pointer: coarse) {
