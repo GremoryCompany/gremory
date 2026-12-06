@@ -113,3 +113,81 @@ test('Firebase keeps the game in code-keyed rooms with distinct host, seat, and 
   assert.match(game.snapshot['.write'], /child\('meta\/host'\)\.val\(\) === auth\.uid/);
   assert.match(game['.read'], /\$code\.matches/);
 });
+
+test('Extended controls stay inside the room angle bounds and survive serialization', async () => {
+  const {packAim,cleanInput}=await engine;
+  const actions={swap:true,jump:true,sprint:true,adrenaline:true,bandage:true,kit:true};
+  const angle=JSON.parse(JSON.stringify(packAim(-1.2,.33,true,actions)));
+  assert.ok(angle>=-7&&angle<-6);
+  const controls=cleanInput({angle});
+  assert.ok(Math.abs(controls.angle+1.2)<.002);
+  assert.ok(Math.abs(controls.pitch-.33)<.005);
+  for (const action of [...Object.keys(actions),'reload']) assert.equal(controls[action],true);
+});
+
+test('Sprint drains stamina, jumping moves the eye up, and swapping preserves the previous magazine', async () => {
+  const {createNightmare}=await engine;
+  const match=createNightmare(team), [host]=match.state.players;
+  const command=actions=>new Map([[host.id,actions]]);
+  const start=host.x;
+  advance(match,.2,command({x:1,sprint:true,jump:true}));
+  assert.ok(host.x-start>42&&host.jumpHeight>.5&&host.stamina<1);
+  host.magazine=4;
+  advance(match,.54,command({swap:true}));
+  assert.equal(host.weapon,'shotgun');
+  advance(match,.05);advance(match,.4,command({swap:true}));
+  assert.equal(host.weapon,'carbine');
+  advance(match,.05);advance(match,.4,command({swap:true}));
+  assert.equal(host.weapon,'pistol');
+  assert.equal(host.magazine,4);
+});
+
+test('Adrenaline can revive the last survivor, boost movement, and coexist with medical supplies', async () => {
+  const {createNightmare}=await engine;
+  const match=createNightmare(team.slice(0,1)), [host]=match.state.players;
+  const command=actions=>new Map([[host.id,actions]]);
+  Object.assign(host,{hp:0,status:'down',bleed:20,syringes:2});
+  advance(match,.14);
+  assert.notEqual(match.state.phase,'lost');
+  advance(match,.05,command({adrenaline:true}));
+  assert.equal(host.status,'alive');
+  assert.equal(host.hp,33);
+  advance(match,.9);
+  advance(match,.05,command({adrenaline:true}));
+  assert.ok(host.boost>5&&host.syringes===0);
+  advance(match,.9);
+  advance(match,.05,command({bandage:true}));
+  assert.equal(host.hp,57);
+  advance(match,.9);
+  advance(match,.05,command({kit:true}));
+  assert.equal(host.hp,100);
+  assert.equal(host.kits,0);
+});
+
+test('The heavy attack gives a warning, can be dodged, and sweeps two nearby survivors', async () => {
+  const {createNightmare}=await engine;
+  const match=createNightmare(team), [host,guest]=match.state.players;
+  const brute={id:99,kind:'bruto',x:660,y:536,hp:7,cooldown:0,windup:0,hit:0};
+  Object.assign(match.state,{phase:'wave',queued:1,nextSpawn:500,enemies:[brute]});
+  Object.assign(host,{x:660,y:571});Object.assign(guest,{x:678,y:574});
+  advance(match,.12);
+  assert.ok(brute.windup>0);
+  assert.equal(host.hp,100);
+  advance(match,.25,new Map([[host.id,{x:-1}],[guest.id,{x:1}]]));
+  advance(match,.55);
+  assert.equal(host.hp,100);
+  assert.equal(guest.hp,100);
+  Object.assign(host,{x:660,y:570});Object.assign(guest,{x:677,y:570});
+  advance(match,2);
+  assert.equal(host.hp,75);
+  assert.equal(guest.hp,75);
+});
+
+test('Checkpoint has a walkable entrance and physical walls', async () => {
+  const {CHECKPOINT,move,clearLine}=await engine;
+  const visitor={x:CHECKPOINT.door,y:CHECKPOINT.y-25};
+  for(let i=0;i<6;i++)move(visitor,0,12);
+  assert.ok(visitor.y>CHECKPOINT.y+25);
+  assert.equal(clearLine({x:120,y:575},{x:120,y:641}),false);
+  assert.equal(clearLine({x:CHECKPOINT.door,y:575},visitor),true);
+});

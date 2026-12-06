@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/css/polish.css?v=20261201-p04">
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
   <link rel="stylesheet" href="/assets/css/games-library.css?v=20261205-catalogo">
-  <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-fps">
+  <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-atmosfera">
   <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-02">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
@@ -693,24 +693,36 @@
               <div class="nm-stage" data-nm="stage" hidden>
                 <div class="nm-hud">
                   <div><strong data-nm="wave"></strong><small data-nm="remaining"></small></div>
-                  <div class="nm-gear"><b data-nm="health"></b><button class="nm-ammo" data-nm="ammo" type="button" aria-label="Recarregar arma"></button><span data-nm="syringes"></span><span data-nm="badge" hidden>Crachá</span></div>
+                  <div class="nm-gear">
+                    <b data-nm="health"></b><progress data-nm="stamina" value="1" max="1" aria-label="Fôlego"></progress>
+                    <button class="nm-ammo" data-nm="swap" type="button" aria-label="Trocar de arma" title="Trocar arma (Q)">Pistola</button>
+                    <button class="nm-ammo" data-nm="ammo" type="button" aria-label="Recarregar arma" title="Recarregar (R)"></button>
+                    <button class="nm-med" data-nm="syringes" type="button" title="Usar adrenalina (X)"></button>
+                    <button class="nm-med" data-nm="bandage" type="button" title="Usar bandagem (C)"></button>
+                    <button class="nm-med" data-nm="kit" type="button" title="Usar kit médico (V)"></button>
+                    <span data-nm="badge" hidden>Crachá</span>
+                  </div>
                   <button class="btn" data-nm="sound" type="button" aria-pressed="false">Som desligado</button>
                   <button class="btn" data-nm-exit data-nm-operation type="button">Sair da partida</button>
                 </div>
                 <div class="nm-arena">
                   <canvas data-nm="canvas" tabindex="-1" aria-label="Arena 3D do Posto de Resgate em primeira pessoa"></canvas>
-                  <span class="nm-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <span class="nm-reticle" data-nm="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                   <p class="nm-interaction" data-nm="interaction"></p>
                   <div class="nm-aim-prompt" data-nm="aimPrompt" hidden><button class="btn primary" data-nm="aim" type="button">Clique para mirar</button><small>Esc libera o mouse</small></div>
                   <div class="nm-touch" aria-label="Controles por toque">
-                    <button class="nm-stick" data-nm="stick" type="button" aria-label="Mover"><i></i></button>
-                    <div><button class="btn" data-nm="light" type="button">Lanterna</button><button class="btn" data-nm="use" type="button">Interagir</button><button class="btn primary" data-nm="fire" type="button">Atirar</button></div>
+                    <div class="nm-touch-move"><button class="btn" data-nm="sprint" type="button">Correr</button><button class="nm-stick" data-nm="stick" type="button" aria-label="Mover"><i></i></button></div>
+                    <div class="nm-touch-actions">
+                      <button class="btn" data-nm="light" type="button">Lanterna</button><button class="btn" data-nm="use" type="button">Interagir</button>
+                      <button class="btn" data-nm="aimTouch" type="button">Mirar</button><button class="btn" data-nm="jump" type="button">Pular</button>
+                      <button class="btn primary" data-nm="fire" type="button">Atirar</button>
+                    </div>
                   </div>
                   <div class="nm-result" data-nm="result" hidden><div><h3 data-nm="resultTitle"></h3><p data-nm="resultStats"></p><button class="btn primary" data-nm-exit data-nm-operation type="button">Voltar ao menu do jogo</button></div></div>
                 </div>
                 <p class="nm-event" data-nm="event" role="status"></p>
                 <ul class="nm-team nm-match-team" data-nm="team" aria-label="Estado da equipe"></ul>
-                <p class="nm-keys muted"><kbd>WASD</kbd> ou setas para mover · mouse para mirar · clique ou <kbd>Espaço</kbd> para atirar · <kbd>R</kbd> para recarregar · <kbd>E</kbd> para interagir · <kbd>F</kbd> para lanterna</p>
+                <p class="nm-keys muted"><kbd>WASD</kbd> mover · <kbd>Shift</kbd> correr · <kbd>Espaço</kbd> pular · clique para atirar · botão direito para mirar · <kbd>R</kbd> recarregar · <kbd>Q</kbd> trocar arma · <kbd>E</kbd> interagir · <kbd>F</kbd> lanterna · <kbd>X</kbd> adrenalina · <kbd>C</kbd> bandagem · <kbd>V</kbd> kit</p>
               </div>
             </section>
 
@@ -1485,7 +1497,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261206-pesadelos-fps"></script>
+  <script type="module" src="/assets/js/app.js?v=20261206-pesadelos-atmosfera"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>

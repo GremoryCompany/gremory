@@ -1,4 +1,4 @@
-const CACHE='gremory-v26-20261206-pesadelos-fps';
+const CACHE='gremory-v27-20261206-pesadelos-atmosfera';
 const CORE=[
   '/assets/css/capture.css?v=20261130-pokemon-01',
   '/assets/js/capture.js?v=20261130-pokemon-01',
@@ -8,8 +8,8 @@ const CORE=[
   '/',
   '/index.html',
   '/assets/css/app.css?v=20261031-community-v8',
-  '/assets/js/app.js?v=20261206-pesadelos-fps',
-  '/assets/css/nightmare.css?v=20261206-fps',
+  '/assets/js/app.js?v=20261206-pesadelos-atmosfera',
+  '/assets/css/nightmare.css?v=20261206-atmosfera',
   '/assets/css/sanatorio.css?v=20261206-02',
   '/assets/css/games-library.css?v=20261205-catalogo',
   '/assets/js/games-fx.js?v=20261205-catalogo',
