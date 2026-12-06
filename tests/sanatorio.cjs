@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+const engine = import('../assets/js/sanatorio-engine.js');
+const team = [{ id: 'host', name: 'Host' }, { id: 'guest', name: 'Guest' }];
+
+function advance(match, seconds, inputs = new Map()) {
+  for (let i = 0; i < Math.ceil(seconds / .05); i++) match.step(.05, inputs);
+}
+function holdAt(match, p, point, seconds) {
+  p.x = point.x; p.y = point.y;
+  advance(match, seconds, new Map([[p.id, { use: true }]]));
+  advance(match, .1);
+}
+
+test('Sanatório hides each item in exactly one spot of its kind', async () => {
+  const { createSanatorio, SPOTS, ITEMS } = await engine;
+  for (let seed = 1; seed < 30; seed++) {
+    const { debug } = createSanatorio(team, seed);
+    const kinds = Object.values(debug.hidden).sort();
+    assert.deepEqual(kinds, Object.keys(ITEMS).sort());
+    for (const [spot, kind] of Object.entries(debug.hidden)) assert.equal(SPOTS.find(s => s.id === spot).item, kind);
+  }
+});
+
+test('Solo player can restore the generators, open the main door and escape', async () => {
+  const { createSanatorio, SPOTS, GENERATORS, LEVER, CHAIN } = await engine;
+  const match = createSanatorio(team.slice(0, 1), 7);
+  match.debug.internal.timer = 1e9; // O Interno dorme durante o teste
+  const [p] = match.state.players;
+  const fetch = item => {
+    const spot = SPOTS.find(s => match.debug.hidden[s.id] === item);
+    holdAt(match, p, spot, 1.4);
+    assert.equal(p.item, item);
+  };
+  const runGenerator = id => {
+    for (const step of GENERATORS[id].steps) holdAt(match, p, GENERATORS[id], step.hold + .2);
+    assert.equal(match.state.gens[id], GENERATORS[id].steps.length);
+  };
+  fetch('fusivel'); runGenerator('g1');
+  fetch('correia'); runGenerator('g2');
+  fetch('volante'); runGenerator('g3');
+  holdAt(match, p, LEVER, 1.8);
+  assert.equal(match.state.circuit, true);
+  fetch('alicate'); holdAt(match, p, CHAIN, 2.7);
+  assert.equal(match.state.chain, true);
+  holdAt(match, p, CHAIN, 9.3);
+  assert.equal(match.state.doorOpen, true);
+  advance(match, 2.5, new Map([[p.id, { x: 0, y: 1 }]]));
+  assert.equal(p.status, 'escaped');
+  assert.equal(match.state.phase, 'escaped');
+});
+
+test('O Interno hunts a running player and a teammate can revive the fallen one', async () => {
+  const { createSanatorio } = await engine;
+  const match = createSanatorio(team, 3);
+  const [host, guest] = match.state.players;
+  match.debug.internal.timer = .05;
+  advance(match, .2);
+  Object.assign(match.state.monster, { x: 24, y: 16.5 });
+  Object.assign(host, { x: 28, y: 16.5 });
+  Object.assign(guest, { x: 10, y: 16.5 });
+  advance(match, 4, new Map([[host.id, { x: -1, y: 0, fire: true }]]));
+  assert.equal(match.state.monster.mode === 'retreat' || host.status === 'down', true);
+  assert.equal(host.status, 'down');
+  Object.assign(guest, { x: host.x + .4, y: host.y });
+  advance(match, 3.3, new Map([[guest.id, { use: true }]]));
+  assert.equal(host.status, 'alive');
+});
+
+test('Hiding is safe unless the monster is already hunting you close by', async () => {
+  const { createSanatorio, HIDES } = await engine;
+  const match = createSanatorio(team, 5);
+  const [host, guest] = match.state.players;
+  match.debug.internal.timer = 1e9;
+  const h = HIDES.find(x => x.id === 'H4');
+  Object.assign(host, { x: h.x, y: h.y });
+  advance(match, .1, new Map([[host.id, { use: true }]]));
+  advance(match, .1);
+  assert.equal(host.hide, 'H4');
+  advance(match, .1, new Map([[host.id, { use: true }]]));
+  assert.equal(host.hide, '');
+
+  // agora caçado de perto
+  match.debug.internal.timer = 0; match.state.monster.mode = 'hunt';
+  match.debug.internal.huntId = guest.id; match.debug.internal.lastHeard = match.state.clock;
+  const h2 = HIDES.find(x => x.id === 'H8');
+  Object.assign(guest, { x: h2.x, y: h2.y });
+  Object.assign(match.state.monster, { x: h2.x - 1.5, y: h2.y });
+  advance(match, .1);
+  advance(match, .1, new Map([[guest.id, { use: true }]]));
+  assert.equal(guest.status, 'down');
+});

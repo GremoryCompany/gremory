@@ -10,6 +10,7 @@ const CORE=[
   '/assets/css/app.css?v=20261031-community-v8',
   '/assets/js/app.js?v=20261206-pesadelos-fps',
   '/assets/css/nightmare.css?v=20261206-fps',
+  '/assets/css/sanatorio.css?v=20261206-01',
   '/assets/css/games-library.css?v=20261205-catalogo',
   '/assets/js/games-fx.js?v=20261205-catalogo',
   '/assets/js/community.js?v=20261031-community-v8',
