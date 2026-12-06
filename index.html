@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/assets/css/polish.css?v=20261201-p04">
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
   <link rel="stylesheet" href="/assets/css/games-library.css?v=20261205-catalogo">
+  <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261205-01">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
   <link rel="stylesheet" href="/assets/css/shop.css?v=20261204-s01">
@@ -617,6 +618,14 @@
                   <button class="btn primary" type="button" data-open-game="racing">Jogar corrida <span aria-hidden="true">›</span></button>
                 </div>
               </article>
+              <article class="game-library-cover nm-cover" aria-labelledby="nightmareCoverTitle">
+                <img src="/assets/img/games/entre-pesadelos.webp" alt="" width="1200" height="800" loading="lazy">
+                <div class="game-library-cover-body">
+                  <p>Terror cooperativo <span aria-hidden="true">·</span> 2 a 4 jogadores</p>
+                  <h3 id="nightmareCoverTitle">Entre<br>Pesadelos</h3>
+                  <button class="btn primary" type="button" data-open-game="entre-pesadelos">Jogar Entre Pesadelos <span aria-hidden="true">›</span></button>
+                </div>
+              </article>
               <article class="game-library-cover game-library-horror" aria-labelledby="gameLibraryHorrorCover">
                 <img src="/assets/img/games/terror.webp" alt="" width="900" height="600" loading="lazy">
                 <div class="game-library-cover-body">
@@ -656,6 +665,49 @@
             <section class="game-library-page" data-game-page="racing" data-game-category="games" aria-labelledby="gameLibraryRacing" hidden>
               <h2 class="game-library-game-title" id="gameLibraryRacing" tabindex="-1">Gremory Racing</h2>
               <div id="grHub" class="gr-hub"></div>
+            </section>
+
+            <section class="game-library-page nm-view" data-game-page="entre-pesadelos" data-game-category="games" aria-labelledby="nightmareTitle" hidden>
+              <h2 class="game-library-game-title" id="nightmareTitle" tabindex="-1">Entre Pesadelos</h2>
+              <p class="nm-notice" data-nm="status" role="status"></p>
+              <div class="nm-menu" data-nm="menu">
+                <div class="nm-menu-image" aria-hidden="true"></div>
+                <div class="nm-menu-actions">
+                  <h3>Posto de resgate</h3>
+                  <p>Junte até quatro sobreviventes. Atravesse a madrugada, recolha munição e ajude a equipe a voltar viva.</p>
+                  <button class="btn primary" data-nm="create" data-nm-operation type="button">Criar sala privada</button>
+                  <form class="nm-join" data-nm="roomForm">
+                    <label>Código da sala<input data-nm="codeInput" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+                    <button class="btn" data-nm-operation type="submit">Entrar</button>
+                  </form>
+                  <button class="btn" data-nm="practice" type="button">Treinar sozinho</button>
+                </div>
+              </div>
+              <div class="panel nm-lobby" data-nm="lobby" hidden>
+                <div class="nm-lobby-head"><div><h3>Sala privada</h3><code data-nm="roomCode"></code></div><button class="btn" data-nm="copy" data-nm-operation type="button">Copiar convite</button></div>
+                <ul class="nm-team" data-nm="lobbyPlayers" aria-label="Jogadores na sala"></ul>
+                <p class="muted" data-nm="roomMessage"></p>
+                <div class="nm-actions"><button class="btn primary" data-nm="start" data-nm-operation type="button">Iniciar partida</button><button class="btn" data-nm-exit data-nm-operation type="button">Sair da sala</button></div>
+              </div>
+              <div class="nm-stage" data-nm="stage" hidden>
+                <div class="nm-hud">
+                  <div><strong data-nm="wave"></strong><small data-nm="remaining"></small></div>
+                  <div class="nm-gear"><b data-nm="health"></b><span data-nm="ammo"></span><span data-nm="syringes"></span><span data-nm="badge" hidden>Crachá</span></div>
+                  <button class="btn" data-nm="sound" type="button" aria-pressed="false">Som desligado</button>
+                  <button class="btn" data-nm-exit data-nm-operation type="button">Sair da partida</button>
+                </div>
+                <div class="nm-arena">
+                  <canvas data-nm="canvas" tabindex="-1" aria-label="Arena do Posto de Resgate"></canvas>
+                  <div class="nm-touch" aria-label="Controles por toque">
+                    <button class="nm-stick" data-nm="stick" type="button" aria-label="Mover"><i></i></button>
+                    <div><button class="btn" data-nm="light" type="button">Lanterna</button><button class="btn" data-nm="use" type="button">Interagir</button><button class="btn primary" data-nm="fire" type="button">Atirar</button></div>
+                  </div>
+                  <div class="nm-result" data-nm="result" hidden><div><h3 data-nm="resultTitle"></h3><p data-nm="resultStats"></p><button class="btn primary" data-nm-exit data-nm-operation type="button">Voltar ao menu do jogo</button></div></div>
+                </div>
+                <p class="nm-event" data-nm="event" role="status"></p>
+                <ul class="nm-team nm-match-team" data-nm="team" aria-label="Estado da equipe"></ul>
+                <p class="nm-keys muted"><kbd>WASD</kbd> ou setas para mover · mouse para mirar e atirar · <kbd>E</kbd> para interagir · <kbd>F</kbd> para lanterna</p>
+              </div>
             </section>
 
             <section class="game-library-page" data-game-page="jogo-da-velha" data-game-category="minigames" aria-labelledby="gameLibraryTtt" hidden>
@@ -1372,7 +1424,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261205-catalogo"></script>
+  <script type="module" src="/assets/js/app.js?v=20261205-pesadelos"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>

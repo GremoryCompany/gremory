@@ -14,23 +14,43 @@ const contentTypes = {
 const firebase = {
   'firebase-app.js': 'export const initializeApp=()=>({}),getApps=()=>[{}],getApp=()=>({});',
   'firebase-auth.js': `
-    const user={uid:'player',email:'player@example.test',displayName:'Jogador',emailVerified:true};
+    const uid=new URLSearchParams(location.search).get('fixturePlayer') || 'player';
+    const user={uid,email:uid+'@example.test',displayName:uid==='guest'?'Amiga':'Jogador',emailVerified:true};
     export const getAuth=()=>({currentUser:user}),onAuthStateChanged=(_,callback)=>{queueMicrotask(()=>callback(user));return()=>{}};
     export const setPersistence=async()=>{}, browserLocalPersistence={}, inMemoryPersistence={};
     export const createUserWithEmailAndPassword=setPersistence,signInWithEmailAndPassword=setPersistence,
       sendPasswordResetEmail=setPersistence,signOut=setPersistence,updateProfile=setPersistence,sendEmailVerification=setPersistence;
   `,
   'firebase-database.js': `
-    const snapshots=new Map([['profiles/player',{uid:'player',nome:'Jogador',username:'jogador',email:'player@example.test'}]]);
+    const fixtureUser=new URLSearchParams(location.search).get('fixturePlayer') || 'player';
+    const snapshots=new Map([['profiles/'+fixtureUser,{uid:fixtureUser,nome:fixtureUser==='guest'?'Amiga':'Jogador',username:fixtureUser,email:fixtureUser+'@example.test'}]]);
     const listeners=new Map();
     const snapshot=(key)=>({val:()=>snapshots.get(key)??null,exists:()=>snapshots.has(key)});
+    const wrapped=value=>({val:()=>value,exists:()=>value!=null});
+    const online=key=>key.startsWith('nightmareRooms/');
+    async function remote(key,method='GET',value) {
+      const response=await fetch('/_test-db?key='+encodeURIComponent(key),{method,...(value===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})});
+      if(!response.ok)throw Error('Banco de teste indisponível.');
+      return response.json();
+    }
     window.publishMockFirebase=(key,value)=>{
       snapshots.set(key,value);
       listeners.get(key)?.forEach(callback=>callback(snapshot(key)));
     };
-    export const getDatabase=()=>({}),ref=(_,key='')=>key,get=async key=>snapshot(key),query=key=>key;
+    export const getDatabase=()=>({}),ref=(_,key='')=>key,get=async key=>online(key)?wrapped(await remote(key)):snapshot(key),query=key=>key;
     export const orderByChild=()=>{},limitToLast=()=>{},serverTimestamp=()=>Date.now();
     export const onValue=(key,callback)=>{
+      if(online(key)){
+        let closed=false,last='',timer;
+        const poll=async()=>{
+          const value=await remote(key).catch(()=>null), serialized=JSON.stringify(value);
+          if(closed)return;
+          if(serialized!==last){last=serialized;callback(wrapped(value));}
+          if(!closed)timer=setTimeout(poll,55);
+        };
+        void poll();
+        return()=>{closed=true;clearTimeout(timer);};
+      }
       if(!listeners.has(key))listeners.set(key,new Set());
       const callbacks=listeners.get(key);
       callbacks.add(callback);
@@ -38,13 +58,39 @@ const firebase = {
       return()=>callbacks.delete(callback);
     };
     export const onChildAdded=()=>()=>{},onDisconnect=()=>({remove:async()=>{},cancel:async()=>{}});
-    export const set=async()=>{},update=set,remove=set,push=()=>({key:'mock'}),runTransaction=async()=>({committed:true});
+    export const set=async(key,value)=>online(key)?remote(key,'PUT',value):undefined,update=set;
+    export const remove=async key=>online(key)?remote(key,'DELETE'):undefined,push=()=>({key:'mock'});
+    export const runTransaction=async (key,edit)=>{
+      if(!online(key))return {committed:true};
+      const value=edit(await remote(key));
+      return {committed:value!==undefined && await remote(key,'POST',value)};
+    };
   `,
 };
 
 async function main() {
+  const roomData = Object.create(null);
+  const getRoomField = keys => keys.reduce((data, key) => data?.[key], roomData) ?? null;
+  function setRoomField(keys,value) {
+    const parent=keys.slice(0,-1).reduce((data,key)=>(data[key] ||= {}),roomData), field=keys.at(-1);
+    if(value===null)delete parent[field];else parent[field]=value;
+  }
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
+    if(url.pathname==='/_test-db'){
+      const keys=(url.searchParams.get('key')||'').split('/');
+      if(keys[0]!=='nightmareRooms'||keys.some(key=>!/^[\w-]+$/.test(key)))return response.writeHead(400).end();
+      let result;
+      if(request.method==='GET') result=getRoomField(keys);
+      else if(request.method==='DELETE'){setRoomField(keys,null);result=true;}
+      else {
+        let input='';for await(const chunk of request)input+=chunk;
+        const value=JSON.parse(input);
+        result=request.method!=='POST'||getRoomField(keys)===null;
+        if(result)setRoomField(keys,value);
+      }
+      response.setHeader('Content-Type','application/json');return response.end(JSON.stringify(result));
+    }
     const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)));
     if (!file.startsWith(root + path.sep)) return response.writeHead(403).end();
     try {
@@ -133,8 +179,47 @@ async function main() {
     assert.equal(await page.locator('#tttBoard .ttt-cell').count(), 9);
     await back.click();
     await checkCatalog('minigames');
+
+    await tabs.getByRole('button', { name: 'Jogos', exact: true }).click();
+    await gallery('games').getByRole('button', { name: 'Jogar Entre Pesadelos' }).click();
+    await checkGame('entre-pesadelos', 'games');
+    const nightmare=page.locator('[data-game-page="entre-pesadelos"]');
+    await nightmare.getByRole('button', {name:'Criar sala privada'}).click();
+    const codeLabel=nightmare.locator('[data-nm="roomCode"]');
+    await codeLabel.waitFor({state:'visible'});
+    const code=(await codeLabel.textContent()).trim();
+    assert.match(code,/^[23456789A-HJ-NP-Z]{12}$/);
+    assert.equal(await nightmare.getByRole('button',{name:'Iniciar partida'}).isEnabled(),false);
+
+    const guest=await context.newPage();
+    guest.on('pageerror',error=>errors.push(error.message));
+    await guest.setViewportSize({width:390,height:844});
+    await guest.goto(origin+'/?fixturePlayer=guest&nightmare='+code+'#games/entre-pesadelos');
+    const guestGame=guest.locator('[data-game-page="entre-pesadelos"]');
+    await guestGame.getByRole('button',{name:'Entrar',exact:true}).waitFor({state:'visible'});
+    assert.equal(await guestGame.getByLabel('Código da sala').inputValue(),code);
+    await guestGame.getByRole('button',{name:'Entrar',exact:true}).click();
+    await nightmare.getByText('Amiga',{exact:true}).waitFor({state:'visible'});
+    await nightmare.getByRole('button',{name:'Iniciar partida'}).click();
+    await guestGame.locator('[data-nm="canvas"]').waitFor({state:'visible'});
+    assert.equal(await guestGame.getByRole('button',{name:'Atirar',exact:true}).isVisible(),true);
+    const gameState=()=>JSON.parse(roomData.nightmareRooms[code].snapshot);
+    const initial=gameState().players.find(p=>p.id==='guest').x;
+    await guest.keyboard.down('d');
+    await guest.waitForTimeout(550);
+    await guest.keyboard.up('d');
+    await guest.waitForTimeout(150);
+    assert.ok(gameState().players.find(p=>p.id==='guest').x > initial+20);
+    await nightmare.getByText('Onda 1/5',{exact:true}).waitFor({state:'visible'});
+    const ammoBefore=gameState().players.find(p=>p.id==='player').ammo;
+    await page.keyboard.down('Space'); await page.waitForTimeout(400); await page.keyboard.up('Space');
+    await page.waitForTimeout(150);
+    assert.ok(gameState().players.find(p=>p.id==='player').ammo<ammoBefore);
+    if(process.env.NIGHTMARE_SCREENSHOT)await page.screenshot({path:process.env.NIGHTMARE_SCREENSHOT});
+    await nightmare.getByRole('button',{name:'Sair da partida'}).click();
+    await guestGame.getByText('O anfitrião encerrou a sala.',{exact:true}).waitFor({state:'visible'});
     assert.deepEqual(errors, []);
-    console.log('Catálogos, seis telas, retorno, histórico e partida sincronizada validados no Chromium.');
+    console.log('Catálogos e partida sincronizada de Entre Pesadelos com dois jogadores validados no Chromium.');
   } finally {
     await browser?.close();
     server.close();
