@@ -105,6 +105,14 @@ export const GENERATORS = {
     { label: 'Girar manivela', hold: 4, noise: 15 },
   ] },
 };
+export const NOTES = [
+  { id: 'n1', x: 4.6, y: 6.6, title: 'Prontuário — Interno 31', text: 'Perdeu a visão depois do tratamento de 1958. Desde então reage a qualquer ruído: passos, portas, até respiração. Proibido correr na Ala B.' },
+  { id: 'n2', x: 18, y: 7.6, title: 'Escala da noite', text: 'Se as luzes piscarem e uma caixinha de música tocar, APAGUEM A LANTERNA e fiquem parados. Ela não suporta luz. Se ela gritar, ele vem. — Ir. Celeste' },
+  { id: 'n3', x: 32.2, y: 9.7, title: 'Manutenção', text: 'A correia do gerador 2 ficou dentro de uma das lavadoras. Não deem partida à noite: o motor é alto demais.' },
+  { id: 'n4', x: 7.5, y: 24.7, title: 'Necrotério — inventário', text: 'Gavetas 2, 5 e 8 abertas sem autorização. O volante da válvula de dreno sumiu da caldeira. Quem está mexendo aqui embaixo?' },
+  { id: 'n5', x: 39.6, y: 25.8, title: 'Compressor', text: 'Encham a pressão de uma vez só e deem partida logo depois. Ele vai ouvir. Tenham um armário por perto.' },
+  { id: 'n6', x: 33, y: 21.6, title: 'Aviso da diretoria', text: 'A porta principal só destrava com o circuito de emergência. Corrente e barricada colocadas a pedido da polícia. NINGUÉM SAI.' },
+];
 export const LEVER = { x: 26.55, y: 21.2 };
 export const CHAIN = { x: 30.95, y: 29.75 };
 export const BARRICADE_HOLD = 9;
@@ -245,14 +253,14 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
     players: team.map((entry, slot) => ({
       id: entry.id, name: entry.name, color: COLORS[slot], x: STARTS[slot][0], y: STARTS[slot][1], a: -Math.PI / 2,
       status: 'alive', stamina: 1, tired: false, item: '', hide: '', light: true, run: false, moving: false,
-      bleed: 0, prompt: '', progress: 0, lock: false,
+      bleed: 0, prompt: '', progress: 0, lock: false, note: '',
     })),
     monster: { x: 41, y: 25.5, a: Math.PI, mode: 'dormant', moving: false },
     gens: { g1: 0, g2: 0, g3: 0 }, circuit: false, chain: false, barricade: 0, doorOpen: false,
-    searched: {}, ground: [], fx: [], event: 'Vocês acordam na enfermaria. Achem um jeito de sair do sanatório.', fxId: 0,
+    nurse: null, searched: {}, ground: [], fx: [], event: 'Vocês acordam na enfermaria. Achem um jeito de sair do sanatório.', fxId: 0,
   };
   const internal = { holds: new Map(), prevUse: new Map(), noises: [], path: [], pathAt: 0, target: null, timer: START_DELAY,
-    huntId: '', lastHeard: 0, nextNoise: new Map(), nextId: 0 };
+    huntId: '', lastHeard: 0, nextNoise: new Map(), nextId: 0, nextScare: 16 + random() * 12, nextNurse: 65 + random() * 35 };
 
   const gensDone = () => Object.entries(state.gens).filter(([id, n]) => n >= GENERATORS[id].steps.length).length;
   function fx(type, x, y, extra = {}) {
@@ -291,6 +299,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
     } else if (state.barricade < 1) {
       consider(dist(p, CHAIN), { key: 'barricade', label: solo ? 'Desmontar a barricada' : 'Desmontar a barricada (mais rápido em dupla)', hold: BARRICADE_HOLD, noise: 10, shared: true });
     }
+    for (const n of NOTES) consider(dist(p, n) + .05, { key: `note:${n.id}`, label: p.note === n.id ? 'Guardar bilhete' : 'Ler bilhete', instant: true, note: n });
     if (!best) for (const h of HIDES) {
       if (state.players.some(o => o.hide === h.id)) continue;
       consider(dist(p, h), { key: `hide:${h.id}`, label: 'Esconder no armário', instant: true, hide: h });
@@ -357,6 +366,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
       p.progress = 0;
       if (usePressed) {
         if (action.key === 'unhide') { p.hide = ''; say(`${p.name} saiu do armário.`); }
+        else if (action.note) { p.note = p.note === action.note.id ? '' : action.note.id; }
         else {
           const m = state.monster;
           const hunting = m.mode === 'hunt' && internal.huntId === p.id && dist(m, p) < 2.4;
@@ -366,6 +376,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
         }
       }
     }
+    if (p.note) { const n = NOTES.find(x => x.id === p.note); if (!n || dist(p, n) > 1.5) p.note = ''; }
     if (p.hide) { p.moving = false; p.run = false; p.stamina = Math.min(1, p.stamina + dt * .2); internal.holds.delete(p.id); return; }
 
     // segurar E
@@ -482,6 +493,62 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
     }
   }
 
+  // ---- sustos e A Enfermeira ----
+  function pointAhead(p, d, side = 0) {
+    const a = p.a + side;
+    const pt = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+    return !blocked(pt.x, pt.y, .3, state) && clearLine(p, pt, state) ? pt : null;
+  }
+  function updateEvents(dt, inputs) {
+    const m = state.monster;
+    const alive = state.players.filter(p => p.status === 'alive' && !p.hide && p.y < EXIT_Y);
+    internal.nextScare -= dt;
+    if (internal.nextScare <= 0 && alive.length) {
+      internal.nextScare = 20 + random() * 22 - gensDone() * 3;
+      const p = alive[Math.floor(random() * alive.length)];
+      const kinds = ['slam', 'whisper', 'run', 'blackout', 'cry', 'run', 'blackout'];
+      let kind = kinds[Math.floor(random() * kinds.length)];
+      let at = { x: p.x + (random() - .5) * 10, y: p.y + (random() - .5) * 10 };
+      if (kind === 'run') {
+        const ahead = [6, 5, 4.5].map(d => pointAhead(p, d)).find(Boolean);
+        if (ahead) at = ahead; else kind = 'whisper';
+      }
+      if (kind === 'whisper') at = { x: p.x + Math.cos(p.a + Math.PI) * 1.2, y: p.y + Math.sin(p.a + Math.PI) * 1.2 };
+      fx('scare', at.x, at.y, { kind, who: p.id, room: roomAt(p.x, p.y)?.id || '', a: p.a + Math.PI / 2 });
+    }
+    if (m.mode === 'dormant') return;
+    if (!state.nurse) {
+      internal.nextNurse -= dt;
+      if (internal.nextNurse <= 0 && alive.length) {
+        internal.nextNurse = 60 + random() * 40;
+        const p = alive[Math.floor(random() * alive.length)];
+        const pt = pointAhead(p, 3.2) || pointAhead(p, 2.6, Math.PI) || pointAhead(p, 2.4, Math.PI / 2);
+        if (pt) {
+          state.nurse = { x: pt.x, y: pt.y, a: Math.atan2(p.y - pt.y, p.x - pt.x), target: p.id, phase: 'warn', t: 2.2 };
+          fx('nurse', pt.x, pt.y, { who: p.id });
+          say(p.id ? `Uma caixinha de música toca perto de ${p.name}… Apague a lanterna (F) e fique parado!` : '');
+        }
+      }
+      return;
+    }
+    const n = state.nurse, target = state.players.find(p => p.id === n.target);
+    n.t -= dt;
+    if (target) n.a = Math.atan2(target.y - n.y, target.x - n.x);
+    if (!target || target.status !== 'alive' || target.hide) { state.nurse = null; fx('nurseGone', n.x, n.y); return; }
+    if (n.phase === 'warn' && n.t <= 0) { n.phase = 'here'; n.t = 3.6; }
+    else if (n.phase === 'here') {
+      const input = cleanInput(inputs.get(target.id));
+      if (input.light || target.moving) {
+        fx('nurseScream', n.x, n.y, { who: target.id });
+        say(`A Enfermeira gritou! O Interno sabe onde ${target.name} está — corra ou se esconda!`);
+        noise(target.x, target.y, 60, target.id);
+        m.mode = 'hunt'; internal.huntId = target.id; internal.lastHeard = state.clock + 2.5;
+        internal.target = { x: target.x, y: target.y }; internal.pathAt = -1;
+        state.nurse = null;
+      } else if (n.t <= 0) { fx('nurseGone', n.x, n.y); say('A caixinha de música parou. Ela foi embora.'); state.nurse = null; }
+    }
+  }
+
   function updateBarricade(dt, inputs) {
     if (!state.chain || state.barricade >= 1) return;
     let holders = 0;
@@ -509,6 +576,7 @@ export function createSanatorio(team, seed = Math.floor(Math.random() * 2 ** 31)
       updatePlayer(p, inputs.get(p.id), dt);
     }
     updateBarricade(dt, new Map([...inputs].map(([id, v]) => [id, cleanInput(v)])));
+    updateEvents(dt, inputs);
     updateMonster(dt);
     const inside = state.players.filter(p => p.status === 'alive' || p.status === 'down').length;
     if (!inside) {

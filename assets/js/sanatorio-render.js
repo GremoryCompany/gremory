@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — visão em primeira pessoa (Three.js)
 import * as T from '../vendor/three/three.module.js';
-import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, wallAt } from './sanatorio-engine.js';
+import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, wallAt } from './sanatorio-engine.js';
 
 const S = 2;            // metros por ladrilho
 const WALL_H = 3.1;
@@ -252,6 +252,73 @@ export function createSanatorioRenderer(canvas) {
     scene.add(g); props.set(s.id, g);
   }
   for (const s of SOLIDS) build(s);
+
+  // ---------- detalhes: escritas, sangue, papéis, objetos soltos ----------
+  function decalTexture(paint, w = 512, h = 256) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); paint(g, w, h);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+  }
+  const FACING = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }; // para onde a face olha
+  function writing(text, x, y, face, { size = 1.8, h = 1.7, color = '#5a0d08', font = 'bold 96px "Courier New", monospace' } = {}) {
+    const tex = decalTexture((g, w, hh) => {
+      g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const fit = Math.min(1, w * .9 / g.measureText(text).width);
+      g.font = font.replace(/(\d+)px/, (_, n) => `${Math.floor(n * fit)}px`);
+      for (let i = 0; i < 3; i++) { g.fillStyle = color; g.globalAlpha = .55 + i * .15; g.fillText(text, w / 2 + (RAND() - .5) * 4, hh / 2 + (RAND() - .5) * 4); }
+      g.globalAlpha = .8; g.fillStyle = color;
+      for (let i = 0; i < 10; i++) { const x = w * .1 + RAND() * w * .8; g.fillRect(x, hh / 2 + 18, 1 + RAND() * 2, 10 + RAND() * 50); }
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(size, size / 2), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const off = { s: [0, .012], n: [0, -.012], e: [.012, 0], w: [-.012, 0] }[face];
+    m.position.set(x * S + off[0], h, y * S + off[1]); m.rotation.y = FACING[face]; scene.add(m);
+  }
+  writing('ELE OUVE VOCÊ', 12, 15, 's');
+  writing('NÃO CORRA', 22, 26.5, 'e', { size: 1.6 });
+  writing('NINGUÉM SAI', 26, 28.6, 'e', { size: 1.7 });
+  writing('IIII IIII IIII II', 13, 3, 's', { size: 1.3, h: 1.4, color: '#2a2018', font: 'bold 70px monospace' });
+  writing('APAGUE A LUZ', 25, 12, 'w', { size: 1.5, color: '#3a0a06' });
+  writing('31', 41.5, 20, 's', { size: 1, h: 2.2, color: '#1e1a14' });
+  function floorDecal(x, y, r, paint, rot = RAND() * 6) {
+    const tex = decalTexture(paint, 256, 256);
+    const m = new T.Mesh(new T.PlaneGeometry(r, r), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x * S, .006, y * S); m.receiveShadow = true; scene.add(m);
+  }
+  const blood = (g, w) => {
+    for (let i = 0; i < 9; i++) { const x = w / 2 + (RAND() - .5) * w * .5, y = w / 2 + (RAND() - .5) * w * .5, r = 15 + RAND() * 45; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(70,4,2,.95)'); gr.addColorStop(.7, 'rgba(50,3,2,.75)'); gr.addColorStop(1, 'rgba(40,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  };
+  const drag = (g, w) => { g.strokeStyle = 'rgba(60,4,2,.7)'; g.lineCap = 'round'; for (let i = 0; i < 3; i++) { g.lineWidth = 10 + RAND() * 14; g.beginPath(); g.moveTo(10, w / 2 + i * 12 - 12); g.bezierCurveTo(w * .3, w * .4 + RAND() * 40, w * .6, w * .6 - RAND() * 40, w - 10, w / 2 + i * 10); g.stroke(); } };
+  for (const [x, y, r] of [[8.5, 9.5, 1.6], [6.8, 24.5, 2], [19.8, 16.6, 1.4], [30.5, 27.5, 1.8], [40.5, 26.5, 1.3], [13.5, 26.5, 1.5]]) floorDecal(x, y, r, blood);
+  for (const [x, y, r] of [[21, 16.3, 3], [23.5, 20.5, 3.2], [9, 21.5, 2.6]]) floorDecal(x, y, r, drag, x === 23.5 ? Math.PI / 2 : 0);
+  const paperMat = new T.MeshStandardMaterial({ color: 0xd9d3c0, roughness: 1 });
+  for (let i = 0; i < 70; i++) {
+    const room = ROOMS[Math.floor(RAND() * (ROOMS.length - 1))];
+    const m = new T.Mesh(new T.PlaneGeometry(.22, .3), paperMat); m.rotation.x = -Math.PI / 2; m.rotation.z = RAND() * 6;
+    m.position.set((room.x + .3 + RAND() * (room.w - .6)) * S, .004 + RAND() * .004, (room.y + .3 + RAND() * (room.h - .6)) * S); m.receiveShadow = true; scene.add(m);
+  }
+  // bilhetes (brilho fraco para serem achados)
+  for (const n of NOTES) {
+    const m = new T.Mesh(new T.PlaneGeometry(.3, .4), new T.MeshStandardMaterial({ color: 0xf2e7c8, emissive: 0x6b5a30, emissiveIntensity: .35, roughness: 1 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = RAND() * .6; m.position.set(n.x * S, .012, n.y * S); scene.add(m);
+  }
+  // cadeira de rodas, suportes de soro, canos, entulho, relógio
+  function wheelchair(x, y, rot) {
+    const g = new T.Group(); g.position.set(x * S, 0, y * S); g.rotation.y = rot;
+    box(.5, .05, .45, M.dark, 0, .5, 0, g); box(.5, .5, .05, M.dark, 0, .75, -.22, g);
+    for (const sx of [-.28, .28]) { const w = new T.Mesh(new T.TorusGeometry(.28, .025, 6, 20), M.metal); w.position.set(sx, .3, 0); w.rotation.y = Math.PI / 2; g.add(w); }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  }
+  wheelchair(27, 16.9, .7); wheelchair(10.5, 8, -1.2); wheelchair(23.6, 28, 2.4);
+  for (const [x, y] of [[6.6, 5.6], [10.6, 9.6], [16.5, 10.5]]) {
+    const g = new T.Group(); g.position.set(x * S, 0, y * S);
+    cyl(.02, 1.9, M.metal, 0, .95, 0, g, 8); box(.16, .24, .06, material(0xa0b8a8, .3, 0, { transparent: true, opacity: .7 }), .1, 1.7, 0, g);
+    box(.5, .03, .5, M.metal, 0, .02, 0, g); scene.add(g);
+  }
+  for (const z of [15.25, 17.75]) { const pipe = cyl(.06, 41 * S, M.rust, 24 * S, WALL_H - .18, z * S, scene, 10); pipe.rotation.z = Math.PI / 2; }
+  { const pipe = cyl(.07, 27 * S, M.rust, 22.25 * S, WALL_H - .2, 17 * S, scene, 10); pipe.rotation.x = Math.PI / 2; }
+  for (let i = 0; i < 6; i++) { const b = box(.55, .03, .55, material(0x8f8b80, 1), (22.4 + RAND() * 2.2) * S, .02 + RAND() * .1, (10 + RAND() * 2.5) * S, scene); b.rotation.set(RAND() * .4, RAND() * 3, RAND() * .4); }
+  { const hole = new T.Mesh(new T.PlaneGeometry(1.4, 1.4), new T.MeshBasicMaterial({ color: 0x000000 })); hole.rotation.x = Math.PI / 2; hole.position.set(23.4 * S, WALL_H - .01, 11 * S); scene.add(hole); }
+  { const clock = cyl(.2, .05, material(0xd8d2c0, .6), 18 * S, 2.2, 6.04 * S, scene, 24); clock.rotation.x = Math.PI / 2; box(.015, .14, .01, M.dark, 18 * S + .03, 2.24, 6.08 * S, scene).rotation.z = .9; }
+  { const cross = new T.Group(); cross.position.set(35.98 * S, 2.1, 25 * S); box(.04, .6, .06, M.wood, 0, 0, 0, cross); box(.04, .06, .34, M.wood, 0, .12, 0, cross); cross.rotation.x = Math.PI; scene.add(cross); }
   // armários de busca A1..A5 = arm0..arm4
   const lockerOf = { A1: 'arm0', A2: 'arm1', A3: 'arm2', A4: 'arm3', A5: 'arm4' };
 
@@ -320,7 +387,8 @@ export function createSanatorioRenderer(canvas) {
     const torso = new T.Mesh(new T.CapsuleGeometry(.22, .8, 4, 10), M.gown); torso.position.y = 1.45; torso.scale.set(1, 1, .7); monster.add(torso);
     const head = new T.Mesh(new T.SphereGeometry(.16, 14, 10), M.skin); head.position.set(0, 2.08, .05); head.scale.set(.9, 1.15, 1); monster.add(head);
     const band = new T.Mesh(new T.CylinderGeometry(.165, .165, .12, 16, 1, true), M.bandage); band.position.set(0, 2.1, .05); monster.add(band);
-    const jaw = new T.Mesh(new T.BoxGeometry(.12, .05, .06), M.dark); jaw.position.set(0, 1.98, .19); monster.add(jaw);
+    const jaw = new T.Mesh(new T.SphereGeometry(.06, 12, 8), new T.MeshBasicMaterial({ color: 0x0a0202 })); jaw.scale.set(1, 1.7, .45); jaw.position.set(0, 1.96, .185); monster.add(jaw);
+    for (const sx of [-.05, .05]) { const tooth = new T.Mesh(new T.BoxGeometry(.012, .03, .01), M.bandage); tooth.position.set(sx * .5, 2.0, .205); monster.add(tooth); }
     const limb = (len, r) => { const pivot = new T.Group(); const m = new T.Mesh(new T.CapsuleGeometry(r, len, 4, 8), M.skin); m.position.y = -len / 2 - r; pivot.add(m); return pivot; };
     mParts.armL = limb(.95, .055); mParts.armL.position.set(-.3, 1.78, 0); mParts.armR = limb(.95, .055); mParts.armR.position.set(.3, 1.78, 0);
     mParts.legL = limb(.75, .075); mParts.legL.position.set(-.12, .95, 0); mParts.legR = limb(.75, .075); mParts.legR.position.set(.12, .95, 0);
@@ -328,6 +396,33 @@ export function createSanatorioRenderer(canvas) {
     monster.traverse(o => { if (o.isMesh) o.castShadow = true; });
   }
   const mView = { x: 41, y: 25.5, a: Math.PI, phase: 0 };
+  // A Enfermeira
+  const nurse = new T.Group(); nurse.visible = false; scene.add(nurse);
+  const nurseParts = {};
+  {
+    const dress = new T.Mesh(new T.CylinderGeometry(.16, .34, 1.15, 14), material(0xbfc0b4, .95)); dress.position.y = .62; nurse.add(dress);
+    const chest = new T.Mesh(new T.CapsuleGeometry(.15, .35, 4, 10), material(0xbfc0b4, .95)); chest.position.y = 1.38; nurse.add(chest);
+    const head = new T.Group(); head.position.y = 1.78; nurse.add(head);
+    const face = new T.Mesh(new T.SphereGeometry(.12, 14, 10), material(0xcfc8b8, .8)); face.scale.set(.9, 1.15, .95); head.add(face);
+    const hair = box(.27, .55, .1, material(0x0a0908, 1), 0, -.12, -.06, head); hair.castShadow = true;
+    box(.26, .2, .05, material(0x0a0908, 1), 0, -.02, .1, head); // cabelo cobrindo o rosto
+    box(.2, .06, .14, material(0xe8e6dc, .8), 0, .14, 0, head);
+    for (const sx of [-.17, .17]) { const arm = new T.Mesh(new T.CapsuleGeometry(.035, .6, 4, 8), material(0xcfc8b8, .8)); arm.position.set(sx, 1.08, .02); nurse.add(arm); }
+    nurseParts.head = head;
+    nurse.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  }
+  // vulto que atravessa o corredor
+  const phantom = new T.Group(); phantom.visible = false; scene.add(phantom);
+  { const shade = new T.MeshBasicMaterial({ color: 0x020202 });
+    const b = new T.Mesh(new T.CapsuleGeometry(.22, 1.1, 4, 8), shade); b.position.y = 1.05; phantom.add(b);
+    const h = new T.Mesh(new T.SphereGeometry(.16, 10, 8), shade); h.position.y = 1.85; phantom.add(h); }
+  let phantomRun = null, blackout = { room: '', until: 0 }, jump = 0, fxSeen = -1;
+  // poeira no facho
+  const dustCount = 110, dustPos = new Float32Array(dustCount * 3), dustSeed = new Float32Array(dustCount);
+  for (let i = 0; i < dustCount; i++) { const z = -.8 - RAND() * 4, spread = -z * .55; dustPos.set([(RAND() - .5) * spread, (RAND() - .5) * spread, z], i * 3); dustSeed[i] = RAND() * 10; }
+  const dustGeo = new T.BufferGeometry(); dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
+  const dust = new T.Points(dustGeo, new T.PointsMaterial({ color: 0xd9cfb8, size: .007, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending }));
+  camera.add(dust);
   const groundItems = new Map();
 
   let width = 0, height = 0, flash = 0, lastNow = 0, lightningAt = 8 + RAND() * 12;
@@ -352,6 +447,15 @@ export function createSanatorioRenderer(canvas) {
     const dt = Math.min(.1, (now - (lastNow || now)) / 1000); lastNow = now;
     const k = 1 - Math.exp(-dt * 12);
     const me = snap.players.find(p => p.id === localId) || snap.players[0];
+    const tNow = now / 1000;
+    if (fxSeen < 0) fxSeen = snap.fx.reduce((a, f) => Math.max(a, f.id), 0);
+    for (const f of snap.fx) {
+      if (f.id <= fxSeen) continue; fxSeen = f.id;
+      if (f.type === 'scare' && f.kind === 'run') phantomRun = { x: f.x, y: f.y, a: f.a, t: 0 };
+      if (f.type === 'scare' && f.kind === 'blackout') blackout = { room: f.room, until: tNow + 3.8 };
+      if (f.type === 'caught' && f.who === localId) jump = 1.1;
+    }
+    const nurseNear = snap.nurse ? Math.hypot(snap.nurse.x - view.x, snap.nurse.y - view.y) : 99;
     const powered = new Set();
     for (const [id, rooms] of Object.entries(POWER)) if (snap.gens[id] >= GENERATORS[id].steps.length) rooms.forEach(r => powered.add(r));
     if (snap.circuit) ROOMS.forEach(r => powered.add(r.id));
@@ -361,7 +465,9 @@ export function createSanatorioRenderer(canvas) {
       if (on !== r.on) { r.on = on; r.light.visible = on; }
       if (on) {
         r.flicker += dt;
-        const f = Math.sin(r.flicker * 37) > .985 ? .25 : 1;
+        let f = Math.sin(r.flicker * 37) > .985 ? .25 : 1;
+        if (blackout.room === r.room.id && tNow < blackout.until) f = Math.random() < .08 ? .6 : 0;
+        if (nurseNear < 9) f *= Math.random() < .25 ? .05 : .7;
         r.light.intensity = (snap.circuit ? 5.5 : 7) * f;
         r.fixtures.forEach(t => { t.material.emissiveIntensity = 1.4 * f; });
       } else r.fixtures.forEach(t => { t.material.emissiveIntensity = 0; });
@@ -369,7 +475,9 @@ export function createSanatorioRenderer(canvas) {
     for (const e of emergency) {
       e.l.visible = !snap.circuit;
       const blink = (Math.sin(now / 1000 * 2.2 + e.seed) + 1) / 2;
-      e.l.intensity = 1.2 + blink * 2.4; e.bulb.material.emissiveIntensity = .5 + blink * 2;
+      let ef = 1;
+      if (nurseNear < 9) ef = Math.random() < .3 ? 0 : 1.4;
+      e.l.intensity = (1.2 + blink * 2.4) * ef; e.bulb.material.emissiveIntensity = (.5 + blink * 2) * ef;
     }
     // geradores, armários, quadro, porta
     for (const id of Object.keys(GENERATORS)) {
@@ -420,6 +528,23 @@ export function createSanatorioRenderer(canvas) {
     monster.visible = ms.mode !== 'dormant' || true;
     if (ms.mode === 'dormant') { monster.position.y = -.25; mParts.torso.rotation.x = 1.0; }
 
+    // A Enfermeira e o vulto
+    nurse.visible = !!snap.nurse;
+    if (snap.nurse) {
+      const n = snap.nurse;
+      nurse.position.set(n.x * S + (n.phase === 'here' ? (Math.random() - .5) * .02 : 0), n.phase === 'warn' ? -.05 : 0, n.y * S);
+      nurse.rotation.y = -n.a + Math.PI / 2;
+      nurseParts.head.rotation.z = n.phase === 'here' ? .55 + Math.sin(tNow * 13) * .05 : .25;
+    }
+    if (phantomRun) {
+      phantomRun.t += dt;
+      const off = -2.2 + phantomRun.t * 6.5;
+      phantom.visible = phantomRun.t < .7;
+      phantom.position.set((phantomRun.x + Math.cos(phantomRun.a) * off) * S, 0, (phantomRun.y + Math.sin(phantomRun.a) * off) * S);
+      phantom.rotation.y = -phantomRun.a;
+      if (phantomRun.t > .8) phantomRun = null;
+    } else phantom.visible = false;
+
     // jogadores remotos
     const seen = new Set();
     for (const p of snap.players) {
@@ -450,13 +575,27 @@ export function createSanatorioRenderer(canvas) {
     camera.up.set(0, 1, 0);
     camera.lookAt(camera.position.clone().add(dir));
     if (me?.status === 'down') camera.rotateZ(.35);
+    if (jump > 0) {
+      jump -= dt;
+      const fwd = new T.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+      monster.position.set(camera.position.x + fwd.x * .8, camera.position.y - 2.05, camera.position.z + fwd.z * .8);
+      monster.rotation.y = Math.atan2(-fwd.x, -fwd.z);
+      mParts.armL.rotation.x = mParts.armR.rotation.x = -1.9; mParts.torso.rotation.x = .2; mParts.head.position.z = .12;
+      mParts.head.rotation.z = Math.sin(tNow * 40) * .25;
+      camera.rotateZ((Math.random() - .5) * .08); camera.rotateX((Math.random() - .5) * .05);
+    }
 
     // lanterna: treme perto do monstro
     const near = Math.hypot(ms.x - (me?.x ?? cx), ms.y - (me?.y ?? cy));
     const lit = view.light && me?.status === 'alive' && !me?.hide;
     let intensity = lit ? 26 : 0;
     if (lit && near < 7 && ms.mode !== 'dormant') intensity *= Math.random() < (7 - near) / 18 ? .1 : 1;
+    if (jump > 0) intensity = 30;
     flashlight.intensity = intensity; lens.material.color.set(lit ? 0xfff6dc : 0x333333);
+    dust.visible = intensity > 5;
+    const dp = dustGeo.attributes.position;
+    for (let i = 0; i < dustCount; i++) { dp.array[i * 3] += Math.sin(tNow * .5 + dustSeed[i]) * .0006; dp.array[i * 3 + 1] += Math.cos(tNow * .4 + dustSeed[i] * 2) * .0005; }
+    dp.needsUpdate = true;
     hand.visible = me?.status === 'alive' && !me?.hide;
     hand.position.y = -.24 + (view.bob || 0) * .5; hand.rotation.z = (view.sway || 0) * .5;
     if ((me?.item || '') !== heldKind) { heldKind = me?.item || ''; heldItem.clear(); if (heldKind) heldItem.add(itemMesh(heldKind)); }

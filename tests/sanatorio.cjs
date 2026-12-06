@@ -91,3 +91,22 @@ test('Hiding is safe unless the monster is already hunting you close by', async 
   advance(match, .1, new Map([[guest.id, { use: true }]]));
   assert.equal(guest.status, 'down');
 });
+
+test('A Enfermeira grita se a lanterna estiver acesa e vai embora se o jogador ficar no escuro', async () => {
+  const { createSanatorio } = await engine;
+  for (const lightOn of [true, false]) {
+    const match = createSanatorio(team.slice(0, 1), 11);
+    const [p] = match.state.players;
+    Object.assign(p, { x: 9, y: 16.5, a: 0 });
+    match.debug.internal.timer = .01; advance(match, .1, new Map([[p.id, { light: false, angle: 0 }]]));
+    Object.assign(match.state.monster, { x: 40, y: 26 });
+    match.debug.internal.nextNurse = 0;
+    match.debug.internal.nextScare = 1e9;
+    const still = new Map([[p.id, { light: lightOn, angle: 0 }]]);
+    advance(match, .1, still);
+    assert.ok(match.state.nurse, 'enfermeira apareceu');
+    advance(match, 4, still);
+    if (lightOn) { assert.equal(match.state.nurse, null); assert.equal(match.state.monster.mode, 'hunt'); }
+    else { advance(match, 2.5, still); assert.equal(match.state.nurse, null); assert.notEqual(match.state.monster.mode, 'hunt'); }
+  }
+});
