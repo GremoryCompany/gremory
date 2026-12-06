@@ -137,3 +137,7 @@ body.fx-theme-gold::before{background:radial-gradient(circle at 12% 0%,rgba(217,
 @media(max-width:640px){.app-get{grid-template-columns:auto 1fr}.app-get-actions{grid-column:1/-1;flex-direction:row;justify-content:space-between}.app-get-actions .btn{flex:1}}
 html.in-app .app-get{display:none!important}
 .app-get a.btn{text-decoration:none;color:#fff!important;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px}
+/* promoção: Premium grátis ao vincular a Charlotte */
+.promo-gift{margin:10px 0 0;padding:9px 12px;border-radius:12px;border:1px solid rgba(232,190,110,.35);background:linear-gradient(90deg,rgba(232,190,110,.14),rgba(150,40,80,.12));color:#f4dfb4;font-size:.9rem;line-height:1.35}
+.promo-gift strong{color:#ffd88a}
+.auth-panel .promo-gift{margin:0 0 14px}
