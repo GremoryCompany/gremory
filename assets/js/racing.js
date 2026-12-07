@@ -8,6 +8,7 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
 import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
+import {friendInviteList} from './friend-invite-ui.js?v=20261207-02';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
 import {Sound} from './race-audio.js?v=20261204-a1';
@@ -572,7 +573,7 @@ async function createRoom(){
 async function joinRoom(code){
   if(!requireLogin())return;code=String(code||'').trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code))return toast('Código inválido. Ele tem 5 letras/números.');
   const db=fb().db,sn=await get(ref(db,`raceRooms/${code}`)).catch(e=>{toast(e.message);return null});if(!sn)return;
-  if(!sn.exists())return toast('Sala não encontrada.');const room=sn.val();
+  if(!sn.exists())return toast('Sala não encontrada.');const room=sn.val();if(room.kind==='board')return toast('Esse código é de uma sala de jogo de tabuleiro (Minigames).');
   if(room.players?.[S.uid]){listenRoom(code);return}
   if(room.status!=='lobby')return toast('Essa corrida já começou. Espere terminar.');
   if(Object.keys(room.players||{}).length>=6)return toast('Sala cheia (6 pilotos).');
@@ -607,7 +608,10 @@ async function hostStart(){
   await update(ref(fb().db,`raceRooms/${S.roomCode}`),{status:'countdown',startAt:serverNow()+5500,raceId:'r'+Date.now().toString(36)+randCode(),grid,state:null,results:null}).catch(e=>toast(e.message));
 }
 function sendState(race){if(!S.uid||!S.roomCode)return;const p=race.p;set(ref(fb().db,`raceRooms/${S.roomCode}/state/${S.uid}`),{z:Math.round(p.z),x:Math.round(p.x*1000)/1000,s:Math.round(p.speed),l:p.lap,f:p.finished?1:0,ft:Math.round(p.finishTime*1000)/1000,b:p.brake?1:0,n:p.boost?1:0,t:serverNow()}).catch(()=>{})}
-async function sendInvite(friendUid){if(!S.roomCode||!friendUid)return;try{await set(ref(fb().db,`raceInvites/${friendUid}/${S.roomCode}`),{code:S.roomCode,fromUid:S.uid,fromName:S.name.slice(0,40),createdAt:Date.now()});toast('Convite enviado!')}catch(e){toast('Não foi possível convidar: '+e.message)}}
+async function sendInvite(friendUid){if(!S.roomCode||!friendUid)return;try{await set(ref(fb().db,`raceInvites/${friendUid}/${S.roomCode}`),{code:S.roomCode,game:'racing',fromUid:S.uid,fromName:S.name.slice(0,40),createdAt:Date.now()});toast('Convite enviado! Seu amigo recebe um aviso no site.')}catch(e){toast('Não foi possível convidar: '+e.message);throw e}}
+const grFriends=()=>Object.keys(S.friends||{}).filter(f=>!S.room?.players?.[f]).map(uid=>({uid,name:S.friendNames[uid]||'Amigo'}));
+let grLobbyFi=null,grLobbyFiCode='';
+async function inviteFromHub(uid){if(!S.roomCode){await createRoom();if(!S.roomCode)throw new Error('Não consegui criar a sala.')}await sendInvite(uid)}
 
 /* ───────────────────────── interface (hub) ───────────────────────── */
 function trackCard(id,sel){const t=TRACKS[id],th=THEMES[t.theme];return`<button type="button" class="gr-track ${sel?'sel':''}" data-track="${id}" style="--a:${th.sky[1]};--b:${th.sky[2]};--c:${th.light.rumble}"><strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small></button>`}
@@ -632,8 +636,9 @@ function homeHtml(){
       <div class="gr-row"><label>Voltas<select id="grSoloLaps">${[1,2,3,5].map(n=>`<option value="${n}" ${S.solo.laps===n?'selected':''}>${n}</option>`).join('')}</select></label><label>Dificuldade<select id="grSoloDiff">${Object.entries(DIFFICULTY).map(([k,v])=>`<option value="${k}" ${S.solo.diff===k?'selected':''}>${v.label}</option>`).join('')}</select></label></div>
       <button class="btn primary full gr-go" type="button" id="grSoloStart">▶ Correr agora</button></article>
     <article class="gr-mode"><div class="gr-mode-head"><span class="tag">ONLINE</span><h3>Correr com amigos</h3><small class="muted">Crie uma sala, convide até 5 amigos e larguem juntos.</small></div>
-      ${S.uid?`<button class="btn primary full" type="button" id="grCreateRoom">+ Criar sala</button>
-      <form class="gr-join" id="grJoinForm"><input id="grJoinCode" maxlength="5" autocomplete="off" placeholder="CÓDIGO" aria-label="Código da sala"><button class="btn" type="submit">Entrar</button></form>
+      ${S.uid?`<p class="muted gr-fi-hint">Escolha um amigo e clique em <b>Convidar</b>: a sala é criada e ele recebe um aviso no site.</p><div id="grFriendsHome"></div>
+      <details class="gr-more"><summary>Criar sala vazia ou entrar com código</summary><button class="btn full" type="button" id="grCreateRoom">+ Criar sala</button>
+      <form class="gr-join" id="grJoinForm"><input id="grJoinCode" maxlength="5" autocomplete="off" placeholder="CÓDIGO" aria-label="Código da sala"><button class="btn" type="submit">Entrar</button></form></details>
       <div class="gr-invites">${inv.length?inv.map(i=>`<div class="gr-invite"><span>🏎️ <b>${esc(i.fromName)}</b> te chamou para correr</span><div><button class="btn primary" type="button" data-join="${esc(i.code)}">Entrar</button><button class="btn" type="button" data-decline="${esc(i.code)}">Recusar</button></div></div>`).join(''):'<p class="muted">Nenhum convite agora.</p>'}</div>`:'<p class="muted gr-login-hint">Entre na sua conta para criar ou entrar em salas. A corrida solo funciona sem login.</p>'}
     </article>
    </section>
@@ -642,13 +647,12 @@ function homeHtml(){
 }
 function lobbyHtml(){
   const room=S.room,isHost=room.host===S.uid,players=Object.entries(room.players||{}).sort((a,b)=>(a[1].joinedAt||0)-(b[1].joinedAt||0)),me=room.players[S.uid];
-  const friendOpts=Object.keys(S.friends||{}).filter(f=>!room.players[f]).map(f=>`<option value="${esc(f)}">${esc(S.friendNames[f]||'Amigo')}</option>`).join('');
   return`<div class="gr-lobby">
    <section class="gr-lobby-head"><div><span class="tag">SALA ONLINE</span><h3>Sala de ${esc(room.hostName)}</h3><small class="muted">${room.status==='lobby'?'Aguardando pilotos':'Corrida em andamento'}</small></div><button class="gr-code" type="button" id="grCopyCode" title="Copiar código"><small>CÓDIGO</small><b>${esc(S.roomCode)}</b></button></section>
    <div class="gr-lobby-grid">
     <section class="gr-lobby-settings"><h4>Pista</h4><div class="gr-tracks">${Object.keys(TRACKS).map(id=>trackCard(id,room.track===id)).join('')}</div>
      <div class="gr-row"><label>Voltas<select id="grRoomLaps" ${isHost?'':'disabled'}>${[1,2,3,5].map(n=>`<option value="${n}" ${room.laps===n?'selected':''}>${n}</option>`).join('')}</select></label><label>Bots<select id="grRoomBots" ${isHost?'':'disabled'}>${[0,1,2,3,4].map(n=>`<option value="${n}" ${Number(room.bots||0)===n?'selected':''}>${n}</option>`).join('')}</select></label><label>Nível dos bots<select id="grRoomDiff" ${isHost?'':'disabled'}>${Object.entries(DIFFICULTY).map(([k,v])=>`<option value="${k}" ${(room.diff||'normal')===k?'selected':''}>${v.label}</option>`).join('')}</select></label></div>
-     <h4>Convidar amigo</h4>${friendOpts?`<div class="gr-row gr-invite-row"><select id="grInviteSel">${friendOpts}</select><button class="btn" type="button" id="grInviteBtn">Convidar</button></div>`:'<p class="muted">Adicione amigos na aba Amigos ou mande o código acima.</p>'}
+     <h4>Convidar amigo</h4><div id="grFriendsLobby"></div>
     </section>
     <section class="gr-lobby-players"><h4>Pilotos (${players.length}/6)</h4><ul class="gr-players">${players.map(([id,p])=>`<li><canvas data-car="${esc(id)}" width="180" height="115"></canvas><div><b>${esc(p.name)}${id===room.host?' 👑':''}</b><small>${esc(MODELS[p.model]?.name||'Carro')}</small></div><span class="gr-ready ${id===room.host||p.ready?'ok':''}">${id===room.host?'Anfitrião':p.ready?'Pronto':'Esperando'}</span></li>`).join('')}</ul></section>
    </div>
@@ -706,7 +710,7 @@ function bindHub(root){
     root.querySelectorAll('canvas[data-car]').forEach(cv=>{const p=S.room.players[cv.dataset.car];if(!p)return;if(C3){const img=carSprite(p.model,p.look||DEFAULT_LOOK,false,1);const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);x.drawImage(img,0,0,cv.width,cv.width*img.height/img.width)}else drawCarRear(cv,p.model,p.look||DEFAULT_LOOK,false)});
     $('grCopyCode').onclick=async()=>{try{await navigator.clipboard.writeText(S.roomCode);toast('Código copiado!')}catch{toast('Código: '+S.roomCode)}};
     for(const [elId,key] of [['grRoomLaps','laps'],['grRoomBots','bots'],['grRoomDiff','diff']]){const el=$(elId);if(el)el.onchange=()=>update(rr,{[key]:key==='diff'?el.value:Number(el.value)}).catch(e=>toast(e.message))}
-    if($('grInviteBtn'))$('grInviteBtn').onclick=()=>sendInvite($('grInviteSel').value);
+    if(grLobbyFiCode!==S.roomCode){grLobbyFi=friendInviteList({friends:grFriends,onInvite:uid=>sendInvite(uid)});grLobbyFiCode=S.roomCode}grLobbyFi.render();$('grFriendsLobby')?.append(grLobbyFi.el);
     if($('grHostStart'))$('grHostStart').onclick=hostStart;
     if($('grReadyBtn'))$('grReadyBtn').onclick=()=>{const me=S.room.players[S.uid];update(ref(db,`raceRooms/${S.roomCode}/players/${S.uid}`),{ready:!me?.ready}).catch(e=>toast(e.message))};
     $('grSyncCar').onclick=()=>update(ref(db,`raceRooms/${S.roomCode}/players/${S.uid}`),{model:S.garage.selected,look:{...look()}}).then(()=>toast('Carro atualizado na sala.')).catch(e=>toast(e.message));
@@ -715,6 +719,7 @@ function bindHub(root){
   }
   $('grSoloLaps').onchange=e=>{S.solo.laps=Number(e.target.value)};$('grSoloDiff').onchange=e=>{S.solo.diff=e.target.value};
   $('grSoloStart').onclick=()=>startRace({mode:'solo',track:S.solo.track,laps:S.solo.laps,bots:5,diff:S.solo.diff,seed:'solo'+Date.now(),grid:[S.uid||'me'],me:{id:S.uid||'me',name:S.name,model:g.selected,look:{...look()},upgrades:g.upgrades[g.selected]}});
+  if($('grFriendsHome')){const fi=friendInviteList({friends:grFriends,onInvite:inviteFromHub});$('grFriendsHome').append(fi.el)}
   if($('grCreateRoom'))$('grCreateRoom').onclick=()=>createRoom().catch(e=>toast('Erro ao criar sala: '+e.message));
   if($('grJoinForm'))$('grJoinForm').onsubmit=e=>{e.preventDefault();joinRoom($('grJoinCode').value).catch(er=>toast(er.message))};
   root.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>joinRoom(b.dataset.join).catch(e=>toast(e.message)));
@@ -730,9 +735,9 @@ async function onUser(user){
   if(!user)return;const db=fb().db;
   get(ref(db,`directory/${S.uid}`)).then(sn=>{const d=sn.val();if(d?.nome){S.name=String(d.nome).slice(0,40);renderHub()}}).catch(()=>{});
   S.unsubs.push(onValue(ref(db,'.info/serverTimeOffset'),sn=>{S.serverOffset=Number(sn.val()||0)}));
-  S.unsubs.push(onValue(ref(db,`friends/${S.uid}`),sn=>{S.friends=sn.val()||{};for(const f of Object.keys(S.friends))if(!S.friendNames[f])get(ref(db,`directory/${f}`)).then(d=>{S.friendNames[f]=d.val()?.nome||d.val()?.username||'Amigo';if(S.view==='lobby'&&!S.race)renderHub()}).catch(()=>{})},()=>{}));
+  S.unsubs.push(onValue(ref(db,`friends/${S.uid}`),sn=>{S.friends=sn.val()||{};for(const f of Object.keys(S.friends))if(!S.friendNames[f])get(ref(db,`directory/${f}`)).then(d=>{S.friendNames[f]=d.val()?.nome||d.val()?.username||'Amigo';if(!S.race&&S.view!=='garage'){clearTimeout(S.fnT);S.fnT=setTimeout(renderHub,120)}}).catch(()=>{})},()=>{}));
   let first=true;
-  S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>Date.now()-Number(i.createdAt||0)<3600e3);if(!first)for(const i of fresh)if(!S.invites[i.code])toast(`🏎️ ${i.fromName} te chamou para uma corrida! Abra Jogos → Gremory Racing.`);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
+  S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
 const CAR3D_VER='20261204-body-01',RACE3D_VER='20261204-street-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
@@ -743,4 +748,5 @@ function boot(){
 // Espera o app principal inicializar o Firebase para reaproveitar a mesma instância.
 if(document.readyState==='complete')setTimeout(boot,300);else window.addEventListener('load',()=>setTimeout(boot,300));
 if(/[?&]grdebug\b/.test(location.search))window.__gr={S,Race,input,startRace};
+window.addEventListener('gremory:race-join',e=>{const code=e.detail?.code;if(code)joinRoom(code).catch(er=>toast(er.message))});
 export {buildTrack,carStats,MODELS,normalizeGarage,drawCarRear,drawCarSide};

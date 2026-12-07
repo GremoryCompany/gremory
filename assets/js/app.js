@@ -182,6 +182,7 @@ function navigate(route,{gameId='',replace=false}={}){
   showNightmareGame(state.gameId==='entre-pesadelos');
   showSanatorioGame(state.gameId==='sanatorio');
   showStreetChavesGame(state.gameId==='street-chaves');
+  showBoardGames();
   if(route==='studio') initGremoryDesignStudio().catch(e=>toast(e.message||'Não foi possível abrir o Design Studio.'));
   if(route==='watch'&&state.user&&!state.watchCode) loadWatchRooms();
   if(route==='rpg'&&state.user&&!state.roomCode) loadMyRooms();
@@ -224,18 +225,78 @@ function showSanatorioGame(visible){
 let pendingScJoin='';
 function flushStreetChavesJoin(){if(streetChavesUi&&pendingScJoin&&state.gameId==='street-chaves'&&state.user){const code=pendingScJoin;pendingScJoin='';streetChavesUi.join(code)}}
 function openStreetChavesInvite(code){code=String(code||'').trim().toUpperCase();if(!/^SC[23456789A-HJ-NP-Z]{10}$/.test(code))return toast('Convite do Street Chaves inválido.');pendingScJoin=code;if(state.gameId==='street-chaves')flushStreetChavesJoin();else openLibraryGame('street-chaves')}
-async function inviteStreetChaves(uid,code){
+// Convites para jogos online: o amigo recebe um aviso no site (Entrar / Recusar) e entra com um clique.
+// Usa raceInvites/{amigo}/{código} (regra já publicada para a Corrida), com o campo "game".
+const GAME_INVITES={racing:{label:'Gremory Racing',icon:'🏎️',verb:'correr'},'street-chaves':{label:'Street Chaves',icon:'🥊',verb:'lutar no Street Chaves'},xadrez:{label:'Xadrez',icon:'♟️',verb:'jogar Xadrez'},damas:{label:'Damas',icon:'⛀',verb:'jogar Damas'},lig4:{label:'Lig 4',icon:'🔴',verb:'jogar Lig 4'},reversi:{label:'Reversi',icon:'⚫',verb:'jogar Reversi'}};
+async function sendGameInvite(game,uid,code){
   if(!state.user)throw new Error('Entre na sua conta para convidar.');
   if(!state.friends?.[uid])throw new Error('Só dá para convidar amigos do site.');
-  await set(ref(db,`siteNotifications/${uid}/sc_${code}`),{id:`sc_${code}`,type:'sc_invite',actorUid:state.user.uid,title:'Convite para o Street Chaves',text:`${displayName()} te chamou para lutar no Street Chaves.`,link:'#games/street-chaves',roomCode:code,createdAt:Date.now()});
+  const fromName=displayName().trim().slice(0,40)||'Um amigo';
+  await set(ref(db,`raceInvites/${uid}/${code}`),{code,game,fromUid:state.user.uid,fromName,createdAt:Date.now()});
+  if(game==='street-chaves')set(ref(db,`siteNotifications/${uid}/sc_${code}`),{id:`sc_${code}`,type:'sc_invite',actorUid:state.user.uid,title:'Convite para o Street Chaves',text:`${fromName} te chamou para lutar no Street Chaves.`,link:'#games/street-chaves',roomCode:code,createdAt:Date.now()}).catch(()=>{});
+}
+const inviteStreetChaves=(uid,code)=>sendGameInvite('street-chaves',uid,code);
+const gameInviteSeen=new Set();let gameInviteStack=null;
+function acceptGameInvite(inv){
+  remove(ref(db,`raceInvites/${state.user?.uid}/${inv.code}`)).catch(()=>{});
+  const game=inv.game||'racing';
+  if(game==='racing'){openLibraryGame('racing');setTimeout(()=>window.dispatchEvent(new CustomEvent('gremory:race-join',{detail:{code:inv.code}})),150);return}
+  if(game==='street-chaves'){openStreetChavesInvite(inv.code);return}
+  if(GAME_INVITES[game])openBoardInvite(game,inv.code);
+}
+function showGameInvite(inv){
+  const info=GAME_INVITES[inv.game||'racing'];if(!info)return;
+  if(!gameInviteStack){gameInviteStack=document.createElement('div');gameInviteStack.className='gi-stack';gameInviteStack.setAttribute('aria-live','polite')}
+  (document.fullscreenElement||document.body).append(gameInviteStack);
+  gameInviteStack.querySelector(`[data-gi="${CSS.escape(inv.code)}"]`)?.remove();
+  const card=document.createElement('div');card.className='gi-card';card.dataset.gi=inv.code;
+  const ico=document.createElement('span');ico.className='gi-ico';ico.textContent=info.icon;
+  const title=document.createElement('strong');title.textContent=`${inv.fromName||'Um amigo'} te chamou!`;
+  const text=document.createElement('small');text.textContent=`Convite para ${info.verb}.`;
+  const actions=document.createElement('div');actions.className='gi-actions';
+  const yes=document.createElement('button');yes.type='button';yes.className='btn primary';yes.textContent='Entrar';
+  const no=document.createElement('button');no.type='button';no.className='btn';no.textContent='Recusar';
+  const close=()=>{clearTimeout(card._t);card.remove()};
+  yes.onclick=()=>{close();acceptGameInvite(inv)};
+  no.onclick=()=>{close();remove(ref(db,`raceInvites/${state.user?.uid}/${inv.code}`)).catch(()=>{})};
+  actions.append(yes,no);card.append(ico,title,text,actions);gameInviteStack.append(card);
+  card._t=setTimeout(close,60000);
+  try{playGameSfx('turn')}catch{}
+}
+function watchGameInvites(uid){
+  let first=true;
+  return onValue(ref(db,`raceInvites/${uid}`),sn=>{
+    if(state.user?.uid!==uid)return;const v=sn.val()||{};
+    for(const inv of Object.values(v)){
+      if(!inv?.code||gameInviteSeen.has(inv.code))continue;gameInviteSeen.add(inv.code);
+      const fresh=Date.now()-Number(inv.createdAt||0)<(first?10*60e3:3600e3);
+      if(fresh)showGameInvite(inv);
+    }
+    first=false;
+  },()=>{});
+}
+// Xadrez, Damas, Lig 4 e Reversi (Minigames): carregados só quando a página abre.
+const BOARD_GAMES=['xadrez','damas','lig4','reversi'],boardUis={};let boardLoading=null,pendingBoardJoin=null;
+const gameFriendList=()=>Object.values(state.friends||{}).map(enrichPerson).map(p=>({uid:p.uid,name:p.nome||(p.username?'@'+p.username:'Amigo')}));
+function flushBoardJoin(){if(pendingBoardJoin&&boardUis[pendingBoardJoin.game]&&state.gameId===pendingBoardJoin.game&&state.user){const {game,code}=pendingBoardJoin;pendingBoardJoin=null;boardUis[game].join(code)}}
+function openBoardInvite(game,code){pendingBoardJoin={game,code:String(code||'').toUpperCase()};if(state.gameId===game)flushBoardJoin();else openLibraryGame(game)}
+function showBoardGames(){
+  const id=state.gameId;for(const [g,ui] of Object.entries(boardUis))ui.show(g===id);
+  if(!BOARD_GAMES.includes(id))return;
+  if(boardUis[id]){flushBoardJoin();return}
+  boardLoading||=import('./board-games.js?v=20261207-01');
+  boardLoading.then(({mountBoardGame})=>{
+    if(!boardUis[id])boardUis[id]=mountBoardGame(gamePages.get(id).querySelector('[data-bg-root]'),{game:id,db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,friends:gameFriendList,invite:(uid,code)=>sendGameInvite(id,uid,code)});
+    boardUis[id].show(state.gameId===id);flushBoardJoin();
+  }).catch(e=>{console.error(e);boardLoading=null;toast('Não foi possível carregar o jogo. Abra de novo.')});
 }
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);if(visible)flushStreetChavesJoin();return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261207-net-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261207-inv-01').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
-      friends:()=>Object.values(state.friends||{}).map(enrichPerson).map(p=>({uid:p.uid,name:p.nome||(p.username?'@'+p.username:'Amigo')})),
+      friends:gameFriendList,
       invite:inviteStreetChaves
     });
     streetChavesUi.show(state.gameId==='street-chaves');
@@ -618,6 +679,7 @@ function startUserSubscriptions(){
   clearUserSubscriptions();const uid=state.user.uid;
   state.userUnsubs.push(onValue(ref(db,'directory'),snapshot=>{if(state.user?.uid!==uid)return;state.directory=snapshot.val()||{};renderPeople($('friendSearchInput')?.value||'');renderFriends()},error=>{if(state.user?.uid!==uid)return;const box=$('peopleSearchResults');if(box)box.textContent=profileDataError(error)}));
   state.userUnsubs.push(onValue(ref(db,`friends/${uid}`),s=>{state.friends=s.exists()?s.val():{};renderFriends();renderDuelFriendSelect();$('homeFriendsText').textContent=`${Object.keys(state.friends).length} amigo${Object.keys(state.friends).length===1?'':'s'}`}));
+  state.userUnsubs.push(watchGameInvites(uid));
   state.userUnsubs.push(onValue(ref(db,`friendRequests/${uid}`),s=>{state.requests=s.exists()?s.val():{};renderFriendRequests()}));
   if($('discordGeneratedCode')){$('discordGeneratedCode').hidden=true;$('discordGeneratedCode').textContent='';$('copyDiscordLinkCodeBtn').hidden=true;}
   state.userUnsubs.push(onValue(ref(db,`discordLinksByUid/${uid}`),sn=>{if(state.user?.uid!==uid)return;const link=sn.val();if(link?.discordId&&!link.reservation){$('discordLinkStatus').textContent=`✅ Discord vinculado: ${link.discordId}.`;if($('discordGeneratedCode'))$('discordGeneratedCode').hidden=true;$('copyDiscordLinkCodeBtn').hidden=true;}},error=>{if(state.user?.uid===uid)$('discordLinkStatus').textContent=profileDataError(error)}));

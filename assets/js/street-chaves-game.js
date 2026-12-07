@@ -3,6 +3,7 @@
 import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
 import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js?v=20261206-03';
 import { reportWin } from './site-ranking.js?v=20261206-r1';
+import { friendInviteList } from './friend-invite-ui.js?v=20261207-02';
 
 const H = 320;
 // Teclas. Um jogador por teclado (contra a CPU ou online): W A S D andam e as setas batem
@@ -117,9 +118,23 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   const onCreate = el('button', { class: 'btn primary', type: 'button', text: 'Criar sala' });
   const onJoin = el('button', { class: 'btn', type: 'button', text: 'Entrar' });
   const onBack = el('button', { class: 'btn', type: 'button', text: 'Voltar' });
+  // convite simples: escolhe o amigo e clica em Convidar; a sala é criada sozinha e o site avisa o amigo
+  const inviteFriend = async uid => {
+    if (!invite) throw new Error('Convites só funcionam dentro do site.');
+    if (!net) { autoFull(); await createRoom(); }
+    if (!net?.isHost) throw new Error('Só quem criou a sala pode convidar.');
+    await invite(uid, net.code);
+    notice('Convite enviado! Seu amigo recebe um aviso no site e entra com um clique.');
+  };
+  const inviteErr = e => notice(netFailure(e.detail));
+  const sentInvites = new Map();
+  const startFriends = friendInviteList({ friends, onInvite: inviteFriend, sent: sentInvites }); startFriends.el.addEventListener('fi-error', inviteErr);
+  const roomFriends = friendInviteList({ friends, onInvite: inviteFriend, sent: sentInvites }); roomFriends.el.addEventListener('fi-error', inviteErr);
   const onStart = el('div', { class: 'sc-online-start' },
-    el('p', { text: 'Um cria a sala e manda o código; o outro digita o código e entra. Cada um joga no seu computador ou celular.' }),
-    onCreate, el('div', { class: 'sc-online-join' }, codeInput, onJoin));
+    el('p', { text: 'Escolha um amigo e clique em Convidar. Ele recebe um aviso no site e entra na luta com um clique.' }),
+    startFriends.el,
+    el('details', { class: 'sc-more' }, el('summary', { text: 'Entrar com código' }),
+      el('div', { class: 'sc-online-join' }, codeInput, onJoin), onCreate));
   const roomCode = el('strong', { class: 'sc-room-code' });
   const roomInfo = el('p', { class: 'sc-room-info' });
   const copyBtn = el('button', { class: 'btn', type: 'button', text: 'Copiar código' });
@@ -129,9 +144,11 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   const friendSel = el('select', { 'aria-label': 'Amigo para convidar' });
   const friendBtn = el('button', { class: 'btn', type: 'button', text: 'Convidar' });
   const friendRow = el('div', { class: 'sc-invite-friend' }, friendSel, friendBtn);
-  const inviteBox = el('div', { class: 'sc-invite' }, el('small', { text: 'Convidar' }), el('div', { class: 'sc-invite-links' }, linkBtn, waBtn, shareBtn, copyBtn), friendRow);
+  friendRow.hidden = true;
+  const inviteBox = el('div', { class: 'sc-invite' }, el('small', { text: 'Convidar amigo' }), roomFriends.el,
+    el('details', { class: 'sc-more' }, el('summary', { text: 'Outras formas (link, WhatsApp, código)' }), el('div', { class: 'sc-invite-links' }, linkBtn, waBtn, shareBtn, copyBtn)), friendRow);
   const leaveBtn = el('button', { class: 'btn', type: 'button', text: 'Sair da sala' });
-  const onRoom = el('div', { class: 'sc-online-room', hidden: '' }, el('small', { text: 'Código da sala' }), roomCode, roomInfo, inviteBox, leaveBtn);
+  const onRoom = el('div', { class: 'sc-online-room', hidden: '' }, roomInfo, inviteBox, el('small', { class: 'sc-room-code-line' }, 'Código da sala: ', roomCode), leaveBtn);
   online.append(el('div', { class: 'sc-menu-image', 'aria-hidden': 'true' }),
     el('div', { class: 'sc-menu-actions' }, el('p', { class: 'sc-eyebrow', text: 'Online' }), el('h3', { text: 'Jogar com um amigo' }), onStart, onRoom, onBack));
 
@@ -514,7 +531,8 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
     friendSel.replaceChildren(el('option', { value: '', text: list.length ? 'Escolha um amigo do site…' : 'Você ainda não tem amigos no site' }),
       ...list.map(f => el('option', { value: f.uid, text: f.name || 'Amigo' })));
     if (list.some(f => f.uid === keep)) friendSel.value = keep;
-    friendRow.hidden = !invite || !list.length;
+    friendRow.hidden = true;
+    roomFriends.render();
   }
 
   // ---------- controles na tela ----------
@@ -814,10 +832,10 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   async function firebase() { fb ||= await import(FB_DB); return fb; }
   function roomPanel() {
     onStart.hidden = !!net; onRoom.hidden = !net;
-    if (!net) return;
+    if (!net) { startFriends.render(); return; }
     roomCode.textContent = net.code;
     const friend = net.seats?.p1?.name;
-    roomInfo.textContent = net.isHost ? (friend ? `${friend} entrou! Abrindo a escolha de lutadores…` : 'Aguardando seu amigo entrar com este código…') : 'Conectado. Aguardando quem criou a sala…';
+    roomInfo.textContent = net.isHost ? (friend ? `${friend} entrou! Abrindo a escolha de lutadores…` : 'Sala pronta! Convide um amigo abaixo — quando ele aceitar, a escolha de lutadores abre sozinha.') : 'Conectado. Aguardando quem criou a sala…';
     inviteBox.hidden = !net.isHost;
     if (net.isHost) { waBtn.href = `https://wa.me/?text=${encodeURIComponent(inviteText(net.code))}`; fillFriends(); }
   }
@@ -890,7 +908,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
     const code = makeCode();
     const offset = Number((await get(ref(db, '.info/serverTimeOffset')).catch(() => null))?.val() || 0);
     await set(ref(db, `${ROOT}/${code}`), { meta: { host: entry.id, phase: 'lobby', expiresAt: Date.now() + offset + ROOM_LIFETIME }, seats: { p0: entry } });
-    notice('Sala criada! Copie o código e mande para seu amigo.');
+    notice('');
     attachRoom(code, entry, true);
   }
   async function joinRoom(raw) {
@@ -912,6 +930,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
     attachRoom(code, entry, false);
   }
   function leaveRoom(silent) {
+    startFriends.reset(); roomFriends.reset();
     const session = net; if (!session) return;
     net = null; mode = 'solo'; starting = false;
     clearInterval(session.timer);

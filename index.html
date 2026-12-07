@@ -21,10 +21,11 @@
   <link rel="stylesheet" href="/assets/css/momentos.css?v=20261129-mo-01">
   <link rel="stylesheet" href="/assets/css/polish.css?v=20261206-promo">
   <link rel="stylesheet" href="/assets/css/games-fx.css?v=20261129-g01">
-  <link rel="stylesheet" href="/assets/css/games-library.css?v=20261207-full-03">
+  <link rel="stylesheet" href="/assets/css/games-library.css?v=20261207-inv-01">
   <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-atmosfera">
   <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-04">
-  <link rel="stylesheet" href="/assets/css/street-chaves.css?v=20261207-full-01">
+  <link rel="stylesheet" href="/assets/css/street-chaves.css?v=20261207-inv-01">
+  <link rel="stylesheet" href="/assets/css/board-games.css?v=20261207-01">
   <link rel="stylesheet" href="/assets/css/site-ranking.css?v=20261206-r1">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
   <link rel="stylesheet" href="/assets/css/panels-ui.css?v=20261204-u02">
@@ -670,6 +671,22 @@
                 <span class="game-library-mini-cover game-library-slots" aria-hidden="true"></span>
                 <span class="game-library-mini-body"><strong>Slots Gremory</strong><small>Usa Rúpias</small><span aria-hidden="true">↗</span></span>
               </button>
+              <button class="game-library-mini" type="button" data-open-game="xadrez">
+                <span class="game-library-mini-cover game-library-board" style="--bg-a:#2b2f3a;--bg-b:#11131a" aria-hidden="true">♞</span>
+                <span class="game-library-mini-body"><strong>Xadrez</strong><small>Contra o PC ou amigos</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-open-game="damas">
+                <span class="game-library-mini-cover game-library-board" style="--bg-a:#4a2328;--bg-b:#1a0d10" aria-hidden="true">⛀</span>
+                <span class="game-library-mini-body"><strong>Damas</strong><small>Regra brasileira</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-open-game="lig4">
+                <span class="game-library-mini-cover game-library-board" style="--bg-a:#203a63;--bg-b:#0d1a30" aria-hidden="true">🔴</span>
+                <span class="game-library-mini-body"><strong>Lig 4</strong><small>4 em linha</small><span aria-hidden="true">↗</span></span>
+              </button>
+              <button class="game-library-mini" type="button" data-open-game="reversi">
+                <span class="game-library-mini-cover game-library-board" style="--bg-a:#1f4a33;--bg-b:#0c2016" aria-hidden="true">⚫</span>
+                <span class="game-library-mini-body"><strong>Reversi</strong><small>Vire as peças</small><span aria-hidden="true">↗</span></span>
+              </button>
               <button class="game-library-mini" type="button" data-open-game="atividades">
                 <span class="game-library-mini-cover game-library-activities" aria-hidden="true">🎣 ⛏️</span>
                 <span class="game-library-mini-body"><strong>Atividades Gremory</strong><small>Pesca, mineração e corridas</small><span aria-hidden="true">↗</span></span>
@@ -893,6 +910,26 @@
                 <div class="arcade-actions"><button class="btn primary full slots-spin-button" id="slotsSpinBtn" type="button">Girar Slots</button></div>
                 <details class="slot-paytable"><summary>Tabela de prêmios</summary><div><span>777</span><b>25x</b><span>♛♛♛</span><b>12x</b><span>⚡⚡⚡</span><b>8x</b><span>◆◆◆</span><b>6x</b><span>☾☾☾</span><b>5x</b><span>♥♥♥</span><b>4x</b><span>✦✦✦</span><b>3x</b><span>Qualquer dupla</span><b>1,2x</b></div></details>
               </article>
+            </section>
+
+            <section class="game-library-page" data-game-page="xadrez" data-game-category="minigames" aria-labelledby="gameLibraryBg_xadrez" hidden>
+              <h2 class="game-library-game-title" id="gameLibraryBg_xadrez" tabindex="-1">Xadrez</h2>
+              <div class="panel game-arena-large bg-panel" data-bg-root="xadrez"></div>
+            </section>
+
+            <section class="game-library-page" data-game-page="damas" data-game-category="minigames" aria-labelledby="gameLibraryBg_damas" hidden>
+              <h2 class="game-library-game-title" id="gameLibraryBg_damas" tabindex="-1">Damas</h2>
+              <div class="panel game-arena-large bg-panel" data-bg-root="damas"></div>
+            </section>
+
+            <section class="game-library-page" data-game-page="lig4" data-game-category="minigames" aria-labelledby="gameLibraryBg_lig4" hidden>
+              <h2 class="game-library-game-title" id="gameLibraryBg_lig4" tabindex="-1">Lig 4</h2>
+              <div class="panel game-arena-large bg-panel" data-bg-root="lig4"></div>
+            </section>
+
+            <section class="game-library-page" data-game-page="reversi" data-game-category="minigames" aria-labelledby="gameLibraryBg_reversi" hidden>
+              <h2 class="game-library-game-title" id="gameLibraryBg_reversi" tabindex="-1">Reversi</h2>
+              <div class="panel game-arena-large bg-panel" data-bg-root="reversi"></div>
             </section>
 
             <section class="game-library-page" data-game-page="atividades" data-game-category="minigames" aria-labelledby="gameLibraryActivities" hidden>
@@ -1530,7 +1567,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261207-mg-01"></script>
+  <script type="module" src="/assets/js/app.js?v=20261207-bg-01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
@@ -1539,7 +1576,7 @@
   <script type="module" src="/assets/js/panels-ui.js?v=20261204-u02"></script>
   <script type="module" src="/assets/js/bj-table.js?v=20261201-b01"></script>
   <script type="module" src="/assets/js/watch-ui.js?v=20261201-w01"></script>
-  <script type="module" src="/assets/js/racing.js?v=20261207-sair-01"></script>
+  <script type="module" src="/assets/js/racing.js?v=20261207-inv-01"></script>
   <script type="module" src="/assets/js/site-ranking.js?v=20261206-r1"></script>
 <dialog id="publicationChooseDialog"><h3>Compartilhar publicação</h3><div id="publicationChooseList" class="stack-form"></div><p id="publicationChooseStatus" role="status"></p><button id="publicationChooseCancel" type="button" class="btn">Cancelar</button><button id="publicationChooseSend" type="button" class="btn primary">Agendar envio</button></dialog>
 </body>

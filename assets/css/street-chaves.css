@@ -159,3 +159,10 @@ html.sc-full-lock, html.sc-full-lock body { overflow: hidden !important; overscr
   .sc-full .sc-tbtn.on { background: #ffcf3f; }
   .sc-full .sc-bar .sc-vol { display: none; }
 }
+/* convite simples por lista de amigos */
+.sc-online-start .fi-list, .sc-invite .fi-list { width: min(100%, 26rem); }
+.sc-more { width: min(100%, 26rem); color: #cdbfdc; }
+.sc-more summary { cursor: pointer; font-size: .85rem; color: #bfb0d4; padding: 4px 0; }
+.sc-more[open] { display: grid; gap: 8px; }
+.sc-room-code-line { color: #a99cbb; }
+.sc-room-code-line .sc-room-code { font-size: 1rem; letter-spacing: .06em; }

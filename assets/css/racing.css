@@ -217,3 +217,4 @@ body.gr-playing{overflow:hidden}
 .gr-sound-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 .gr-sound-row small{margin-left:auto}
 .gr-admin-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:10px;border:1px dashed rgba(239,201,130,.5);border-radius:12px;background:rgba(239,201,130,.06)}
+.gr-fi-hint{margin:0 0 8px}.gr-more{margin-top:10px;color:var(--muted,#a7a1ad)}.gr-more summary{cursor:pointer;font-size:13px;padding:4px 0}.gr-more[open]{display:grid;gap:8px}
