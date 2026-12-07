@@ -133,6 +133,26 @@ let nightmareUi=null,nightmareLoading=null,sanatorioUi=null,sanatorioLoading=nul
 let streetChavesUi=null,streetChavesLoading=null;
 const gameCategories=new Set(['games','minigames']);
 const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
+// Minigames em tela cheia: a página do jogo cobre a tela e o navegador entra em tela cheia
+// (na página inteira, para avisos, convites e janelas do site continuarem aparecendo por cima).
+let mgFullPage=null;
+function setMinigameFull(page){
+  if(mgFullPage&&mgFullPage!==page)mgFullPage.classList.remove('mg-full');
+  mgFullPage=page||null;
+  document.documentElement.classList.toggle('mg-full-lock',!!page);
+  gamePages.forEach(p=>{const b=p.querySelector(':scope > .mg-full-btn');if(b){b.textContent=p===page?'✕ Sair da tela cheia':'⛶ Tela cheia';b.setAttribute('aria-pressed',String(p===page))}});
+  const fsEl=document.fullscreenElement||document.webkitFullscreenElement;
+  if(page){page.classList.add('mg-full');page.scrollTop=0;const de=document.documentElement,req=de.requestFullscreen||de.webkitRequestFullscreen;if(!fsEl&&req){try{const r=req.call(de,{navigationUI:'hide'});r?.catch?.(()=>{})}catch{}}}
+  else if(fsEl===document.documentElement)(document.exitFullscreen||document.webkitExitFullscreen)?.call(document)?.catch?.(()=>{});
+}
+gamePages.forEach(page=>{
+  if(page.dataset.gameCategory!=='minigames')return;
+  const b=document.createElement('button');b.type='button';b.className='btn mg-full-btn';b.textContent='⛶ Tela cheia';b.setAttribute('aria-pressed','false');
+  b.addEventListener('click',()=>setMinigameFull(mgFullPage===page?null:page));
+  page.prepend(b);
+});
+document.addEventListener('fullscreenchange',()=>{if(mgFullPage&&!document.fullscreenElement&&!document.webkitFullscreenElement)setMinigameFull(null)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mgFullPage&&!document.querySelector('.modal.open'))setMinigameFull(null)});
 const routeMeta={
   feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['ENTRETENIMENTO','Jogos'],minigames:['ENTRETENIMENTO','Minigames'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
 };
@@ -145,6 +165,7 @@ function navigate(route,{gameId='',replace=false}={}){
   const gamePage=inLibrary&&requestedPage?.dataset.gameCategory===route?requestedPage:null;
   const viewName=inLibrary?'games':route;
   state.route=route;state.gameId=gamePage?.dataset.gamePage||'';
+  if(mgFullPage&&mgFullPage.dataset.gamePage!==state.gameId)setMinigameFull(null);
   document.body.classList.toggle('watch-performance',route==='watch');
   $$('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===viewName));
   $$('[data-route]').forEach(el=>el.classList.toggle('active',el.dataset.route===route));

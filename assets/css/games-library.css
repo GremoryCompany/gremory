@@ -224,3 +224,23 @@
 @media (prefers-reduced-motion: reduce) {
   .game-library-mini { transition: none; }
 }
+
+/* minigames em tela cheia */
+.mg-full-btn { float: right; min-height: 40px; margin: 0 0 10px 10px; }
+html.mg-full-lock, html.mg-full-lock body { overflow: hidden !important; }
+.game-library-page.mg-full {
+  position: fixed; inset: 0; z-index: 95; max-width: none; margin: 0; overflow: auto; overscroll-behavior: contain;
+  background: radial-gradient(circle at 50% 0, #2a1119, #0b0d12 62%);
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+.game-library-page.mg-full > *:not(.mg-full-btn) { max-width: 1180px; margin-left: auto; margin-right: auto; }
+.game-library-page.mg-full .mg-full-btn { position: sticky; top: 0; z-index: 2; }
+.game-library-page.mg-full .game-arena-large { min-height: calc(100dvh - 90px); }
+.game-library-page.mg-full .games-grid .panel[hidden] { display: none; }
+.game-library-page.mg-full .ttt-board { width: min(100%, 72dvh, 560px); margin-inline: auto; }
+.game-library-page.mg-full .slot-machine-large { font-size: clamp(1.1rem, 3vw, 1.6rem); }
+@media (max-width: 820px) { .game-library-page.mg-full { padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
+/* a animação de entrada das telas deixa um transform no contêiner, o que prende o "position: fixed"
+   dentro dele; em tela cheia (minigames e Street Chaves) ela é desligada */
+html.mg-full-lock .view.active > *, html.sc-full-lock .view.active > * { animation: none !important; transform: none !important; }
+html.mg-full-lock .content, html.sc-full-lock .content { contain: none !important; }
