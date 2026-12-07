@@ -30,12 +30,25 @@ function netFailure(error) {
   return error?.message || 'Não foi possível concluir a ação.';
 }
 // entrada do convidado → campos aceitos pelas regras da sala (x, y, angle, fire, use, light)
-function encodeInput(inp) {
-  return { x: (inp.right ? 1 : 0) - (inp.left ? 1 : 0), y: (inp.up ? 1 : 0) - (inp.down ? 1 : 0), angle: inp.hk ? 1 : 0, fire: !!inp.lp, use: !!inp.lk, light: !!inp.hp };
+// Os golpes vão como contadores (0–3 por botão, 2 bits cada) dentro de "angle", que fica negativo:
+// cada apertada conta mesmo se duas chegarem no mesmo pacote, e o convidado não precisa esperar
+// um "soltou" chegar no anfitrião para o próximo golpe valer. angle 0/1 = formato antigo (só segurando).
+const BTNS = ['lp', 'lk', 'hp', 'hk'];
+const ANG_SPAN = 2.9;
+function encodeInput(inp, cnt) {
+  let code = 0; BTNS.forEach((k, i) => { code |= ((cnt?.[k] || 0) & 3) << (i * 2); });
+  return { x: (inp.right ? 1 : 0) - (inp.left ? 1 : 0), y: (inp.up ? 1 : 0) - (inp.down ? 1 : 0),
+    angle: (inp.hk ? -3.9 : -6.9) + code / 256 * ANG_SPAN, fire: !!inp.lp, use: !!inp.lk, light: !!inp.hp };
 }
 function decodeInput(row) {
   if (!row || row.angle >= 4) return {};
-  return { right: row.x > 0, left: row.x < 0, up: row.y > 0, down: row.y < 0, lp: !!row.fire, lk: !!row.use, hp: !!row.light, hk: row.angle >= 0.5 };
+  const out = { right: row.x > 0, left: row.x < 0, up: row.y > 0, down: row.y < 0, lp: !!row.fire, lk: !!row.use, hp: !!row.light, hk: row.angle >= 0.5 };
+  if (row.angle < 0) {
+    const neg = row.angle < -4, base = neg ? -6.9 : -3.9;
+    const code = Math.round((row.angle - base) / ANG_SPAN * 256) & 255;
+    out.hk = !neg; out.cnt = {}; BTNS.forEach((k, i) => { out.cnt[k] = (code >> (i * 2)) & 3; });
+  }
+  return out;
 }
 const BTN_LABEL = { lp: 'Soco fraco', lk: 'Chute fraco', hp: 'Soco forte', hk: 'Chute forte' };
 const CMD_TEXT = { B: '↓', D: '→', E: '←', C: '↑', Y: '←(segure)', P: ' + Soco', K: ' + Chute', '?': ' + qualquer botão' };
@@ -553,8 +566,14 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   }
   function remoteInput() {
     const r = net?.remote; if (!r || performance.now() - r.at > 1500) return {};
-    const inp = { ...r.held };
-    for (const k of ['lp', 'lk', 'hp', 'hk']) if (match.tick < (r.until[k] || 0)) inp[k] = true;
+    const inp = { ...r.held }, t = match.tick;
+    // cada golpe vira um toque de 2 ticks seguido de 1 tick solto (para o próximo também contar)
+    for (const k of BTNS) {
+      let p = r.pulse[k];
+      if (p && t > p.end) p = r.pulse[k] = null;
+      if (!p && r.queue[k] > 0) { r.queue[k]--; p = r.pulse[k] = { end: t + 2 }; net.hitsIn = (net.hitsIn || 0) + 1; }
+      inp[k] = !!p && t < p.end;
+    }
     return inp;
   }
   function readInputs() {
@@ -769,9 +788,10 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
       if (net) {
         if (match.phase !== 'over') {
           acc += dt;
-          const inputs = readInputs();
+          // lê as teclas a cada tick (não só por quadro): os golpes do convidado saem no ritmo certo
+          // mesmo se o aparelho do anfitrião estiver lento
           let n = 0;
-          while (acc >= 1000 / TPS && n < 6) { step(match, inputs); handleEvents(); acc -= 1000 / TPS; n++; }
+          while (acc >= 1000 / TPS && n < 6) { step(match, readInputs()); handleEvents(); acc -= 1000 / TPS; n++; }
           if (n) tapped.clear();
         }
         hostSend(now);
@@ -842,9 +862,14 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
         }
         return;
       }
-      const held = decodeInput(row), prev = session.remote?.held || {}, until = session.remote?.until || {};
-      for (const k of ['lp', 'lk', 'hp', 'hk']) if (held[k] && !prev[k] && match) until[k] = match.tick + 3;
-      session.remote = { held, until, at: performance.now() };
+      const held = decodeInput(row), old = session.remote, prev = old?.held || {};
+      const queue = old?.queue || { lp: 0, lk: 0, hp: 0, hk: 0 }, pulse = old?.pulse || {};
+      for (const k of BTNS) {
+        if (held.cnt && prev.cnt) queue[k] += (held.cnt[k] - prev.cnt[k]) & 3;   // golpes novos desde o último pacote
+        else if (held[k] && !prev[k]) queue[k]++;                                 // primeiro pacote ou formato antigo
+        queue[k] = Math.min(queue[k], 5);
+      }
+      session.remote = { held, queue, pulse, at: performance.now() };
     });
     if (isHost) session.timer = setInterval(() => hostSend(performance.now()), 200);
     else {
@@ -853,7 +878,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
         let d; try { d = JSON.parse(v); } catch { return; }
         if (d?.g === 'sc') guestSnapshot(d);
       });
-      session.timer = setInterval(() => guestSend(), 60);
+      session.timer = setInterval(() => guestSend(), 25);
     }
     roomPanel(); show('online');
   }
@@ -924,34 +949,35 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   }
   function hostSend(now, force) {
     const session = net;
-    if (!session?.isHost || session.sending || session.meta?.phase !== 'running' || !session.seats.p1) return;
+    if (!session?.isHost || (session.inflight || 0) >= 3 || session.meta?.phase !== 'running' || !session.seats.p1) return;
     const fight = match && select.hidden;
     if (!force && now - session.sentAt < (fight ? 50 : 400)) return;
     const data = JSON.stringify(hostSnapshot());
     if (!fight && data === session.lastSel && now - session.sentAt < 1500) return;
     if (data.length > 27000) return;
-    session.sending = true; session.sentAt = now; if (!fight) session.lastSel = data;
-    fb.set(fb.ref(db, `${session.path}/snapshot`), data).catch(e => { if (net === session) notice(netFailure(e)); }).finally(() => { session.sending = false; });
+    session.inflight = (session.inflight || 0) + 1; session.sentAt = now; if (!fight) session.lastSel = data;
+    fb.set(fb.ref(db, `${session.path}/snapshot`), data).catch(e => { if (net === session) notice(netFailure(e)); }).finally(() => { session.inflight--; });
   }
   // convidado: manda as teclas (com trava para toques rápidos não se perderem) ou a escolha de lutador
   function guestSend(force) {
     const session = net; const out = session?.out;
-    if (!session || session.isHost || out.sending || session.meta?.phase !== 'running') return;
+    if (!session || session.isHost || session.meta?.phase !== 'running') return;
     let row;
     if (!select.hidden || !match) row = { x: picks[0] != null ? (picks[0] + 1) / 16 : 0, y: 0, angle: 5 + (session.gen % 2), fire: false, use: false, light: false };
     else {
       const inp = readLocal(); tapped.clear();
-      for (const k of ['lp', 'lk', 'hp', 'hk']) { if (inp[k]) out.latch[k] = true; if (out.latch[k]) inp[k] = true; }
-      row = encodeInput(inp);
+      out.cnt ||= { lp: 0, lk: 0, hp: 0, hk: 0 }; out.prev ||= {};
+      for (const k of BTNS) { if (inp[k] && !out.prev[k]) out.cnt[k] = (out.cnt[k] + 1) & 3; out.prev[k] = !!inp[k]; }
+      row = encodeInput(inp, out.cnt);
     }
     const key = JSON.stringify(row), now = performance.now();
     if (!force && key === out.last && now - out.at < 450) return;
-    out.sending = true; out.last = key; out.at = now;
-    const sentLatch = { ...out.latch };
+    // não espera a resposta do servidor: o Firebase entrega na ordem (limite de 4 pendentes)
+    if ((out.inflight || 0) >= 4) return;
+    out.inflight = (out.inflight || 0) + 1; out.last = key; out.at = now;
     fb.set(fb.ref(db, `${session.path}/inputs/${session.uid}`), { ...row, at: fb.serverTimestamp() })
-      .then(() => { for (const k in sentLatch) delete out.latch[k]; })
       .catch(e => { if (net === session) notice(netFailure(e)); })
-      .finally(() => { out.sending = false; });
+      .finally(() => { out.inflight--; });
   }
   function guestSnapshot(d) {
     const session = net;

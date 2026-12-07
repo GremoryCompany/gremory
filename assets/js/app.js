@@ -211,7 +211,7 @@ async function inviteStreetChaves(uid,code){
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);if(visible)flushStreetChavesJoin();return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261207-full-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261207-net-01').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:()=>Object.values(state.friends||{}).map(enrichPerson).map(p=>({uid:p.uid,name:p.nome||(p.username?'@'+p.username:'Amigo')})),
