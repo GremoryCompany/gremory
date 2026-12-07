@@ -199,14 +199,26 @@ function showSanatorioGame(visible){
     sanatorioUi.show(state.gameId==='sanatorio');
   }).catch(e=>{console.error(e);sanatorioLoading=null;toast('Não foi possível carregar o Sanatório. Abra o jogo novamente.')});
 }
+// convite do Street Chaves (link ?sc=CÓDIGO ou notificação): abre o jogo e entra na sala
+let pendingScJoin='';
+function flushStreetChavesJoin(){if(streetChavesUi&&pendingScJoin&&state.gameId==='street-chaves'&&state.user){const code=pendingScJoin;pendingScJoin='';streetChavesUi.join(code)}}
+function openStreetChavesInvite(code){code=String(code||'').trim().toUpperCase();if(!/^SC[23456789A-HJ-NP-Z]{10}$/.test(code))return toast('Convite do Street Chaves inválido.');pendingScJoin=code;if(state.gameId==='street-chaves')flushStreetChavesJoin();else openLibraryGame('street-chaves')}
+async function inviteStreetChaves(uid,code){
+  if(!state.user)throw new Error('Entre na sua conta para convidar.');
+  if(!state.friends?.[uid])throw new Error('Só dá para convidar amigos do site.');
+  await set(ref(db,`siteNotifications/${uid}/sc_${code}`),{id:`sc_${code}`,type:'sc_invite',actorUid:state.user.uid,title:'Convite para o Street Chaves',text:`${displayName()} te chamou para lutar no Street Chaves.`,link:'#games/street-chaves',roomCode:code,createdAt:Date.now()});
+}
 function showStreetChavesGame(visible){
-  if(streetChavesUi){streetChavesUi.show(visible);return}
+  if(streetChavesUi){streetChavesUi.show(visible);if(visible)flushStreetChavesJoin();return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261206-rank-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261207-full-01').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
-      db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null
+      db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
+      friends:()=>Object.values(state.friends||{}).map(enrichPerson).map(p=>({uid:p.uid,name:p.nome||(p.username?'@'+p.username:'Amigo')})),
+      invite:inviteStreetChaves
     });
     streetChavesUi.show(state.gameId==='street-chaves');
+    flushStreetChavesJoin();
   }).catch(e=>{console.error(e);streetChavesLoading=null;toast('Não foi possível carregar o Street Chaves. Abra o jogo novamente.')});
 }
 function showNightmareGame(visible){
@@ -944,7 +956,7 @@ function markAllNotificationsSeen(){localStorage.setItem(notificationStorageKey(
 function isNotificationUnread(n){return !notificationWasDismissed(n)&&Number(n?.createdAt||0)>notificationLastSeen()&&!notificationReadIds().has(String(n?.id||''))}
 function notificationCategory(n){
   const type=String(n?.type||'').toLowerCase();
-  if(['friend_request','pokemon_duel','ttt','blackjack','hangman','game_challenge','watch_invite','tinder_match','friend','social'].includes(type))return'social';
+  if(['friend_request','pokemon_duel','ttt','blackjack','hangman','game_challenge','watch_invite','sc_invite','tinder_match','friend','social'].includes(type))return'social';
   return'team';
 }
 function notificationCategoryLabel(n){return notificationCategory(n)==='social'?'Amigos':'Equipe'}
@@ -1011,7 +1023,7 @@ function renderNotifications(){
   rows.slice(0,60).forEach(n=>{
     const row=document.createElement('div');row.className='notification-row-wrap'+(isNotificationUnread(n)?' unread':'')+(n.type==='game_challenge'?' game-challenge':'');
     const d=document.createElement('button');d.type='button';d.className='notification-row';const head=document.createElement('div');head.className='notification-row-head';const st=document.createElement('strong');st.textContent=n.title||'Notificação';const kind=document.createElement('em');kind.textContent=notificationCategoryLabel(n);head.append(st,kind);const sm=document.createElement('span');sm.textContent=n.text||'';const time=document.createElement('small');time.textContent=shortDateTime(n.createdAt);d.append(head,sm,time);
-    d.onclick=()=>{markNotificationRead(n);if(n.type==='game_challenge')return;if(n.type==='watch_invite'&&n.watchCode){closeModal('notificationModal');navigate('watch');joinWatchRoom(n.watchCode).catch(e=>toast(e.message));return}if(n.imageUrl||n.type==='admin_notice'||n.type==='site_update'){openNotificationDetail(n);return}if(n.link?.startsWith('#')){closeModal('notificationModal');navigate(n.link.slice(1));return}openNotificationDetail(n)};
+    d.onclick=()=>{markNotificationRead(n);if(n.type==='game_challenge')return;if(n.type==='watch_invite'&&n.watchCode){closeModal('notificationModal');navigate('watch');joinWatchRoom(n.watchCode).catch(e=>toast(e.message));return}if(n.type==='sc_invite'&&n.roomCode){closeModal('notificationModal');openStreetChavesInvite(n.roomCode);return}if(n.imageUrl||n.type==='admin_notice'||n.type==='site_update'){openNotificationDetail(n);return}if(n.link?.startsWith('#')){closeModal('notificationModal');navigate(n.link.slice(1));return}openNotificationDetail(n)};
     row.appendChild(d);
     if(n.type==='game_challenge'&&n.challengeId){
       const actions=document.createElement('div');actions.className='notification-game-actions';
@@ -3952,7 +3964,9 @@ onAuthStateChanged(auth,user=>{
   const params=new URLSearchParams(location.search);
   const watchInvite=params.get('watch');
   const rpgInvite=params.get('rpg');
-  if(watchInvite){navigate('watch');joinWatchRoom(watchInvite.toUpperCase()).catch(()=>{})}
+  const scInvite=params.get('sc');
+  if(scInvite){params.delete('sc');history.replaceState(null,'',`${location.pathname}${params.size?'?'+params:''}${location.hash}`);openStreetChavesInvite(scInvite)}
+  else if(watchInvite){navigate('watch');joinWatchRoom(watchInvite.toUpperCase()).catch(()=>{})}
   else if(rpgInvite){navigate('rpg');joinRoom(rpgInvite.toUpperCase()).catch(()=>{})}
 });
 

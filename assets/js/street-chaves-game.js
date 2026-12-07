@@ -16,6 +16,7 @@ const ONE_KEYS = { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS']
 // na tela de escolha, um jogador sozinho anda com W A S D ou setas e confirma com Enter, Espaço, Q ou E
 const ONE_SELECT = { left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], lp: ['KeyQ', 'KeyE', 'Space'], hp: [] };
 const GAME_KEYS = new Set([...KEYS.flatMap(k => Object.values(k).flat()), ...Object.values(ONE_KEYS).flat(), 'KeyM', 'Backspace', 'Digit1', 'Digit2', 'Digit5', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'Space', 'Enter', 'Escape']);
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'Home', 'End']);
 // salas online: usam o mesmo formato de sala do co-op do site (nightmareRooms), com códigos que começam com SC
 const ROOT = 'nightmareRooms';
 const ROOM_RE = /^SC[23456789A-HJ-NP-Z]{10}$/;
@@ -55,7 +56,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 const loadImage = src => new Promise((ok, fail) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = fail; i.src = src; });
 
-export function mountStreetChaves(root, { db = null, player = null } = {}) {
+export function mountStreetChaves(root, { db = null, player = null, friends = null, invite = null } = {}) {
   // ---------- estrutura ----------
   const status = el('p', { class: 'sc-notice', role: 'status' });
   const menu = el('div', { class: 'sc-menu' });
@@ -64,6 +65,19 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   const online = el('div', { class: 'sc-online', hidden: '' });
   root.append(status, menu, online, select, stage);
 
+  // música: pausar/continuar e volume (aparecem no menu e na barra da luta)
+  const musicBtns = [], volInputs = [];
+  function audioRow() {
+    const b = el('button', { class: 'btn sc-music-btn', type: 'button', 'aria-pressed': 'true', text: 'Pausar música' });
+    const v = el('input', { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume da música' });
+    musicBtns.push(b); volInputs.push(v);
+    b.addEventListener('click', () => { ensureAudio(); setMusic(!musicOn); });
+    v.addEventListener('input', () => setMusicVol(Number(v.value) / 100));
+    return el('div', { class: 'sc-audio' }, b, el('label', { class: 'sc-vol' }, el('span', { text: 'Volume da música' }), v));
+  }
+  const fullBtns = [];
+  function fullButton(cls = 'btn') { const b = el('button', { class: cls, type: 'button', text: 'Tela cheia' }); fullBtns.push(b); b.addEventListener('click', () => setFull(!isFull)); return b; }
+  const menuAudio = el('div', { class: 'sc-menu-tools' }, audioRow(), fullButton());
   const levelSel = el('select', { 'aria-label': 'Dificuldade da CPU' },
     el('option', { value: '1', text: 'Fácil' }), el('option', { value: '2', text: 'Normal', selected: '' }), el('option', { value: '3', text: 'Difícil' }));
   menu.append(
@@ -81,7 +95,8 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
         el('p', {}, el('b', { text: 'Contra a CPU e online: ' }), 'W A S D andam · ← soco fraco · → chute fraco · ↑ soco forte · ↓ chute forte · Q soco forte · E chute forte'),
         el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J1: ' }), 'W A S D andam · F soco fraco · G chute fraco · R soco forte · T chute forte (Z X C V também)'),
         el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J2: ' }), 'setas movem · K soco fraco · L chute fraco · I soco forte · O chute forte (ou 1 2 4 5 do teclado numérico, ou um controle)'),
-        el('p', { text: 'Esc pausa · M mostra os golpes · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
+        el('p', { text: 'Esc pausa · M mostra os golpes · N pausa/continua a música · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
+      menuAudio,
     ));
 
   // online
@@ -95,8 +110,15 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   const roomCode = el('strong', { class: 'sc-room-code' });
   const roomInfo = el('p', { class: 'sc-room-info' });
   const copyBtn = el('button', { class: 'btn', type: 'button', text: 'Copiar código' });
+  const linkBtn = el('button', { class: 'btn primary', type: 'button', text: 'Copiar link de convite' });
+  const waBtn = el('a', { class: 'btn', target: '_blank', rel: 'noopener', text: 'Mandar no WhatsApp' });
+  const shareBtn = el('button', { class: 'btn', type: 'button', text: 'Compartilhar…' });
+  const friendSel = el('select', { 'aria-label': 'Amigo para convidar' });
+  const friendBtn = el('button', { class: 'btn', type: 'button', text: 'Convidar' });
+  const friendRow = el('div', { class: 'sc-invite-friend' }, friendSel, friendBtn);
+  const inviteBox = el('div', { class: 'sc-invite' }, el('small', { text: 'Convidar' }), el('div', { class: 'sc-invite-links' }, linkBtn, waBtn, shareBtn, copyBtn), friendRow);
   const leaveBtn = el('button', { class: 'btn', type: 'button', text: 'Sair da sala' });
-  const onRoom = el('div', { class: 'sc-online-room', hidden: '' }, el('small', { text: 'Código da sala' }), roomCode, copyBtn, roomInfo, leaveBtn);
+  const onRoom = el('div', { class: 'sc-online-room', hidden: '' }, el('small', { text: 'Código da sala' }), roomCode, roomInfo, inviteBox, leaveBtn);
   online.append(el('div', { class: 'sc-menu-image', 'aria-hidden': 'true' }),
     el('div', { class: 'sc-menu-actions' }, el('p', { class: 'sc-eyebrow', text: 'Online' }), el('h3', { text: 'Jogar com um amigo' }), onStart, onRoom, onBack));
 
@@ -117,9 +139,8 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   const pauseBtn = el('button', { class: 'btn', type: 'button', text: 'Pausar (Esc)' });
   const movesBtn = el('button', { class: 'btn', type: 'button', text: 'Golpes (M)' });
   const soundBtn = el('button', { class: 'btn', type: 'button', 'aria-pressed': 'true', text: 'Som ligado' });
-  const fullBtn = el('button', { class: 'btn', type: 'button', text: 'Tela cheia' });
   const quitBtn = el('button', { class: 'btn', type: 'button', text: 'Sair da luta' });
-  bar.append(pauseBtn, movesBtn, soundBtn, fullBtn, quitBtn);
+  bar.append(pauseBtn, movesBtn, soundBtn, audioRow(), fullButton(), quitBtn);
   const touch = el('div', { class: 'sc-touch' });
   stage.append(el('p', { class: 'sc-rotate', text: 'Dica: deite o celular para ver a luta maior.' }), screen, touch, bar);
   const ctx = canvas.getContext('2d');
@@ -146,7 +167,7 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
     if (audio) { if (audio.state === 'suspended') audio.resume(); return audio; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     audio = new AC(); master = audio.createGain(); master.gain.value = soundOn ? 0.9 : 0; master.connect(audio.destination);
-    musicGain = audio.createGain(); musicGain.gain.value = 0.5; musicGain.connect(master);
+    musicGain = audio.createGain(); musicGain.gain.value = musicVol; musicGain.connect(master);
     return audio;
   }
   function buffer(name) {
@@ -167,15 +188,42 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   }
   function sfx(kind) { const list = SFX[kind]; if (list) play(list[Math.floor(Math.random() * list.length)], 0.8); }
   function preloadSfx() { if (!ensureAudio()) return; for (const list of Object.values(SFX)) for (const n of list) buffer(n); }
+  // música: dá para pausar e continuar do mesmo ponto, e o volume é separado dos efeitos
+  let musicOn = true, musicVol = 0.3, musicBuf = null, musicStart = 0, musicOffset = 0;
   async function music(name) {
     if (musicName === name) return;
-    musicName = name;
-    if (musicNode) { try { musicNode.stop(); } catch {} musicNode = null; }
+    musicName = name; musicBuf = null; musicOffset = 0;
+    stopMusicNode();
     if (!name || !ensureAudio()) return;
     const buf = await buffer(name);
     if (!buf || musicName !== name) return;
-    musicNode = audio.createBufferSource(); musicNode.buffer = buf; musicNode.loop = true; musicNode.connect(musicGain); musicNode.start();
+    musicBuf = buf;
+    if (musicOn) startMusicNode();
   }
+  function startMusicNode() {
+    if (!musicBuf || musicNode || !audio) return;
+    musicNode = audio.createBufferSource(); musicNode.buffer = musicBuf; musicNode.loop = true; musicNode.connect(musicGain);
+    const at = musicOffset % musicBuf.duration;
+    musicStart = audio.currentTime - at; musicNode.start(0, at);
+  }
+  function stopMusicNode() { if (musicNode) { try { musicNode.stop(); } catch {} musicNode = null; } }
+  function setMusic(on) {
+    musicOn = on;
+    if (!on) { if (musicNode && musicBuf && audio) musicOffset = (audio.currentTime - musicStart) % musicBuf.duration; stopMusicNode(); }
+    else startMusicNode();
+    for (const b of musicBtns) { b.textContent = on ? 'Pausar música' : 'Continuar música'; b.setAttribute('aria-pressed', String(on)); }
+    try { localStorage.setItem('sc-music', on ? '1' : '0'); } catch {}
+  }
+  function setMusicVol(v) {
+    musicVol = Math.max(0, Math.min(1, v));
+    if (musicGain) musicGain.gain.value = musicVol;
+    for (const i of volInputs) i.value = String(Math.round(musicVol * 100));
+    try { localStorage.setItem('sc-music-vol', String(musicVol)); } catch {}
+  }
+  try {
+    const sv = localStorage.getItem('sc-music-vol'); setMusicVol(sv == null ? 0.3 : Number(sv) || 0);
+    setMusic(localStorage.getItem('sc-music') !== '0');
+  } catch { setMusicVol(0.3); }
   function setSound(on) {
     soundOn = on; soundBtn.textContent = on ? 'Som ligado' : 'Som desligado'; soundBtn.setAttribute('aria-pressed', String(on));
     if (master) master.gain.value = on ? 0.9 : 0;
@@ -317,8 +365,28 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   function quit() {
     if (net) leaveRoom();
     match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true; music(''); show('menu');
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   }
+
+  // ---------- tela cheia ----------
+  // O jogo inteiro (menu, escolha e luta) ocupa a tela. Usa a tela cheia do navegador quando dá
+  // e, onde ela não existe (iPhone), cobre a página do mesmo jeito.
+  let isFull = false;
+  function setFull(on) {
+    isFull = !!on;
+    root.classList.toggle('sc-full', isFull);
+    document.documentElement.classList.toggle('sc-full-lock', isFull);
+    for (const b of fullBtns) b.textContent = isFull ? 'Sair da tela cheia' : 'Tela cheia';
+    if (isFull) {
+      if (!document.fullscreenElement && root.requestFullscreen) {
+        root.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+      }
+    } else if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
+    if (!stage.hidden) canvas.focus({ preventScroll: true });
+  }
+  // saiu da tela cheia do navegador (Esc ou botão do celular): volta ao normal também
+  document.addEventListener('fullscreenchange', () => { if (isFull && document.fullscreenElement !== root) setFull(false); });
+  // ao começar a jogar, entra em tela cheia (precisa ser no clique)
+  const autoFull = () => { if (!isFull) setFull(true); };
 
   // ---------- resultado ----------
   function matchOver(winner) {
@@ -394,23 +462,47 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   pauseBtn.addEventListener('click', () => { if (!match || match.phase === 'over') return; if (net) { notice('A luta online não pode ser pausada.'); return; } paused = !paused; showMoves = false; renderOverlay(); });
   movesBtn.addEventListener('click', () => { if (!match || match.phase === 'over') return; showMoves = !showMoves; paused = showMoves; renderOverlay(); });
   soundBtn.addEventListener('click', () => { ensureAudio(); setSound(!soundOn); });
-  fullBtn.addEventListener('click', () => {
-    if (document.fullscreenElement) document.exitFullscreen?.(); else stage.requestFullscreen?.().catch(() => notice('Este navegador não permite tela cheia aqui.'));
-  });
   quitBtn.addEventListener('click', quit);
   selBack.addEventListener('click', () => { if (net) leaveRoom(); music(''); show('menu'); });
-  menu.querySelector('[data-sc="solo"]').addEventListener('click', () => openSelect('solo'));
-  menu.querySelector('[data-sc="versus"]').addEventListener('click', () => openSelect('versus'));
+  menu.querySelector('[data-sc="solo"]').addEventListener('click', () => { autoFull(); openSelect('solo'); });
+  menu.querySelector('[data-sc="versus"]').addEventListener('click', () => { autoFull(); openSelect('versus'); });
   menu.querySelector('[data-sc="online"]').addEventListener('click', () => { notice(''); roomPanel(); show('online'); });
   onBack.addEventListener('click', () => { if (net) leaveRoom(); show('menu'); });
   leaveBtn.addEventListener('click', () => { leaveRoom(); show('online'); });
-  onCreate.addEventListener('click', () => createRoom().catch(e => { notice(netFailure(e)); roomPanel(); }));
-  onJoin.addEventListener('click', () => joinRoom(codeInput.value).catch(e => { notice(netFailure(e)); roomPanel(); }));
+  onCreate.addEventListener('click', () => (autoFull(), createRoom()).catch(e => { notice(netFailure(e)); roomPanel(); }));
+  onJoin.addEventListener('click', () => (autoFull(), joinRoom)(codeInput.value).catch(e => { notice(netFailure(e)); roomPanel(); }));
   codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') onJoin.click(); });
   copyBtn.addEventListener('click', () => {
     if (!net) return;
     navigator.clipboard?.writeText(net.code).then(() => notice('Código copiado! Mande para seu amigo.'), () => notice('Copie o código: ' + net.code));
   });
+  // convite: link que abre o jogo já entrando na sala
+  const inviteUrl = code => `${location.origin}/?sc=${encodeURIComponent(code)}#games/street-chaves`;
+  const inviteText = code => `Bora lutar no Street Chaves! Entra na minha sala: ${inviteUrl(code)}`;
+  linkBtn.addEventListener('click', () => {
+    if (!net) return;
+    const url = inviteUrl(net.code);
+    navigator.clipboard?.writeText(url).then(() => notice('Link copiado! Mande para seu amigo: quem abrir entra direto na sala.'), () => notice('Copie o link: ' + url));
+  });
+  shareBtn.hidden = !navigator.share;
+  shareBtn.addEventListener('click', () => { if (net) navigator.share?.({ title: 'Street Chaves', text: inviteText(net.code), url: inviteUrl(net.code) }).catch(() => {}); });
+  friendBtn.addEventListener('click', async () => {
+    if (!net || !invite) return;
+    const uid = friendSel.value; if (!uid) { notice('Escolha um amigo.'); return; }
+    const name = friendSel.selectedOptions[0]?.textContent || 'seu amigo';
+    friendBtn.disabled = true;
+    try { await invite(uid, net.code); notice(`Convite enviado para ${name}! Ele recebe nas notificações do site.`); }
+    catch (e) { notice(/permission/i.test(`${e?.code || ''} ${e?.message || ''}`) ? 'O convite pelas notificações ainda não foi liberado no servidor. Mande o link de convite enquanto isso.' : (e?.message || 'Não foi possível convidar.')); }
+    finally { friendBtn.disabled = false; }
+  });
+  function fillFriends() {
+    const list = (friends?.() || []).filter(f => f?.uid).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    const keep = friendSel.value;
+    friendSel.replaceChildren(el('option', { value: '', text: list.length ? 'Escolha um amigo do site…' : 'Você ainda não tem amigos no site' }),
+      ...list.map(f => el('option', { value: f.uid, text: f.name || 'Amigo' })));
+    if (list.some(f => f.uid === keep)) friendSel.value = keep;
+    friendRow.hidden = !invite || !list.length;
+  }
 
   // ---------- controles na tela ----------
   function buildTouch() {
@@ -479,9 +571,13 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   function onKey(e) {
     if (!visible) return;
     const tag = (e.target?.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+    const typing = (tag === 'input' && e.target.type !== 'range') || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+    if (typing) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const down = e.type === 'keydown';
+    // com o jogo aberto, setas, espaço e Page Up/Down nunca rolam a página do site
+    if (SCROLL_KEYS.has(e.code) && !(tag === 'button' && e.code === 'Space')) e.preventDefault();
+    if (down && e.code === 'KeyN' && !e.repeat) { e.preventDefault(); ensureAudio(); setMusic(!musicOn); return; }
     if (selectActive && down) {
       for (const s of [0, 1]) {
         if (s === 1 && mode !== 'versus') continue;
@@ -702,7 +798,8 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
     roomCode.textContent = net.code;
     const friend = net.seats?.p1?.name;
     roomInfo.textContent = net.isHost ? (friend ? `${friend} entrou! Abrindo a escolha de lutadores…` : 'Aguardando seu amigo entrar com este código…') : 'Conectado. Aguardando quem criou a sala…';
-    copyBtn.hidden = !net.isHost;
+    inviteBox.hidden = !net.isHost;
+    if (net.isHost) { waBtn.href = `https://wa.me/?text=${encodeURIComponent(inviteText(net.code))}`; fillFriends(); }
   }
   function attachRoom(code, entry, isHost) {
     const { ref, onValue, onDisconnect, set } = fb;
@@ -911,9 +1008,18 @@ export function mountStreetChaves(root, { db = null, player = null } = {}) {
   return {
     show(v) {
       visible = v;
+      if (!v && isFull) setFull(false);
       if (!v) { keys.clear(); if (net) { leaveRoom(); show('online'); } if (match && match.phase !== 'over') { paused = true; renderOverlay(); } music(''); }
       else if (match && !stage.hidden) { const d = mode === 'solo' ? match.players[1].def : match.players[0].def; music(`musica-${String((d.music - 1) % 5 + 1).padStart(2, '0')}`); }
       else if (!select.hidden) music('musica-03');
+    },
+    // abriu um link ou notificação de convite: entra direto na sala
+    join(code) {
+      if (net?.code === code) { show('online'); return; }
+      if (net) leaveRoom(true);
+      match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true;
+      notice('Entrando na sala do convite…'); show('online'); roomPanel();
+      joinRoom(code).catch(e => { notice(netFailure(e)); roomPanel(); });
     },
   };
 }
