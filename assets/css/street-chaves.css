@@ -160,9 +160,31 @@ html.sc-full-lock, html.sc-full-lock body { overflow: hidden !important; overscr
   .sc-full .sc-bar .sc-vol { display: none; }
 }
 /* convite simples por lista de amigos */
-.sc-online-start .fi-list, .sc-invite .fi-list { width: min(100%, 26rem); }
+.sc-online-start .fi-wrap, .sc-invite .fi-wrap { width: min(100%, 26rem); }
 .sc-more { width: min(100%, 26rem); color: #cdbfdc; }
 .sc-more summary { cursor: pointer; font-size: .85rem; color: #bfb0d4; padding: 4px 0; }
 .sc-more[open] { display: grid; gap: 8px; }
 .sc-room-code-line { color: #a99cbb; }
 .sc-room-code-line .sc-room-code { font-size: 1rem; letter-spacing: .06em; }
+/* especiais no toque + celular em pé */
+.sc-touch-right { display: grid; gap: 8px; justify-items: end; }
+.sc-sp { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 220px; }
+.sc-sp:empty { display: none; }
+.sc-spbtn { min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 2px solid #6b5a2a; background: #2b2412; color: #ffe39a; font: inherit; font-size: .72rem; font-weight: 800; touch-action: none; -webkit-tap-highlight-color: transparent; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-spbtn.super { border-color: #b14a2a; background: #3a1508; color: #ffb48a; }
+.sc-spbtn.on { background: #ffcf3f; color: #251400; border-color: #fff; }
+.sc-touch.two .sc-sp { max-width: 150px; }
+.sc-touch.two .sc-spbtn { font-size: .64rem; min-height: 28px; padding: 2px 8px; }
+@media (pointer: coarse), (hover: none) {
+  .sc-full .sc-touch .sc-spbtn { pointer-events: auto; opacity: .95; }
+}
+@media (pointer: coarse) and (orientation: portrait), (hover: none) and (orientation: portrait) {
+  /* em pé: luta em cima, controles logo abaixo, sem ficar por cima dos botões do menu */
+  .sc-full .sc-stage { height: auto; min-height: calc(100dvh - 12px); grid-template-rows: auto auto auto; align-content: center; gap: 14px; }
+  .sc-full .sc-screen { width: 100%; }
+  .sc-full .sc-touch { position: static; opacity: 1; pointer-events: auto; width: 100%; }
+  .sc-full .sc-pad { width: 140px; height: 140px; }
+  .sc-full .sc-tbtn { height: 64px; }
+  .sc-full .sc-btns { grid-template-columns: repeat(2, 70px); }
+  .sc-full .sc-bar { order: 3; }
+}

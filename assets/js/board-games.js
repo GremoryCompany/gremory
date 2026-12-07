@@ -3,7 +3,7 @@
 // Online usa as salas raceRooms/{código} (regras já publicadas) com kind:'board':
 // o anfitrião grava os lances em mv/{n}; o convidado manda o lance dele em state/{uid} e o anfitrião confere e grava.
 import { ENGINES, bestMove, replay } from './board-engines.js?v=20261207-01';
-import { friendInviteList } from './friend-invite-ui.js?v=20261207-02';
+import { friendInviteList } from './friend-invite-ui.js?v=20261207-03';
 
 const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -84,6 +84,7 @@ export function mountBoardGame(root, { game, db = null, player = null, friends =
   const roomBox = el('div', { class: 'bg-room', hidden: true });
   const roomFriendsHolder = el('div');
   let roomFriends = null;
+  const roomSent = new Map();
   const result = el('div', { class: 'bg-result', hidden: true });
   const side = el('aside', { class: 'bg-side' }, scoreBox, roomBox, el('div', { class: 'bg-actions' }, againBtn, undoBtn, resignBtn, exitBtn), el('h5', { text: 'Lances' }), log);
   const match = el('div', { class: 'bg-match', hidden: true },
@@ -295,6 +296,7 @@ export function mountBoardGame(root, { game, db = null, player = null, friends =
     if (!net) await createRoom();
     if (!net?.isHost) throw new Error('Só quem criou a sala pode convidar.');
     await invite(uid, net.code);
+    roomSent.set(uid, 'ok');
     say('Convite enviado! Seu amigo recebe um aviso no site e entra com um clique.');
   }
   async function createRoom() {
@@ -335,7 +337,8 @@ export function mountBoardGame(root, { game, db = null, player = null, friends =
     clearTimeout(aiTimer); thinking = false;
     mode = 'online';
     net = { code, me, isHost, side: isHost ? 0 : 1, ready: false, names: ['', ''], round: 0, room: null, handled: '', unsub: null };
-    roomFriends = friendInviteList({ friends: () => (friends?.() || []), onInvite: uid => inviteFriend(uid) });
+    roomSent.clear();
+    roomFriends = friendInviteList({ friends: () => (friends?.() || []), onInvite: uid => inviteFriend(uid), sent: roomSent });
     roomFriends.el.addEventListener('fi-error', inviteErr);
     roomFriendsHolder.replaceChildren(roomFriends.el);
     reset(); openMatch();
@@ -423,6 +426,11 @@ export function mountBoardGame(root, { game, db = null, player = null, friends =
 
   return {
     show(v) { if (!v && mode === 'cpu') clearTimeout(aiTimer); if (v && mode === 'cpu') maybeAi(); if (v && mode === null) menuFriends.render(); },
+    async invite(uid) {
+      if (mode && !(mode === 'online' && net?.isHost && !net.ready)) exitMatch();
+      await inviteFriend(uid);
+      roomFriends?.render();
+    },
     join(code) { if (mode === 'online') exitMatch(); say('Entrando na sala do convite…'); joinRoom(code).then(() => say('')).catch(e => { exitMatch(); say(netError(e)); }); },
     get state() { return { mode, keys, s, st, net } },
     _test: { commit, get moves() { return moves; } },

@@ -8,7 +8,7 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
 import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
-import {friendInviteList} from './friend-invite-ui.js?v=20261207-02';
+import {friendInviteList} from './friend-invite-ui.js?v=20261207-03';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
 import {Sound} from './race-audio.js?v=20261204-a1';
@@ -609,7 +609,7 @@ async function hostStart(){
 }
 function sendState(race){if(!S.uid||!S.roomCode)return;const p=race.p;set(ref(fb().db,`raceRooms/${S.roomCode}/state/${S.uid}`),{z:Math.round(p.z),x:Math.round(p.x*1000)/1000,s:Math.round(p.speed),l:p.lap,f:p.finished?1:0,ft:Math.round(p.finishTime*1000)/1000,b:p.brake?1:0,n:p.boost?1:0,t:serverNow()}).catch(()=>{})}
 async function sendInvite(friendUid){if(!S.roomCode||!friendUid)return;try{await set(ref(fb().db,`raceInvites/${friendUid}/${S.roomCode}`),{code:S.roomCode,game:'racing',fromUid:S.uid,fromName:S.name.slice(0,40),createdAt:Date.now()});toast('Convite enviado! Seu amigo recebe um aviso no site.')}catch(e){toast('Não foi possível convidar: '+e.message);throw e}}
-const grFriends=()=>Object.keys(S.friends||{}).filter(f=>!S.room?.players?.[f]).map(uid=>({uid,name:S.friendNames[uid]||'Amigo'}));
+const grFriends=()=>(window.gremoryGameFriends?.()||Object.keys(S.friends||{}).map(uid=>({uid,name:S.friendNames[uid]||'Amigo'}))).filter(f=>!S.room?.players?.[f.uid]);
 let grLobbyFi=null,grLobbyFiCode='';
 async function inviteFromHub(uid){if(!S.roomCode){await createRoom();if(!S.roomCode)throw new Error('Não consegui criar a sala.')}await sendInvite(uid)}
 
@@ -748,5 +748,6 @@ function boot(){
 // Espera o app principal inicializar o Firebase para reaproveitar a mesma instância.
 if(document.readyState==='complete')setTimeout(boot,300);else window.addEventListener('load',()=>setTimeout(boot,300));
 if(/[?&]grdebug\b/.test(location.search))window.__gr={S,Race,input,startRace};
+window.addEventListener('gremory:race-invite',e=>{const uid=e.detail?.uid;if(!uid)return;if(S.race)return toast('Termine a corrida antes de convidar.');S.view=S.room?'lobby':'home';inviteFromHub(uid).then(()=>{if(S.room)renderHub()}).catch(er=>toast(er.message))});
 window.addEventListener('gremory:race-join',e=>{const code=e.detail?.code;if(code)joinRoom(code).catch(er=>toast(er.message))});
 export {buildTrack,carStats,MODELS,normalizeGarage,drawCarRear,drawCarSide};

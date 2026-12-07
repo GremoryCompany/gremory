@@ -3,7 +3,7 @@
 import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
 import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js?v=20261206-03';
 import { reportWin } from './site-ranking.js?v=20261206-r1';
-import { friendInviteList } from './friend-invite-ui.js?v=20261207-02';
+import { friendInviteList } from './friend-invite-ui.js?v=20261207-03';
 
 const H = 320;
 // Teclas. Um jogador por teclado (contra a CPU ou online): W A S D andam e as setas batem
@@ -109,6 +109,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
         el('p', {}, el('b', { text: 'Contra a CPU e online: ' }), 'W A S D andam · ← soco fraco · → chute fraco · ↑ soco forte · ↓ chute forte · Q soco forte · E chute forte'),
         el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J1: ' }), 'W A S D andam · F soco fraco · G chute fraco · R soco forte · T chute forte (Z X C V também)'),
         el('p', {}, el('b', { text: '2 jogadores no mesmo teclado — J2: ' }), 'setas movem · K soco fraco · L chute fraco · I soco forte · O chute forte (ou 1 2 4 5 do teclado numérico, ou um controle)'),
+        el('p', {}, el('b', { text: 'No celular: ' }), 'direcional à esquerda, socos e chutes à direita e os botões amarelos soltam os golpes especiais sozinhos (o ★ precisa da barra de especial cheia).'),
         el('p', { text: 'Esc pausa · M mostra os golpes · N pausa/continua a música · − / + mudam a velocidade · 1 e 2 começam (START) · no celular use os botões na tela.' })),
       menuAudio,
     ));
@@ -188,6 +189,24 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   const tapped = new Set();
   const isDown = c => keys.has(c) || tapped.has(c);
   const touchState = [{}, {}];
+  // botões de especial no toque: tocam o comando do golpe sozinhos, um passo por tick (igual a CPU faz)
+  const macros = [[], []];
+  function macroFor(side, mv) {
+    const p = match?.players?.[side]; if (!p) return [];
+    const fwd = p.face > 0 ? 'right' : 'left', back = p.face > 0 ? 'left' : 'right';
+    const map = { B: { down: true }, D: { [fwd]: true }, E: { [back]: true }, C: { up: true } };
+    if (mv.c.endsWith('R')) { const k = mv.c[0] === 'P' ? 'lp' : 'lk'; return Array.from({ length: 12 }, (_, i) => ({ [k]: i % 2 === 0 })); }
+    const btn = mv.c.endsWith('K') ? (mv.super ? 'hk' : 'lk') : (mv.super ? 'hp' : 'lp');
+    const steps = [];
+    let dirs = mv.c.slice(0, -1);
+    if (dirs[0] === 'Y') { for (let i = 0; i < 46; i++) steps.push({ [back]: true }); dirs = dirs.slice(1); }
+    // "para cima" no fim: o botão sai no mesmo tick, senão o lutador pula antes do golpe
+    const upLast = dirs.endsWith('C');
+    [...dirs].forEach((c, i) => { if (upLast && i === dirs.length - 1) return; steps.push({ ...map[c] }); steps.push({ ...map[c] }); });
+    steps.push({ ...(dirs ? map[dirs[dirs.length - 1]] : {}), [btn]: true }, { [btn]: true }, {});
+    return steps;
+  }
+  const withMacro = (s, inp) => (macros[s].length ? macros[s].shift() : inp);
   let banner = null, sparks = [], comboShow = [null, null], shake = 0;
 
   // ---------- áudio ----------
@@ -563,7 +582,20 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
       pad.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); try { pad.setPointerCapture(e.pointerId); } catch {} setDir(e); });
       pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture?.(e.pointerId)) setDir(e); });
       pad.addEventListener('pointerup', clear); pad.addEventListener('pointercancel', clear); pad.addEventListener('lostpointercapture', clear);
-      touch.append(el('div', { class: `sc-touch-side p${s + 1}` }, players.length > 1 ? el('span', { class: 'sc-touch-tag', text: `J${s + 1}` }) : null, pad, btns));
+      // especiais do lutador deste lado
+      const who = mode === 'online' && net && !net.isHost ? 1 : s;
+      const def = match?.players?.[who]?.def;
+      const sp = el('div', { class: 'sc-sp' });
+      if (def) {
+        const list = def.moves.filter(mv => !mv.air && !mv.super).slice(0, 3), sup = def.moves.find(mv => mv.super && !mv.air);
+        for (const mv of sup ? [...list, sup] : list) {
+          const b = el('button', { type: 'button', class: 'sc-spbtn' + (mv.super ? ' super' : ''), title: `${mv.n}: ${commandText(mv.c)}`, 'aria-label': `Especial ${mv.n}` }, el('span', { text: (mv.super ? '★ ' : '') + mv.n }));
+          b.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); macros[s] = macroFor(who, mv); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 180); });
+          b.addEventListener('contextmenu', e => e.preventDefault());
+          sp.append(b);
+        }
+      }
+      touch.append(el('div', { class: `sc-touch-side p${s + 1}` }, players.length > 1 ? el('span', { class: 'sc-touch-tag', text: `J${s + 1}` }) : null, pad, el('div', { class: 'sc-touch-right' }, sp, btns)));
     }
   }
 
@@ -580,7 +612,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
     const inp = {};
     for (const [k, codes] of Object.entries(ONE_KEYS)) inp[k] = codes.some(isDown) || !!touchState[0][k];
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-    return readPad(inp, pads[0]);
+    return withMacro(0, readPad(inp, pads[0]));
   }
   function remoteInput() {
     const r = net?.remote; if (!r || performance.now() - r.at > 1500) return {};
@@ -602,7 +634,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
       const inp = {};
       for (const [k, codes] of Object.entries(KEYS[s])) inp[k] = codes.some(isDown) || !!touchState[s][k];
       // controle: com dois controles, um para cada; com um só, ele fica com o J2 (no original o J2 usava joystick)
-      return readPad(inp, pads[pads.length > 1 ? s : 1 - s] ?? (s === 1 ? pads[0] : null));
+      return withMacro(s, readPad(inp, pads[pads.length > 1 ? s : 1 - s] ?? (s === 1 ? pads[0] : null)));
     });
   }
   function onKey(e) {
@@ -817,9 +849,8 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
       }
       if (!paused && !showMoves && match.phase !== 'over') {
         acc += dt * speed;
-        const inputs = readInputs();
         let n = 0;
-        while (acc >= 1000 / TPS && n < 6) { step(match, inputs); handleEvents(); acc -= 1000 / TPS; n++; }
+        while (acc >= 1000 / TPS && n < 6) { step(match, readInputs()); handleEvents(); acc -= 1000 / TPS; n++; }
         if (n) tapped.clear();
       }
       draw();
@@ -1065,6 +1096,14 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
       match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true;
       notice('Entrando na sala do convite…'); show('online'); roomPanel();
       joinRoom(code).catch(e => { notice(netFailure(e)); roomPanel(); });
+    },
+    // convite vindo da aba Amigos: abre o online, cria a sala e convida
+    async invite(uid) {
+      if (net && !net.isHost) leaveRoom(true);
+      if (!net) { match = null; cancelAnimationFrame(raf); raf = 0; overlay.hidden = true; }
+      notice(''); show('online'); roomPanel();
+      sentInvites.set(uid, 'busy'); roomPanel();
+      try { await inviteFriend(uid); sentInvites.set(uid, 'ok'); } catch (e) { sentInvites.delete(uid); notice(netFailure(e)); throw e; } finally { roomPanel(); }
     },
   };
 }

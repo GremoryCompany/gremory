@@ -268,10 +268,19 @@ html.mg-full-lock .view.active > *, html.sc-full-lock .view.active > * { animati
 html.mg-full-lock .content, html.sc-full-lock .content { contain: none !important; }
 
 /* lista de amigos para convidar (Street Chaves, Corrida, Tabuleiro) */
-.fi-list { display: grid; gap: 6px; max-height: 260px; overflow: auto; padding-right: 2px; }
-.fi-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
-.fi-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
-.fi-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #fff; background: linear-gradient(135deg, #d5455f, #7a2bd6); }
+.fi-wrap { display: grid; gap: 8px; width: 100%; }
+.fi-search { min-height: 38px; border-radius: 12px; border: 1px solid #343a45; background: #11151c; color: #fff; padding: 0 12px; font: inherit; }
+.fi-list { display: grid; gap: 6px; max-height: 300px; overflow: auto; padding-right: 2px; }
+.fi-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.fi-row.on { border-color: rgba(70, 210, 120, .35); background: rgba(70, 210, 120, .06); }
+.fi-txt { display: grid; min-width: 0; }
+.fi-txt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.fi-txt small { color: #9b94a0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-row.on .fi-txt small { color: #6fdc98; }
+.fi-av { position: relative; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #fff; background: linear-gradient(135deg, #d5455f, #7a2bd6); }
+.fi-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.fi-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%; background: #5b5f69; border: 2px solid #12141b; }
+.fi-row.on .fi-dot { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
 .fi-btn { min-height: 36px; padding: 0 14px; }
 .fi-btn.fi-ok { color: #9ce2b7; border-color: #3d8b61; }
 .fi-empty { margin: 0; color: #a7a1ad; font-size: .9rem; }
@@ -286,3 +295,9 @@ html.mg-full-lock .content, html.sc-full-lock .content { contain: none !importan
 @keyframes giIn { from { transform: translateY(20px) scale(.95); opacity: 0; } }
 @media (max-width: 820px) { .gi-stack { bottom: calc(88px + env(safe-area-inset-bottom)); left: 16px; right: 16px; width: auto; } }
 .game-library-board { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, var(--bg-a), var(--bg-b) 75%); font-size: clamp(2rem, 5vw, 3.6rem); color: #fff; text-shadow: 0 6px 18px rgba(0,0,0,.6); }
+/* menu "Jogar" da aba Amigos + online */
+.play-menu { position: fixed; z-index: 2147483500; display: grid; gap: 4px; min-width: 210px; padding: 10px; border-radius: 16px; background: #14161d; border: 1px solid #343a45; box-shadow: 0 20px 50px rgba(0,0,0,.6); animation: giIn .2s ease; }
+.play-menu strong { padding: 2px 6px 6px; font-size: 13px; color: #efc982; }
+.play-menu button { text-align: left; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.play-menu button:hover, .play-menu button:focus-visible { background: #251319; }
+.fr-online { color: #6fdc98 !important; font-weight: 700; }
