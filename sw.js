@@ -1,4 +1,4 @@
-const CACHE='gremory-v36-20261207-mg-full';
+const CACHE='gremory-v37-20261207-mg-21';
 const CORE=[
   '/assets/css/capture.css?v=20261130-pokemon-01',
   '/assets/js/capture.js?v=20261130-pokemon-01',

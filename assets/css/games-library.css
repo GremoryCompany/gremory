@@ -239,6 +239,28 @@ html.mg-full-lock, html.mg-full-lock body { overflow: hidden !important; }
 .game-library-page.mg-full .games-grid .panel[hidden] { display: none; }
 .game-library-page.mg-full .ttt-board { width: min(100%, 72dvh, 560px); margin-inline: auto; }
 .game-library-page.mg-full .slot-machine-large { font-size: clamp(1.1rem, 3vw, 1.6rem); }
+/* telas largas: o jogo usa a largura toda; no 21 a mesa fica grande à esquerda e os botões numa coluna à direita */
+@media (min-width: 1100px) and (min-aspect-ratio: 5/4) {
+  .game-library-page.mg-full > *:not(.mg-full-btn) { max-width: 1760px; }
+  .mg-full #blackjackGamePanel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 380px); grid-template-rows: auto auto auto auto minmax(0, 1fr); column-gap: 20px; align-items: start; }
+  .mg-full #blackjackGamePanel > * { grid-column: 2; min-width: 0; }
+  .mg-full #blackjackGamePanel > .big-game-title { grid-column: 1 / -1; grid-row: 1; }
+  .mg-full #blackjackGamePanel > .bjt-scene { grid-column: 1; grid-row: 2 / 6; margin: 0; align-self: stretch; align-content: center; min-height: calc(100dvh - 150px); }
+  .mg-full #blackjackCard:has(> #blackjackGamePanel:not([hidden])) > .panel-head { display: none; }
+  .mg-full #blackjackCard:has(> #blackjackGamePanel:not([hidden])) > #blackjackGamePanel { margin-top: 0; }
+  .mg-full #blackjackGamePanel > .game-primary-actions { grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding-top: 0; }
+  .mg-full #blackjackGamePanel > .game-primary-actions .btn { min-width: 0; min-height: 54px; font-size: 16px; }
+  .mg-full #blackjackGamePanel > .nightmare-cards:not([hidden]) { grid-row: 3; grid-template-columns: 1fr; margin: 14px 0 4px; }
+  .mg-full #blackjackGamePanel > .nightmare-hint { grid-row: 4; }
+  .mg-full #blackjackGamePanel > .duel-log { grid-row: 5; margin-top: 12px; max-height: none; align-self: stretch; }
+  .mg-full .bjt-table { width: min(980px, 94%); }
+  .mg-full .bjt-felt { min-height: clamp(200px, 34dvh, 430px); padding: clamp(14px, 3dvh, 30px) 30px clamp(22px, 4.4dvh, 42px); }
+  .mg-full .bjt-fig { width: clamp(100px, min(10.5vw, 19dvh), 210px); }
+  .mg-full .bjt-fig.back { width: clamp(130px, min(13.5vw, 23dvh), 270px); }
+  .mg-full .bjt-zone .playing-card { width: clamp(50px, min(4.6vw, 7.6dvh), 84px); height: clamp(70px, min(6.5vw, 10.8dvh), 120px); font-size: 18px; }
+  .mg-full .bjt-zone .playing-card span { font-size: 28px; }
+  .mg-full .bjt-zone .card-seat > strong { min-width: 54px; height: 54px; font-size: 26px; }
+}
 @media (max-width: 820px) { .game-library-page.mg-full { padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
 /* a animação de entrada das telas deixa um transform no contêiner, o que prende o "position: fixed"
    dentro dele; em tela cheia (minigames e Street Chaves) ela é desligada */
