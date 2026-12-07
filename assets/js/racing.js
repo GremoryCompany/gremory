@@ -547,7 +547,9 @@ function startRace(o){
   startLoop();
 }
 function closeRace(toHub){
-  const race=S.race;S.race=null;Sound.silence();cancelAnimationFrame(loopRaf);loopRaf=0;
+  const race=S.race;S.race=null;
+  // corrida online que o jogador fechou não pode reabrir sozinha quando a sala mudar
+  if(race?.mode==='online'&&race.o?.raceId)S.closedRaceId=race.o.raceId;Sound.silence();cancelAnimationFrame(loopRaf);loopRaf=0;
   if(race?.r3d){try{race.r3d.dispose()}catch{}race.r3d=null}$('grGl')?.remove();$('grStage')?.classList.remove('gr-3d');
   if(S.stageResize)window.removeEventListener('resize',S.stageResize);
   const stage=$('grStage');if(stage)stage.hidden=true;document.body.classList.remove('gr-playing');
@@ -584,7 +586,7 @@ function listenRoom(code){
     const room=sn.val();
     if(!room||!room.players?.[S.uid]){const wasIn=!!S.room;S.room=null;S.roomCode='';S.roomUnsub?.();S.roomUnsub=null;if(S.race?.mode==='online'){closeRace(false)}if(wasIn)toast(room?'Você saiu da sala.':'A sala foi encerrada.');S.view='home';renderHub();return}
     S.room=room;
-    if(room.status==='countdown'&&room.raceId&&(!S.race||S.race.o.raceId!==room.raceId)){
+    if(room.status==='countdown'&&room.raceId&&room.raceId!==S.closedRaceId&&(!S.race||S.race.o.raceId!==room.raceId)){
       const grid=Array.isArray(room.grid)?room.grid:Object.keys(room.players);
       if(grid.includes(S.uid)){closeRace(false);startRace({mode:'online',track:room.track,laps:room.laps,bots:room.bots||0,diff:room.diff||'normal',seed:room.raceId,raceId:room.raceId,startAt:room.startAt,grid,me:{id:S.uid,name:S.name,model:S.garage.selected,look:{...look()},upgrades:S.garage.upgrades[S.garage.selected]}});}
     }
