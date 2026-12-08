@@ -82,13 +82,16 @@
 .sc-touch-side { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex: 1; }
 .sc-touch-tag { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); font-size: .7rem; font-weight: 800; color: #ffd84a; }
 .sc-touch-side.p2 .sc-touch-tag { color: #ff8a8a; }
-.sc-pad { position: relative; width: 132px; height: 132px; flex: 0 0 auto; border-radius: 50%; background: radial-gradient(circle, #2c2535 0 34%, #1d1824 35%); border: 2px solid #4a4157; touch-action: none; }
-.sc-pad i { position: absolute; inset: 38%; border-radius: 50%; background: #4b405a; }
-.sc-pad b { position: absolute; color: #bfb3cf; font-size: 15px; line-height: 1; pointer-events: none; }
-.sc-pad .u { top: 9px; left: 50%; transform: translateX(-50%); }
-.sc-pad .d { bottom: 9px; left: 50%; transform: translateX(-50%); }
-.sc-pad .l { left: 10px; top: 50%; transform: translateY(-50%); }
-.sc-pad .r { right: 10px; top: 50%; transform: translateY(-50%); }
+.sc-pad { position: relative; width: 104px; height: 104px; flex: 0 0 auto; border-radius: 50%; background: radial-gradient(circle, #2c2535 0 34%, #1d1824 35%); border: 2px solid #4a4157; touch-action: none; }
+.sc-pad::after { content: ''; position: absolute; inset: -22px; border-radius: 50%; } /* área de toque maior que o desenho */
+.sc-pad i { position: absolute; inset: 30%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #7a6a8e, #4b405a); box-shadow: 0 3px 8px #0008; pointer-events: none; transition: transform .06s; }
+.sc-pad[data-dir] i { transition: none; }
+.sc-pad[data-dir=""] i { transition: transform .12s; }
+.sc-pad b { position: absolute; color: #bfb3cf; font-size: 11px; line-height: 1; pointer-events: none; }
+.sc-pad .u { top: 5px; left: 50%; transform: translateX(-50%); }
+.sc-pad .d { bottom: 5px; left: 50%; transform: translateX(-50%); }
+.sc-pad .l { left: 6px; top: 50%; transform: translateY(-50%); }
+.sc-pad .r { right: 6px; top: 50%; transform: translateY(-50%); }
 .sc-pad[data-dir*="u"] .u, .sc-pad[data-dir*="d"] .d, .sc-pad[data-dir*="l"] .l, .sc-pad[data-dir*="r"] .r { color: #ffd84a; }
 .sc-btns { display: grid; grid-template-columns: repeat(2, 64px); gap: 8px; }
 .sc-tbtn { display: grid; place-content: center; height: 58px; border-radius: 16px; border: 2px solid #5a4d6b; background: #2a2233; color: #fff; font: inherit; line-height: 1.05; touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -97,7 +100,7 @@
 .sc-tbtn.hp, .sc-tbtn.hk { background: #3d1f2a; border-color: #8a3b52; }
 .sc-tbtn.on { background: #ffcf3f; color: #251400; border-color: #fff; }
 .sc-tbtn.on small { color: #4a3300; }
-.sc-touch.two .sc-pad { width: 108px; height: 108px; }
+.sc-touch.two .sc-pad { width: 92px; height: 92px; }
 .sc-touch.two .sc-btns { grid-template-columns: repeat(2, 52px); gap: 6px; }
 .sc-touch.two .sc-tbtn { height: 48px; }
 .sc-touch.two .sc-touch-side.p2 { flex-direction: row-reverse; }
@@ -116,7 +119,7 @@
   .sc-touch.two .sc-touch-side.p2 { flex-direction: column; }
 }
 @media (max-width: 420px) {
-  .sc-pad { width: 116px; height: 116px; }
+  .sc-pad { width: 100px; height: 100px; }
   .sc-btns { grid-template-columns: repeat(2, 58px); }
 }
 
@@ -183,7 +186,7 @@ html.sc-full-lock, html.sc-full-lock body { overflow: hidden !important; overscr
   .sc-full .sc-stage { height: auto; min-height: calc(100dvh - 12px); grid-template-rows: auto auto auto; align-content: center; gap: 14px; }
   .sc-full .sc-screen { width: 100%; }
   .sc-full .sc-touch { position: static; opacity: 1; pointer-events: auto; width: 100%; }
-  .sc-full .sc-pad { width: 140px; height: 140px; }
+  .sc-full .sc-pad { width: 116px; height: 116px; margin-left: 10px; }
   .sc-full .sc-tbtn { height: 64px; }
   .sc-full .sc-btns { grid-template-columns: repeat(2, 70px); }
   .sc-full .sc-bar { order: 3; }

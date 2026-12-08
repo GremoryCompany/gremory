@@ -571,15 +571,30 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
         b.addEventListener('contextmenu', e => e.preventDefault());
         btns.append(b);
       }
+      // direcional tipo analógico: a direção sai do ângulo do dedo. Andar para o lado aceita o dedo bem
+      // inclinado (até ~35°) sem virar pulo; o centro acompanha o dedo, então voltar é rápido.
+      const knob = pad.querySelector('i');
+      let org = null;
       const setDir = (e) => {
-        const r = pad.getBoundingClientRect();
-        const dx = (e.clientX - r.left) / r.width - 0.5, dy = (e.clientY - r.top) / r.height - 0.5;
-        const dead = 0.14, st = touchState[s];
-        st.left = dx < -dead; st.right = dx > dead; st.up = dy < -dead * 1.6; st.down = dy > dead * 1.3;
+        const r = pad.getBoundingClientRect(), w = r.width || 100;
+        const cx = r.left + w / 2, cy = r.top + r.height / 2;
+        if (!org) org = { x: cx, y: cy };
+        let dx = e.clientX - org.x, dy = e.clientY - org.y, d = Math.hypot(dx, dy);
+        const R = w * 0.3, dead = w * 0.12;
+        if (d > R) { org.x += dx * (d - R) / d; org.y += dy * (d - R) / d; dx = e.clientX - org.x; dy = e.clientY - org.y; d = R; }
+        const st = touchState[s];
+        if (d < dead) Object.assign(st, { left: false, right: false, up: false, down: false });
+        else {
+          const ang = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI; // 0 = deitado, 90 = em pé
+          st.left = dx < 0 && ang < 62; st.right = dx > 0 && ang < 62;
+          st.up = dy < 0 && ang > 36; st.down = dy > 0 && ang > 30;
+        }
+        let kx = e.clientX - cx, ky = e.clientY - cy; const kd = Math.hypot(kx, ky); if (kd > R) { kx *= R / kd; ky *= R / kd; }
+        knob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
         pad.dataset.dir = (st.up ? 'u' : '') + (st.down ? 'd' : '') + (st.left ? 'l' : '') + (st.right ? 'r' : '');
       };
-      const clear = () => { Object.assign(touchState[s], { left: false, right: false, up: false, down: false }); pad.dataset.dir = ''; };
-      pad.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); try { pad.setPointerCapture(e.pointerId); } catch {} setDir(e); });
+      const clear = () => { org = null; knob.style.transform = ''; Object.assign(touchState[s], { left: false, right: false, up: false, down: false }); pad.dataset.dir = ''; };
+      pad.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); try { pad.setPointerCapture(e.pointerId); } catch {} org = null; setDir(e); });
       pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture?.(e.pointerId)) setDir(e); });
       pad.addEventListener('pointerup', clear); pad.addEventListener('pointercancel', clear); pad.addEventListener('lostpointercapture', clear);
       // especiais do lutador deste lado
