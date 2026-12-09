@@ -1,15 +1,16 @@
 // Lumi & Nox: A Fome da Lua (id interno nhac): menu, história, controles, som, HUD e dupla online.
 // Online usa as salas raceRooms/{código} (regras já publicadas) com kind:'coop', game:'nhac':
 // o anfitrião simula o mundo e grava o retrato em "w"; o convidado manda o próprio jogador em state/{uid}.
-import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS, SCENES } from './nhac-engine.js?v=20261210-03';
-import { createNhacRenderer } from './nhac-render.js?v=20261210-03';
+import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS, SCENES } from './nhac-engine.js?v=20261211-01';
+import { createNhacRenderer } from './nhac-render.js?v=20261211-01';
 import { friendInviteList } from './friend-invite-ui.js?v=20261209-01';
 
 const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SAVE_KEY = 'nhac-save-v2';
-const WHO = { A: { n: 'Lumi', c: '#c9a8ff', v: 1.25 }, B: { n: 'Nox', c: '#7fe8d2', v: .85 }, N: { n: '', c: '#e8dcc0', v: .62 }, L: { n: 'A Lua', c: '#ffe39a', v: .42 } };
+const WHO = { A: { n: 'Lumi', c: '#c9a8ff', v: 1.25 }, B: { n: 'Nox', c: '#7fe8d2', v: .85 }, N: { n: '', c: '#e8dcc0', v: .62 }, L: { n: 'A Lua', c: '#ffe39a', v: .42 }, K: { n: 'Sir Leandro', c: '#9ab8e8', v: .55 }, W: { n: 'Bruxa do Lago', c: '#9ae8a8', v: 1.05 }, E: { n: 'Sir Eclipse', c: '#ff8a7a', v: .38 }, P: { n: 'Princesa Alba', c: '#ffb8e0', v: 1.45 } };
 const STEP = 1 / 60;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -71,6 +72,12 @@ function createAudio() {
     cutwall: () => { noise(.35, .25, 2600, 1.5, 0, .4); tone(160, .2, 'square', .08, .5); }, clearfog: () => { noise(1, .18, 600, .6, 0, 4); [523, 784, 1046].forEach((f, k) => tone(f, .3, 'sine', .07, 1, k * .1)); },
     gust: () => noise(.3, .16, 900, .8, 0, 3), dig: () => { noise(.25, .2, 220, .8); tone(90, .2, 'sine', .14, .6); }, pop: () => { tone(160, .14, 'sine', .2, 3); noise(.15, .16, 400, 1); },
     splash: () => { noise(.45, .25, 1200, .6, 0, .3); tone(300, .2, 'sine', .1, .4); }, respawn: () => [392, 523].forEach((f, k) => tone(f, .14, 'sine', .06, 1, k * .07)),
+    alert: () => tone(1400, .09, 'square', .07, 1.3), dash: () => noise(.18, .14, 1600, 1.2, 0, .5), pound: () => tone(500, .18, 'sine', .1, .3), mantle: () => tone(420, .1, 'triangle', .08, 1.5),
+    hammer: () => noise(.14, .16, 900, 1.5), bell: () => [784, 1175, 1568].forEach((f, k) => tone(f, 1.6, 'sine', .09 - k * .02, 1, k * .01)), bellslam: () => { tone(98, 1.2, 'sine', .2, .98); noise(.3, .2, 300, .6); },
+    mirror: () => tone(1800, .2, 'sine', .07, 1.5), reflect: () => [1568, 2093].forEach((f, k) => tone(f, .12, 'triangle', .07, 1, k * .05)), steal: () => [700, 500].forEach((f, k) => tone(f, .12, 'square', .07, 1, k * .08)),
+    resist: () => tone(150, .2, 'square', .08, .8), stun: () => [1200, 1500, 1200].forEach((f, k) => tone(f, .08, 'sine', .05, 1, k * .09)), lunge: () => noise(.2, .14, 600, 1, 0, 2),
+    roll: () => noise(.4, .14, 200, .7), swoop: () => noise(.3, .1, 1400, 1, 0, .4), bonk: () => tone(240, .12, 'square', .12, .5), arrow: () => noise(.1, .1, 4000, 2, 0, .6), beam: () => tone(1200, .25, 'sine', .05, 1.6),
+    stomp: () => { noise(.5, .35, 90, .8); tone(45, .5, 'sine', .3, .6); }, raise: () => tone(110, .8, 'sawtooth', .06, 2), notes: () => [659, 784, 988].forEach((f, k) => tone(f, .18, 'triangle', .08, 1, k * .1)),
     mill: () => [659, 784, 988].forEach((f, k) => tone(f, .14, 'triangle', .08, 1, k * .06)), shardshot: () => tone(2200, .12, 'sine', .06, .5),
   };
   // voz "fofa": balbucio por sílaba, cada personagem num tom (sem palavras de verdade)
@@ -101,6 +108,9 @@ function createAudio() {
       const r = Math.random();
       if (set === 'vila' || set === 'bosque') { if (r < .5) for (let k = 0; k < 3; k++) tone(4200 + Math.random() * 300, .03, 'sine', .015, 1, k * .06); else if (r < .58) { tone(380, .35, 'sine', .04, .9); tone(320, .45, 'sine', .04, .9, .4); } }
       else if (set === 'lago') { if (r < .4) tone(1400 + Math.random() * 900, .25, 'sine', .03, .5); else if (r < .5) [1568, 2093].forEach((q, k) => tone(q, .8, 'sine', .015, 1, k * .3)); }
+      else if (set === 'torre') { if (r < .2) [523, 784].forEach((q, k) => tone(q, 2.5, 'sine', .018, 1, k * .02)); else if (r < .5) noise(.8, .03, 500, .6, 0, 2); }
+      else if (set === 'jardim') { if (r < .45) for (let k = 0; k < 2; k++) tone(3800 + Math.random() * 400, .04, 'sine', .015, 1, k * .08); else if (r < .55) tone(1046, .6, 'sine', .02, .99); }
+      else if (set === 'ceu') { if (r < .4) tone(220 + Math.random() * 60, 2.5, 'sine', .025, 1.01); }
       else if (set === 'castelo') { if (r < .25) tone(110 + Math.random() * 40, 2, 'sine', .03, 1); else if (r < .35) noise(.6, .05, 300, .5, 0, .3); }
     }, 1400);
     amb = { stop() { src.stop(); lfo.stop(); clearInterval(iv); } };
@@ -109,7 +119,11 @@ function createAudio() {
   const SONGS = [
     { bpm: 92, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 5, 3, 6], box: true },
     { bpm: 80, root: 55, scale: [0, 2, 3, 5, 7, 8, 11], prog: [0, 3, 5, 4], box: true },
+    { bpm: 84, root: 52, scale: [0, 2, 3, 5, 7, 8, 11], prog: [0, 5, 1, 4], box: true },
+    { bpm: 88, root: 53, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 6, 5, 4], box: true },
+    { bpm: 96, root: 58, scale: [0, 2, 4, 5, 7, 9, 10], prog: [0, 3, 4, 0], box: true },
     { bpm: 100, root: 52, scale: [0, 1, 3, 5, 7, 8, 10], prog: [0, 1, 0, 6], box: false },
+    { bpm: 70, root: 60, scale: [0, 2, 3, 5, 7, 9, 10], prog: [0, 5, 3, 4], box: true },
     { bpm: 138, root: 50, scale: [0, 1, 3, 5, 6, 8, 10], prog: [0, 1, 5, 4], box: false, boss: true },
   ];
   const midi = n => 440 * Math.pow(2, (n - 69) / 12);
@@ -158,7 +172,7 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   const audio = createAudio();
   let save = loadSave(), mode = null, G = null, R = null, mine = 0, visible = false, raf = 0, last = 0, acc = 0, paused = false;
   let net = null, fb = null, lastEv = 0, lastFx = 0, sendAt = 0, startLevel = 0, shownFitas = new Set(), ended = false;
-  const keys = new Set(), touch = { mx: 0, mz: 0, jump: false, act: false, drop: false };
+  const keys = new Set(), touch = { mx: 0, mz: 0, jump: false, act: false, drop: false, dash: false, turn: 0 };
   const prev = [{}, {}];
   const roomSent = new Map();
 
@@ -248,7 +262,10 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
       b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); b.addEventListener('contextmenu', e => e.preventDefault());
       return b;
     };
-    return el('div', { class: 'nh-touch' }, pad, el('div', { class: 'nh-tbtns' }, btn('drop', 'Soltar', 'drop'), btn('act', 'Poder', 'act'), btn('jump', 'Pular', 'jump')));
+    const turnBtn = (label, d) => { const b = el('button', { type: 'button', class: 'nh-tbtn turn', 'aria-label': d < 0 ? 'Girar câmera para a esquerda' : 'Girar câmera para a direita' }, el('span', { text: label }));
+      const on = e => { e.preventDefault(); touch.turn = d; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch { } }, off = e => { e.preventDefault(); touch.turn = 0; b.classList.remove('on'); };
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); return b; };
+    return el('div', { class: 'nh-touch' }, pad, el('div', { class: 'nh-tcam' }, turnBtn('⟲', -1), turnBtn('⟳', 1)), el('div', { class: 'nh-tbtns' }, btn('drop', 'Soltar', 'drop'), btn('dash', 'Correr', 'dash'), btn('act', 'Poder', 'act'), btn('jump', 'Pular', 'jump')));
   }
 
   // ---------- entrada ----------
@@ -267,27 +284,38 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     } else keys.delete(k);
   }
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
+  // arrastar o mouse no jogo gira a câmera (no celular há botões ⟲ ⟳)
+  let mouseTurn = 0, dragX = null;
+  canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { dragX = e.clientX; try { canvas.setPointerCapture(e.pointerId); } catch { } } });
+  canvas.addEventListener('pointermove', e => { if (dragX != null) { mouseTurn -= (e.clientX - dragX) * .008; dragX = e.clientX; } });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, () => { dragX = null; });
   addEventListener('blur', () => keys.clear());
-  function readInput(slot) {
+  function readInput(slot, dt = 1 / 60) {
     // slot: 0/1 em dupla local; -1 = único jogador do aparelho (sozinho/online)
     const k = c => keys.has(c);
-    let mx = 0, mz = 0, jump = false, act = false, drop = false;
-    if (slot <= 0) {
-      if (k('a')) mx -= 1; if (k('d')) mx += 1; if (k('w')) mz -= 1; if (k('s')) mz += 1;
-      if (slot === -1) { if (k('ArrowLeft')) mx -= 1; if (k('ArrowRight')) mx += 1; if (k('ArrowUp')) mz -= 1; if (k('ArrowDown')) mz += 1; jump = k(' ') || k('k'); act = k('j') || k('z'); drop = k('q') || k('l'); }
-      else { jump = k('f'); act = k('g'); drop = k('h'); }
-    } else { if (k('ArrowLeft')) mx -= 1; if (k('ArrowRight')) mx += 1; if (k('ArrowUp')) mz -= 1; if (k('ArrowDown')) mz += 1; jump = k('k'); act = k('j'); drop = k('l'); }
-    const pads = navigator.getGamepads?.() || [], gp = pads.filter(Boolean)[slot === 1 ? 1 : 0];
+    let mx = 0, mz = 0, jump = false, act = false, drop = false, dash = false, turn = 0;
+    if (k('a') || k('ArrowLeft')) mx -= 1; if (k('d') || k('ArrowRight')) mx += 1; if (k('w') || k('ArrowUp')) mz -= 1; if (k('s') || k('ArrowDown')) mz += 1;
+    jump = k(' ') || k('k'); act = k('j') || k('z'); drop = k('l'); dash = k('Shift') || k('x');
+    if (k('q')) turn -= 1; if (k('e')) turn += 1;
+    if (k('c') && R) R.centerCam();
+    const gp = (navigator.getGamepads?.() || []).filter(Boolean)[0];
     if (gp) {
       const ax = gp.axes[0] || 0, az = gp.axes[1] || 0; if (Math.hypot(ax, az) > .2) { mx += ax; mz += az; }
+      if (Math.abs(gp.axes[2] || 0) > .25) turn += gp.axes[2];
       const b = n => gp.buttons[n]?.pressed; if (b(14)) mx -= 1; if (b(15)) mx += 1; if (b(12)) mz -= 1; if (b(13)) mz += 1;
-      jump ||= b(0); act ||= b(2) || b(1); drop ||= b(3);
+      jump ||= b(0); act ||= b(2); dash ||= b(1) || b(7); drop ||= b(3);
+      if (b(11) && R) R.centerCam();
       if (b(9) && !prev[2]) setPause(!paused); prev[2] = b(9);
     }
-    if (slot <= 0) { mx += touch.mx; mz += touch.mz; jump ||= touch.jump; act ||= touch.act; drop ||= touch.drop; }
-    const p = prev[Math.max(0, slot)];
-    const inp = { mx, mz, jump, act, drop, jumpP: jump && !p.jump, actP: act && !p.act, dropP: drop && !p.drop };
-    p.jump = jump; p.act = act; p.drop = drop;
+    mx += touch.mx; mz += touch.mz; jump ||= touch.jump; act ||= touch.act; drop ||= touch.drop; dash ||= touch.dash; turn += touch.turn;
+    // o direcional segue a câmera: "para cima" é sempre para longe dela
+    if (R && turn) R.turnCam(clamp(turn, -1.5, 1.5) * 2.6 * dt);
+    if (R && mouseTurn) { R.turnCam(mouseTurn); mouseTurn = 0; }
+    const cy = R ? R.camYaw() : 0, c = Math.cos(cy), s = Math.sin(cy);
+    [mx, mz] = [mx * c + mz * s, -mx * s + mz * c];
+    const p = prev[0];
+    const inp = { mx, mz, jump, act, drop, dash, jumpP: jump && !p.jump, actP: act && !p.act, dropP: drop && !p.drop, dashP: dash && !p.dash };
+    p.jump = jump; p.act = act; p.drop = drop; p.dash = dash;
     return inp;
   }
 
@@ -377,26 +405,24 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     if (G.L === 0) showControls(); else ctrlCard.hidden = true;
     banner.replaceChildren(el('small', { text: lv.sub }), el('strong', { text: lv.name }));
     banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show');
-    audio.music(G.L);
+    audio.music(Math.min(G.L, 6));
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!visible || !G) { last = now; return; }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    const local = mode === 'local2';
-    const inputs = local ? [readInput(0), readInput(1)] : [readInput(-1)];
+    const inputs = [readInput(-1, dt)];
     if ((paused || scene) && mode !== 'host' && mode !== 'guest') { R.draw(G, scene ? dt : 0, now, mine, mode === 'guest'); return; }
-    if (scene) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, jumpP: false, actP: false, dropP: false }));
-    if (paused) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, jumpP: false, actP: false, dropP: false }));
+    if (scene) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, dash: false, jumpP: false, actP: false, dropP: false, dashP: false }));
+    if (paused) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, dash: false, jumpP: false, actP: false, dropP: false, dashP: false }));
     acc += dt; let first = true;
     while (acc >= STEP) {
       acc -= STEP;
-      const pIn = (i) => first ? i : { ...i, jumpP: false, actP: false, dropP: false };
+      const pIn = (i) => first ? i : { ...i, jumpP: false, actP: false, dropP: false, dashP: false };
       if (mode === 'guest') {
         G.t += STEP; stepKin(G, STEP); stepPlayer(G, G.players[mine], pIn(inputs[0]), STEP);
       } else {
-        if (local) { stepPlayer(G, G.players[0], pIn(inputs[0]), STEP); stepPlayer(G, G.players[1], pIn(inputs[1]), STEP); }
-        else stepPlayer(G, G.players[mine], pIn(inputs[0]), STEP);
+        stepPlayer(G, G.players[mine], pIn(inputs[0]), STEP);
         stepWorld(G, STEP);
       }
       first = false;
@@ -414,7 +440,7 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   function consumeEvents(list) {
     for (const e of list) {
       if (e.s <= lastFx) continue; lastFx = e.s;
-      if (e.k === 'fx') { R?.fx(e, G); audio.sfx(e.fx); if (e.fx === 'boss') audio.music(3); if (e.fx === 'clear') bumpProgress(G.L + 1); if (e.fx === 'win') audio.stop(); }
+      if (e.k === 'fx') { R?.fx(e, G); audio.sfx(e.fx); if (e.fx === 'boss') audio.music(7); if (e.fx === 'clear') bumpProgress(G.L + 1); if (e.fx === 'win') audio.stop(); }
       else if (e.k === 'msg') showToast(e.text);
       else if (e.k === 'story') { const o = G.obj.find(q => q.id === e.id); if (o?.lines) talk(o.lines); }
       else if (e.k === 'fita') { audio.sfx('fita'); collectFita(e.n); }
@@ -427,7 +453,7 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   function collectFita(n) {
     save = loadSave(); if (!save.fitas.includes(n)) { save.fitas.push(n); storeSave(save); }
     if (shownFitas.has(n)) return; shownFitas.add(n);
-    fitaBox.replaceChildren(el('div', { class: 'nh-vhs' }, el('span', { class: 'nh-rec', text: '● REC' }), el('span', { class: 'nh-ts', text: `03:1${n}  AM   ${['12/09/1998', '13/09/1998', '13/09/1998', '14/09/1998'][n]}` }), el('p', { text: FITAS[n] }), el('small', { text: `Fita ${n + 1} de ${FITAS.length} encontrada` }), el('button', { class: 'btn', type: 'button', text: 'Fechar', onclick: () => { fitaBox.hidden = true; } })));
+    fitaBox.replaceChildren(el('div', { class: 'nh-vhs' }, el('span', { class: 'nh-rec', text: '● REC' }), el('span', { class: 'nh-ts', text: `03:1${n}  AM   ${['12/09/1998', '13/09/1998', '13/09/1998', '14/09/1998', '14/09/1998', '15/09/1998'][n] || ''}` }), el('p', { text: FITAS[n] }), el('small', { text: `Fita ${n + 1} de ${FITAS.length} encontrada` }), el('button', { class: 'btn', type: 'button', text: 'Fechar', onclick: () => { fitaBox.hidden = true; } })));
     fitaBox.hidden = false; setTimeout(() => { fitaBox.hidden = true; }, 9000);
   }
   let hudKey = '';
@@ -457,7 +483,7 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
       el('p', { class: 'nh-kicker', text: 'Fim' }), el('h4', { text: 'A Lua cantou de novo' }),
       el('p', { text: G.players.length > 1 ? 'Vocês devolveram os sonhos do reino juntos.' : 'Você devolveu os sonhos do reino.' }),
       el('div', { class: 'nh-stats' }, el('span', { text: `★ ${G.gems} estrelas` }), el('span', { text: `📼 ${save.fitas.length}/${FITAS.length} fitas` })),
-      save.fitas.length < FITAS.length ? el('p', { class: 'nh-hint', text: 'Ainda tem fitas escondidas pelo reino… alguém gravou o que aconteceu com o rei.' }) : el('p', { class: 'nh-hint', text: 'Você achou todas as fitas. O rei nunca foi encontrado.' }),
+      save.fitas.length < FITAS.length ? el('p', { class: 'nh-hint', text: 'Ainda tem fitas escondidas pelo reino… a princesa gravou tudo.' }) : el('p', { class: 'nh-hint', text: 'Você achou todas as fitas da princesa!' }),
       el('div', { class: 'nh-actions' },
         mode === 'guest' ? null : el('button', { class: 'btn primary', type: 'button', text: 'Jogar de novo', onclick: () => { resultBox.hidden = true; ended = false; G = createGame({ level: 0, coop: G.coop, local: [...G.local], names: G.players.map(p => p.name) }); R.reset(); R.snapCamera(G, mine); curLevel = 0; levelIntro(); } }),
         el('button', { class: 'btn', type: 'button', text: 'Menu', onclick: () => exitGame() }))));

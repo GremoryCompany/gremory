@@ -144,7 +144,7 @@ test('nhac: rajada gira o cata-vento de longe e a plataforma subindo não joga p
 });
 
 test('nhac: faísca carrega o cristal de longe e o elevador do castelo espera alguém subir', async () => {
-  const E = await engine; const G = E.createGame({ level: 3 }); const p = G.players[0];
+  const E = await engine; const G = E.createGame({ level: 5 }); const p = G.players[0];
   G.enemies = []; p.pw = 'faisca'; G.obj.find(o => o.t === 'gelo').hp = 0;
   const c = obj(G, 'c1'); at(p, c.x + 4.5, 0, c.z + 1); run(E, G, .2); run(E, G, .3, [press]);
   assert.ok(G.sig.c1, 'cristal carregado de longe');
@@ -178,7 +178,7 @@ test('nhac: muralha de fogo machuca e o gelo apaga; raiz só passa cavando', asy
 });
 
 test('nhac: chefe acorda, toma dano e a dupla vence', async () => {
-  const E = await engine; const G = E.createGame({ level: 3, coop: true, local: [0, 1] });
+  const E = await engine; const G = E.createGame({ level: 6, coop: true, local: [0, 1] });
   G.enemies = []; const [a, b] = G.players;
   at(a, 64, 0, 0); at(b, 64, 0, 2); run(E, G, .5);
   assert.ok(G.boss.active);
@@ -231,4 +231,74 @@ test('nhac: retrato do anfitrião chega igual no convidado e o convidado manda o
   const w = H.obj.find(o => o.k === 'wall'); w.hp = 0;
   E.applySnapshot(C, JSON.parse(JSON.stringify(E.pack(H))), 1);
   assert.equal(C.obj.find(o => o.k === 'wall').hp, 0);
+});
+
+test('nhac: corrida, pisão e agarrar na borda', async () => {
+  const E = await engine; const G = E.createGame({}); const p = G.players[0]; G.enemies = [];
+  at(p, 2, 0, 0); p.yaw = 0; run(E, G, .3);
+  const x0 = p.x; run(E, G, .05, [{ dashP: true, dash: true }]); run(E, G, .3);
+  assert.ok(p.x - x0 > 2.5, `correu ${p.x - x0}`);
+  // pisão: no ar, o botão de correr desce com tudo
+  at(p, 6, 3, 0); run(E, G, .1); run(E, G, .05, [{ dashP: true }]); assert.ok(p.pound, 'pisão');
+  run(E, G, .5); assert.ok(p.ground && !p.pound, 'aterrissou');
+  // borda: caixa de pedra 1,2 de altura em x 13..15
+  at(p, 11.6, 0, -3.5); p.yaw = 0; run(E, G, .2);
+  run(E, G, .12, [{ mx: 1, jumpP: true, jump: true }]); run(E, G, .5, [{ mx: 1 }]);
+  assert.ok(p.y >= 1.19, `subiu na borda y=${p.y}`);
+});
+
+test('nhac: forte só é sugado depois de atordoado; martelo toca sino e abre a porta da torre', async () => {
+  const E = await engine; const G = E.createGame({ level: 3 }); const p = G.players[0];
+  const s = G.enemies.find(e => e.t === 'sineiro'); G.enemies = [s];
+  at(p, s.x - 2, s.y, s.z); s.x = p.x + 1.6; s.z = p.z; p.yaw = 0; s.cd = 99;
+  run(E, G, .4, [{ act: true }]); assert.ok(!s.dead, 'resistiu');
+  s.stun = 3; s.x = p.x + 1.6; s.z = p.z; run(E, G, 1.2, [{ act: true }]);
+  assert.equal(p.pw, 'martelo', 'atordoado foi sugado');
+  const b = obj(G, 'b1'); at(p, b.x, b.y + .1, b.z); run(E, G, .3); p.yaw = 0;
+  for (let k = 0; k < 8 && !G.sig.b1; k++) { p.yaw = k * Math.PI / 4; run(E, G, .7, [press]); }
+  assert.ok(G.sig.b1, 'sino tocou'); run(E, G, 1);
+  assert.ok(obj(G, 'g1').o > .9, 'porta abriu');
+});
+
+test('nhac: vela revela a ponte de sonho; espelho devolve o raio para o cristal', async () => {
+  const E = await engine; const G = E.createGame({ level: 4 }); const p = G.players[0]; G.enemies = [];
+  at(p, -23, 0, 0); run(E, G, .3); run(E, G, 1.5, [{ mx: -1 }]);
+  assert.ok(p.y < -1 || p.hp < 6, 'sem luz cai');
+  p.hp = 6; p.pw = 'vela'; at(p, -23, 0, 0); run(E, G, .3);
+  for (let k = 0; k < 600 && p.x > -37; k++) run(E, G, DT, [{ mx: -1, act: true }]);
+  assert.ok(p.x < -36 && p.y > -.2, `atravessou x=${p.x} y=${p.y}`);
+  p.pw = 'espelho'; at(p, 33, 0, 6); p.yaw = -Math.PI / 2; run(E, G, .2);
+  for (let k = 0; k < 30 && !G.sig.rE; k++) { p.yaw = -Math.PI / 2; p.inv = 9; run(E, G, .25, [press]); }
+  assert.ok(G.sig.rE, 'receptor aceso');
+});
+
+test('nhac: Sir Eclipse cai com notas devolvidas e leva ao céu', async () => {
+  const E = await engine; const G = E.createGame({ level: 5 }); const p = G.players[0];
+  G.enemies = []; at(p, 64, 0, 0); run(E, G, .5); assert.ok(G.boss.active && G.boss.kind === 'eclipse');
+  let sucked = false;
+  for (let guard = 0; guard < 400 && !sucked; guard++) {
+    p.inv = 9; G.enemies = [];
+    const note = G.proj.find(j => j.k === 'note');
+    if (note) { at(p, note.x - Math.cos(Math.atan2(note.vz, note.vx)) * -1.5, 0, note.z - Math.sin(Math.atan2(note.vz, note.vx)) * -1.5); p.yaw = Math.atan2(note.z - p.z, note.x - p.x); run(E, G, .4, [{ act: true }]); sucked = p.mouth === 'nota'; }
+    else run(E, G, .1);
+  }
+  for (let guard = 0; guard < 900 && G.L === 5; guard++) {
+    p.inv = 9; G.enemies = []; G.proj = G.proj.filter(j => j.k !== 'note');
+    if (!p.mouth) p.mouth = 'sombra';
+    at(p, G.boss.x - 4, 0, G.boss.z); p.yaw = 0; run(E, G, .05, [{ actP: true }]); run(E, G, .3);
+  }
+  assert.ok(sucked, 'sugou uma nota'); assert.equal(G.L, 6);
+});
+
+test('nhac: gatuno rouba o poder e devolve ao ser engolido', async () => {
+  const E = await engine; const G = E.createGame({}); const p = G.players[0];
+  const g = { ...G.enemies[0] }; G.enemies = [];
+  at(p, 5, 0, 0); p.pw = 'fogo'; run(E, G, .2);
+  const E2 = (await engine); G.enemies.push(Object.assign(g, { t: 'gatuno', x: 7, y: 0, z: 0, hp: 1, r: .4, h: .8, cd: 0, st: 'walk', dead: false, aware: 0 }));
+  for (let k = 0; k < 120 && p.pw; k++) run(E2, G, DT * 5);
+  assert.equal(p.pw, null, 'roubou'); assert.equal(g.stolen, 'fogo');
+  at(p, g.x - 1.6, g.y, g.z); p.yaw = Math.atan2(g.z - p.z, g.x - p.x); g.st = 'walk'; g.aware = 0;
+  g.x = p.x + Math.cos(p.yaw) * 1.4; g.z = p.z + Math.sin(p.yaw) * 1.4;
+  for (let k = 0; k < 40 && !p.pw; k++) { p.yaw = Math.atan2(g.z - p.z, g.x - p.x); run(E2, G, DT * 3, [{ act: true }]); }
+  assert.equal(p.pw, 'fogo', 'pegou de volta');
 });
