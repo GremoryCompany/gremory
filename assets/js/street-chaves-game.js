@@ -3,7 +3,7 @@
 import { BASE, FIGHTERS, F, STAGE_ANIMS, SFX } from './street-chaves-data.js';
 import { createMatch, step, W, FLOOR, TPS } from './street-chaves-engine.js?v=20261206-03';
 import { reportWin } from './site-ranking.js?v=20261206-r1';
-import { friendInviteList } from './friend-invite-ui.js?v=20261207-03';
+import { friendInviteList } from './friend-invite-ui.js?v=20261209-01';
 
 const H = 320;
 // Teclas. Um jogador por teclado (contra a CPU ou online): W A S D andam e as setas batem

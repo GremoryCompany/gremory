@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="/assets/css/nightmare.css?v=20261206-atmosfera">
   <link rel="stylesheet" href="/assets/css/sanatorio.css?v=20261206-04">
   <link rel="stylesheet" href="/assets/css/street-chaves.css?v=20261208-pad-01">
+  <link rel="stylesheet" href="/assets/css/nhac.css?v=20261209-01">
   <link rel="stylesheet" href="/assets/css/board-games.css?v=20261207-01">
   <link rel="stylesheet" href="/assets/css/site-ranking.css?v=20261206-r1">
   <link rel="stylesheet" href="/assets/css/rpg-map.css?v=20261201-r01">
@@ -628,6 +629,14 @@
                   <button class="btn primary" type="button" data-open-game="racing">Jogar corrida <span aria-hidden="true">›</span></button>
                 </div>
               </article>
+              <article class="game-library-cover nh-cover" aria-labelledby="nhacCoverTitle">
+                <img src="/assets/img/games/nhac.webp" alt="" width="1280" height="720" loading="lazy">
+                <div class="game-library-cover-body">
+                  <p>Aventura 3D <span aria-hidden="true">·</span> Sozinho ou em dupla online</p>
+                  <h3 id="nhacCoverTitle">Nhac!<br>Reino da Lua Torta</h3>
+                  <button class="btn primary" type="button" data-open-game="nhac">Jogar Nhac! <span aria-hidden="true">›</span></button>
+                </div>
+              </article>
               <article class="game-library-cover nm-cover" aria-labelledby="nightmareCoverTitle">
                 <img src="/assets/img/games/entre-pesadelos.webp" alt="" width="1200" height="800" loading="lazy">
                 <div class="game-library-cover-body">
@@ -757,6 +766,11 @@
                 <ul class="nm-team nm-match-team" data-nm="team" aria-label="Estado da equipe"></ul>
                 <p class="nm-keys muted"><kbd>WASD</kbd> mover · <kbd>Shift</kbd> correr · <kbd>Espaço</kbd> pular · clique para atirar · botão direito para mirar · <kbd>R</kbd> recarregar · <kbd>Q</kbd> trocar arma · <kbd>E</kbd> interagir · <kbd>F</kbd> lanterna · <kbd>X</kbd> adrenalina · <kbd>C</kbd> bandagem · <kbd>V</kbd> kit</p>
               </div>
+            </section>
+
+            <section class="game-library-page nh-view" data-game-page="nhac" data-game-category="games" aria-labelledby="nhacTitle" hidden>
+              <h2 class="game-library-game-title" id="nhacTitle" tabindex="-1">Nhac! O Reino da Lua Torta</h2>
+              <div data-nh-root></div>
             </section>
 
             <section class="game-library-page sc-view" data-game-page="street-chaves" data-game-category="games" aria-labelledby="streetChavesTitle" hidden>
@@ -1567,7 +1581,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261208-pad-01"></script>
+  <script type="module" src="/assets/js/app.js?v=20261209-01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
@@ -1576,7 +1590,7 @@
   <script type="module" src="/assets/js/panels-ui.js?v=20261204-u02"></script>
   <script type="module" src="/assets/js/bj-table.js?v=20261201-b01"></script>
   <script type="module" src="/assets/js/watch-ui.js?v=20261201-w01"></script>
-  <script type="module" src="/assets/js/racing.js?v=20261207-inv-02"></script>
+  <script type="module" src="/assets/js/racing.js?v=20261209-01"></script>
   <script type="module" src="/assets/js/site-ranking.js?v=20261206-r1"></script>
 <dialog id="publicationChooseDialog"><h3>Compartilhar publicação</h3><div id="publicationChooseList" class="stack-form"></div><p id="publicationChooseStatus" role="status"></p><button id="publicationChooseCancel" type="button" class="btn">Cancelar</button><button id="publicationChooseSend" type="button" class="btn primary">Agendar envio</button></dialog>
 </body>

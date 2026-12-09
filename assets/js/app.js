@@ -130,7 +130,7 @@ function authFlowError(err){
 
 let shopUi=null;
 let nightmareUi=null,nightmareLoading=null,sanatorioUi=null,sanatorioLoading=null;
-let streetChavesUi=null,streetChavesLoading=null;
+let streetChavesUi=null,streetChavesLoading=null,nhacUi=null,nhacLoading=null;
 const gameCategories=new Set(['games','minigames']);
 const gamePages=new Map($$('[data-game-page]').map(page=>[page.dataset.gamePage,page]));
 // Minigames em tela cheia: a página do jogo cobre a tela e o navegador entra em tela cheia
@@ -182,6 +182,7 @@ function navigate(route,{gameId='',replace=false}={}){
   showNightmareGame(state.gameId==='entre-pesadelos');
   showSanatorioGame(state.gameId==='sanatorio');
   showStreetChavesGame(state.gameId==='street-chaves');
+  showNhacGame(state.gameId==='nhac');
   showBoardGames();
   if(state.gameId==='racing')setTimeout(flushAutoInvite,400);
   beatPresence();
@@ -229,7 +230,7 @@ function flushStreetChavesJoin(){if(streetChavesUi&&pendingScJoin&&state.gameId=
 function openStreetChavesInvite(code){code=String(code||'').trim().toUpperCase();if(!/^SC[23456789A-HJ-NP-Z]{10}$/.test(code))return toast('Convite do Street Chaves inválido.');pendingScJoin=code;if(state.gameId==='street-chaves')flushStreetChavesJoin();else openLibraryGame('street-chaves')}
 // Convites para jogos online: o amigo recebe um aviso no site (Entrar / Recusar) e entra com um clique.
 // Usa raceInvites/{amigo}/{código} (regra já publicada para a Corrida), com o campo "game".
-const GAME_INVITES={racing:{label:'Gremory Racing',icon:'🏎️',verb:'correr'},'street-chaves':{label:'Street Chaves',icon:'🥊',verb:'lutar no Street Chaves'},xadrez:{label:'Xadrez',icon:'♟️',verb:'jogar Xadrez'},damas:{label:'Damas',icon:'⛀',verb:'jogar Damas'},lig4:{label:'Lig 4',icon:'🔴',verb:'jogar Lig 4'},reversi:{label:'Reversi',icon:'⚫',verb:'jogar Reversi'}};
+const GAME_INVITES={nhac:{label:'Nhac! (dupla)',icon:'🌙',verb:'jogar Nhac! em dupla'},racing:{label:'Gremory Racing',icon:'🏎️',verb:'correr'},'street-chaves':{label:'Street Chaves',icon:'🥊',verb:'lutar no Street Chaves'},xadrez:{label:'Xadrez',icon:'♟️',verb:'jogar Xadrez'},damas:{label:'Damas',icon:'⛀',verb:'jogar Damas'},lig4:{label:'Lig 4',icon:'🔴',verb:'jogar Lig 4'},reversi:{label:'Reversi',icon:'⚫',verb:'jogar Reversi'}};
 // "Online agora": cada um grava directory/{uid}/seen (e o jogo aberto) a cada 90 s com o site aberto.
 let presenceAt=0;
 function beatPresence(force=false){
@@ -244,7 +245,7 @@ let pendingAutoInvite=null;
 function flushAutoInvite(){
   const p=pendingAutoInvite;if(!p||state.gameId!==p.game||!state.user)return;
   if(p.game==='racing'){pendingAutoInvite=null;window.dispatchEvent(new CustomEvent('gremory:race-invite',{detail:{uid:p.uid}}));return}
-  const ui=p.game==='street-chaves'?streetChavesUi:boardUis[p.game];if(!ui?.invite)return;
+  const ui=p.game==='street-chaves'?streetChavesUi:p.game==='nhac'?nhacUi:boardUis[p.game];if(!ui?.invite)return;
   pendingAutoInvite=null;
   ui.invite(p.uid).then(()=>toast(`Convite enviado para ${p.name}! Assim que aceitar, a partida começa.`)).catch(e=>toast(e?.message||'Não foi possível convidar.'));
 }
@@ -273,6 +274,7 @@ function acceptGameInvite(inv){
   const game=inv.game||'racing';
   if(game==='racing'){openLibraryGame('racing');setTimeout(()=>window.dispatchEvent(new CustomEvent('gremory:race-join',{detail:{code:inv.code}})),150);return}
   if(game==='street-chaves'){openStreetChavesInvite(inv.code);return}
+  if(game==='nhac'){openNhacInvite(inv.code);return}
   if(GAME_INVITES[game])openBoardInvite(game,inv.code);
 }
 function showGameInvite(inv){
@@ -316,7 +318,7 @@ function showBoardGames(){
   const id=state.gameId;for(const [g,ui] of Object.entries(boardUis))ui.show(g===id);
   if(!BOARD_GAMES.includes(id))return;
   if(boardUis[id]){flushBoardJoin();flushAutoInvite();return}
-  boardLoading||=import('./board-games.js?v=20261207-02');
+  boardLoading||=import('./board-games.js?v=20261209-01');
   boardLoading.then(({mountBoardGame})=>{
     if(!boardUis[id])boardUis[id]=mountBoardGame(gamePages.get(id).querySelector('[data-bg-root]'),{game:id,db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,friends:gameFriendList,invite:(uid,code)=>sendGameInvite(id,uid,code)});
     boardUis[id].show(state.gameId===id);flushBoardJoin();flushAutoInvite();
@@ -325,7 +327,7 @@ function showBoardGames(){
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);if(visible){flushStreetChavesJoin();flushAutoInvite()}return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261208-pad-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261209-01').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:gameFriendList,
@@ -334,6 +336,21 @@ function showStreetChavesGame(visible){
     streetChavesUi.show(state.gameId==='street-chaves');
     flushStreetChavesJoin();flushAutoInvite();
   }).catch(e=>{console.error(e);streetChavesLoading=null;toast('Não foi possível carregar o Street Chaves. Abra o jogo novamente.')});
+}
+// Nhac! (aventura em dupla): carrega só quando a página abre
+let pendingNhacJoin='';
+function flushNhacJoin(){if(nhacUi&&pendingNhacJoin&&state.gameId==='nhac'&&state.user){const code=pendingNhacJoin;pendingNhacJoin='';nhacUi.join(code).catch(()=>{})}}
+function openNhacInvite(code){pendingNhacJoin=String(code||'').toUpperCase();if(state.gameId==='nhac')flushNhacJoin();else openLibraryGame('nhac')}
+function showNhacGame(visible){
+  if(nhacUi){nhacUi.show(visible);if(visible){flushNhacJoin();flushAutoInvite()}return}
+  if(!visible||nhacLoading)return;
+  nhacLoading=import('./nhac-game.js?v=20261209-01').then(({mountNhac})=>{
+    nhacUi=mountNhac(gamePages.get('nhac').querySelector('[data-nh-root]'),{
+      db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
+      friends:gameFriendList,invite:(uid,code)=>sendGameInvite('nhac',uid,code)
+    });
+    nhacUi.show(state.gameId==='nhac');flushNhacJoin();flushAutoInvite();
+  }).catch(e=>{console.error(e);nhacLoading=null;toast('Não foi possível carregar o Nhac!. Abra o jogo novamente.')});
 }
 function showNightmareGame(visible){
   if(nightmareUi){nightmareUi.show(visible);return}

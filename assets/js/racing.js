@@ -8,7 +8,7 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
 import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
-import {friendInviteList} from './friend-invite-ui.js?v=20261207-03';
+import {friendInviteList} from './friend-invite-ui.js?v=20261209-01';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
 import {Sound} from './race-audio.js?v=20261204-a1';
@@ -573,7 +573,7 @@ async function createRoom(){
 async function joinRoom(code){
   if(!requireLogin())return;code=String(code||'').trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code))return toast('Código inválido. Ele tem 5 letras/números.');
   const db=fb().db,sn=await get(ref(db,`raceRooms/${code}`)).catch(e=>{toast(e.message);return null});if(!sn)return;
-  if(!sn.exists())return toast('Sala não encontrada.');const room=sn.val();if(room.kind==='board')return toast('Esse código é de uma sala de jogo de tabuleiro (Minigames).');
+  if(!sn.exists())return toast('Sala não encontrada.');const room=sn.val();if(room.kind==='board')return toast('Esse código é de uma sala de jogo de tabuleiro (Minigames).');if(room.kind)return toast('Esse código é de uma sala de outro jogo.');
   if(room.players?.[S.uid]){listenRoom(code);return}
   if(room.status!=='lobby')return toast('Essa corrida já começou. Espere terminar.');
   if(Object.keys(room.players||{}).length>=6)return toast('Sala cheia (6 pilotos).');

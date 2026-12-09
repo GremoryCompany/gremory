@@ -3,7 +3,7 @@
 // Online usa as salas raceRooms/{código} (regras já publicadas) com kind:'board':
 // o anfitrião grava os lances em mv/{n}; o convidado manda o lance dele em state/{uid} e o anfitrião confere e grava.
 import { ENGINES, bestMove, replay } from './board-engines.js?v=20261207-01';
-import { friendInviteList } from './friend-invite-ui.js?v=20261207-03';
+import { friendInviteList } from './friend-invite-ui.js?v=20261209-01';
 
 const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
