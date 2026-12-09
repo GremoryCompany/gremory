@@ -1,6 +1,6 @@
 // Lumi & Nox (nhac) — desenho 3D (Three.js) com cara de jogo antigo: baixa resolução, névoa roxa, céu com lua de rosto.
 import * as T from '../vendor/three/three.module.js';
-import { solids, ENEMY, POWERS } from './nhac-engine.js?v=20261210-01';
+import { solids, ENEMY, POWERS } from './nhac-engine.js?v=20261210-02';
 
 const SKIES = [
   { top: '#140f38', mid: '#5b2a66', low: '#e8744a', fog: '#5a3466', fogN: 18, fogF: 72, sun: 'fome', light: '#ffc89a', amb: '#8a6aa8' },
@@ -407,8 +407,8 @@ export function createNhacRenderer(canvas) {
     sword.position.set(.1, .45, .5); hats.espada.add(sword); hats.espada.userData.sword = sword;
     hats.faisca = new T.Group(); for (let k = 0; k < 6; k++) { const sp = new T.Mesh(new T.OctahedronGeometry(.1, 0), basic('#ffe14a')); const a = k / 6 * Math.PI * 2; sp.position.set(Math.cos(a) * .5, .95, Math.sin(a) * .5); hats.faisca.add(sp); }
     hats.gelo = new T.Group(); for (let k = 0; k < 6; k++) { const c = new T.Mesh(new T.ConeGeometry(.08, .42, 4), new T.MeshLambertMaterial({ color: '#cff4ff', emissive: '#4ab8e8', emissiveIntensity: .5, flatShading: true })); const a = k / 6 * Math.PI * 2; c.position.set(Math.cos(a) * .22, .95, Math.sin(a) * .22); c.rotation.set(Math.sin(a) * .3, 0, -Math.cos(a) * .3); hats.gelo.add(c); }
-    hats.folha = new T.Group(); const leafHat = new T.Mesh(new T.SphereGeometry(.38, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.6), lam({ color: '#4ab85a' })); leafHat.position.y = .62; leafHat.scale.set(1.3, .6, 1.3); hats.folha.add(leafHat); const stem = new T.Mesh(new T.CylinderGeometry(.03, .03, .3, 3), lam({ color: '#2a6a2a' })); stem.position.y = .95; hats.folha.add(stem);
-    const glider = new T.Mesh(new T.ConeGeometry(.9, .3, 6, 1, true), new T.MeshLambertMaterial({ color: '#7adf6a', side: T.DoubleSide, flatShading: true })); glider.position.y = 1.35; glider.visible = false; hats.folha.add(glider); hats.folha.userData.glider = glider;
+    hats.vento = new T.Group(); for (let k = 0; k < 3; k++) { const sw = new T.Mesh(new T.TorusGeometry(.34 - k * .08, .035, 4, 18, Math.PI * 1.5), basic('#e8f8ff', { transparent: true, opacity: .85 })); sw.rotation.x = Math.PI / 2; sw.rotation.z = k * 2; sw.position.y = .82 + k * .14; hats.vento.add(sw); } hats.vento.userData.spin = true;
+    const glider = new T.Mesh(new T.ConeGeometry(.9, .3, 6, 1, true), new T.MeshLambertMaterial({ color: '#dff4ff', transparent: true, opacity: .75, side: T.DoubleSide, flatShading: true })); glider.position.y = 1.35; glider.visible = false; hats.vento.add(glider); hats.vento.userData.glider = glider;
     hats.terra = new T.Group(); const helm = new T.Mesh(new T.SphereGeometry(.4, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.4), lam({ color: '#c08a4a' })); helm.position.y = .58; hats.terra.add(helm); const lampH = new T.Mesh(new T.CylinderGeometry(.09, .09, .1, 6), basic('#fff6b0')); lampH.rotation.z = Math.PI / 2; lampH.position.set(.38, .78, 0); hats.terra.add(lampH);
     for (const h of Object.values(hats)) { h.visible = false; inner.add(h); }
     const mound = new T.Group(); const mm = new T.Mesh(new T.SphereGeometry(.55, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), lam({ color: '#6a4a2a' })); mound.add(mm); for (let k = 0; k < 5; k++) { const cl = new T.Mesh(new T.DodecahedronGeometry(.12, 0), lam({ color: '#4a3020' })); cl.position.set(Math.cos(k) * .5, .1, Math.sin(k * 2) * .5); mound.add(cl); } mound.visible = false; g.add(mound);
@@ -447,11 +447,11 @@ export function createNhacRenderer(canvas) {
       eyesW(.52, .32, .11, '#1a3a5a');
     }
     else if (t === 'broto') {
-      const leafM = new T.MeshLambertMaterial({ color: '#6ac85a', side: T.DoubleSide, flatShading: true });
-      const body = new T.Mesh(new T.SphereGeometry(.28, 7, 5), lam({ color: '#8ae07a' })); body.position.y = .35; inner.add(body);
+      const leafM = new T.MeshLambertMaterial({ color: '#cfeeff', transparent: true, opacity: .8, side: T.DoubleSide, flatShading: true });
+      const body = new T.Mesh(new T.SphereGeometry(.28, 7, 5), lam({ color: '#eaf8ff' })); body.position.y = .35; inner.add(body);
       const wings = []; for (const s of [-1, 1]) { const w = new T.Mesh(new T.CircleGeometry(.45, 5), leafM); w.scale.set(.5, 1, 1); w.rotation.x = s * 1.1; w.position.set(0, .45, s * .4); inner.add(w); wings.push(w); }
-      inner.userData.wings = wings; const sprout = new T.Mesh(new T.ConeGeometry(.08, .35, 4), lam({ color: '#2a8a3a' })); sprout.position.y = .75; inner.add(sprout);
-      eyesW(.4, .24, .1, '#1a2a10');
+      inner.userData.wings = wings; const sprout = new T.Mesh(new T.TorusGeometry(.16, .03, 4, 14, Math.PI * 1.4), basic('#ffffff')); sprout.rotation.x = Math.PI / 2; sprout.position.y = .7; inner.add(sprout);
+      eyesW(.4, .24, .1, '#2a3a5a');
     }
     else if (t === 'toupeira') {
       const fur = lam({ color: '#5a3e30' });
@@ -503,7 +503,7 @@ export function createNhacRenderer(canvas) {
     else if (j.k === 'air') m = new T.Mesh(new T.SphereGeometry(.3, 6, 4), basic('#e8f4ff', { transparent: true, opacity: .6 }));
     else if (j.k === 'fire') m = new T.Mesh(new T.IcosahedronGeometry(.28, 0), basic('#ff8a2a'));
     else if (j.k === 'shard') { m = new T.Mesh(new T.OctahedronGeometry(.25, 0), basic('#bfefff')); m.scale.set(1.8, .6, .6); }
-    else if (j.k === 'leaf' || j.k === 'leafe') { m = new T.Mesh(new T.CircleGeometry(.3, 5), new T.MeshBasicMaterial({ color: j.k === 'leaf' ? '#8ae07a' : '#4a8a3a', side: T.DoubleSide })); m.scale.set(.5, 1, 1); }
+    else if (j.k === 'leaf' || j.k === 'leafe') { m = new T.Mesh(new T.TorusGeometry(.28, .05, 4, 16, Math.PI * 1.5), basic(j.k === 'leaf' ? '#eaf8ff' : '#9ab8d8', { transparent: true, opacity: .85 })); m.userData.spin = true; }
     else if (j.k === 'tear') { m = new T.Group(); const d = new T.Mesh(new T.SphereGeometry(.45, 7, 5), new T.MeshLambertMaterial({ color: '#6aa8ff', emissive: '#2a4a9a', flatShading: true })); d.scale.y = 1.4; m.add(d); const mark = new T.Mesh(new T.RingGeometry(.6, .85, 14), basic('#ff3a5a', { transparent: true, opacity: .8, side: T.DoubleSide })); mark.rotation.x = -Math.PI / 2; dyn.add(mark); m.userData.mark = mark; }
     else if (j.k === 'ring') { m = new T.Mesh(new T.TorusGeometry(1, .18, 4, 40), basic('#ffd27a', { transparent: true, opacity: .85 })); m.rotation.x = Math.PI / 2; }
     dyn.add(m); return { g: m, k: j.k };
@@ -551,7 +551,7 @@ export function createNhacRenderer(canvas) {
       case 'steam': at('#e8eef8', 26, 3, 1.1, 1.6); shake.t = .3; shake.a = .15; break;
       case 'cutwall': at('#3a6a3a', 20, 4, .6, 1.2); break;
       case 'clearfog': at('#b58cff', 26, 5, .9, 1.4); break;
-      case 'gust': at('#8ae07a', 6, 4, .4); break;
+      case 'gust': at('#eaf8ff', 8, 5, .4); break;
       case 'dig': case 'pop': at('#6a4a2a', 14, 3.5, .5, 1.1); break;
       case 'splash': at('#5a9ac8', 16, 4, .6); break;
       case 'respawn': at('#e8d8ff', 12, 2, .6); break;
@@ -610,7 +610,7 @@ export function createNhacRenderer(canvas) {
       const x = sm ? smooth(a, 'x', p.x, k) : p.x, y = sm ? smooth(a, 'y', p.y, k) : p.y, z = sm ? smooth(a, 'z', p.z, k) : p.z;
       a.g.position.set(x, y, z); a.yaw = angLerp(a.yaw ?? p.yaw, p.yaw, 1 - Math.exp(-dt * 18)); a.g.rotation.y = -a.yaw;
       const bub = p.bubble > 0; a.bubble.visible = bub; a.inner.visible = !p.stone && !p.dig; a.rock.visible = !!p.stone && !bub; a.mound.visible = !!p.dig && !bub;
-      a.hats.folha.userData.glider.visible = !!p.glide;
+      a.hats.vento.userData.glider.visible = !!p.glide; a.hats.vento.rotation.y += .25;
       const puff = p.puff ? 1.32 : 1, full = p.mouth ? 1.18 : 1;
       const squash = p.ground || p.onGround ? 1 + Math.sin((p.walk || 0)) * .04 : (p.vy > 0 ? 1.08 : .95);
       a.body.scale.set(puff * full, puff * squash, puff * full);

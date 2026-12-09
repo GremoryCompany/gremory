@@ -122,15 +122,25 @@ test('nhac: espada corta os espinhos e a corda baixa a ponte', async () => {
   assert.ok(G.sig.r1); assert.ok(G.obj.find(o => o.k === 'bridge').on);
 });
 
-test('nhac: folha espanta a névoa e gira o cata-vento que sobe o elevador', async () => {
+test('nhac: vento espanta a névoa e gira o cata-vento que sobe o elevador', async () => {
   const E = await engine; const G = E.createGame({ level: 1 }); const p = G.players[0];
-  G.enemies = []; p.pw = 'folha'; at(p, 82.5, 0, 0); p.yaw = 0; run(E, G, .2);
+  G.enemies = []; p.pw = 'vento'; at(p, 82.5, 0, 0); p.yaw = 0; run(E, G, .2);
   for (let k = 0; k < 12; k++) run(E, G, .5, [press]);
   assert.ok(G.obj.find(o => o.t === 'nevoa').hp <= 0, 'névoa sumiu');
   const m = obj(G, 'm1'); at(p, m.x - 2, 0, m.z); p.yaw = 0; run(E, G, .2); run(E, G, .5, [press]);
   assert.ok(G.sig.m1, 'cata-vento girando');
   at(p, 96, .5, 0); run(E, G, 3.2);
   assert.ok(p.y > 7, `subiu y=${p.y}`);
+});
+
+test('nhac: rajada gira o cata-vento de longe e a plataforma subindo não joga para o lado', async () => {
+  const E = await engine; const G = E.createGame({ level: 1 }); const p = G.players[0];
+  G.enemies = []; p.pw = 'vento'; G.obj.find(o => o.t === 'nevoa').hp = 0;
+  at(p, 85.5, 0, 0); p.yaw = 0; run(E, G, .2); run(E, G, .3, [press]);
+  assert.ok(G.sig.m1, 'cata-vento girou de longe');
+  run(E, G, 1); const L = obj(G, 'L2'); const top = L.cur.y1;
+  at(p, 94.3, top - .3, 0); p.vy = -2; run(E, G, DT * 3);
+  assert.ok(Math.abs(p.x - 94.3) < .05 && p.y >= top - .05, `ficou em cima x=${p.x} y=${p.y} top=${top}`);
 });
 
 test('nhac: gelo congela o lago e dá para atravessar andando', async () => {

@@ -10,7 +10,7 @@ export const POWERS = {
   gelo: { n: 'Gelo', c: '#8fe3ff', tip: 'Segure: sopro gelado. Congela a água e apaga muralhas de fogo.' },
   pedra: { n: 'Pedra', c: '#a7a3b8', tip: 'Vira pedra: ninguém te machuca. Caia de cima para quebrar chão rachado.' },
   espada: { n: 'Espada', c: '#7ad1ff', tip: 'Golpe de espada: corta espinhos e cordas.' },
-  folha: { n: 'Folha', c: '#7adf6a', tip: 'Aperte: rajada de vento que espanta névoa e gira cata-ventos. Segure no ar para planar.' },
+  vento: { n: 'Vento', c: '#bfe8ff', tip: 'Aperte: rajada de vento que espanta névoa e gira cata-ventos de longe. Segure no ar para planar.' },
   terra: { n: 'Terra', c: '#c08a4a', tip: 'Aperte: entra no chão e passa por baixo de raízes. Aperte de novo para sair.' },
   faisca: { n: 'Faísca', c: '#ffe14a', tip: 'Descarga elétrica em volta. Carrega os cristais.' },
 };
@@ -20,7 +20,7 @@ export const ENEMY = {
   geada: { n: 'Floquinho', hp: 1, pw: 'gelo', sp: 1, r: .42, h: .8 },
   rocha: { n: 'Pedregulho', hp: 2, pw: 'pedra', sp: .8, r: .55, h: 1 },
   cavaleiro: { n: 'Armadura Oca', hp: 2, pw: 'espada', sp: 1.9, r: .45, h: 1.3 },
-  broto: { n: 'Folhinha', hp: 1, pw: 'folha', sp: 1, r: .42, h: .7, fly: true },
+  broto: { n: 'Ventinho', hp: 1, pw: 'vento', sp: 1, r: .42, h: .7, fly: true },
   toupeira: { n: 'Cavuco', hp: 1, pw: 'terra', sp: 1.4, r: .45, h: .8 },
   faisca: { n: 'Fagulha', hp: 1, pw: 'faisca', sp: 1.2, r: .4, h: .8, fly: true },
   morcego: { n: 'Morcego-Sono', hp: 1, pw: null, sp: 2.2, r: .4, h: .6, fly: true },
@@ -111,7 +111,7 @@ export const LEVELS = [
       S(80, [['B', 'Que névoa roxa... tem cheiro de pesadelo.', 1], ['A', 'Um vento forte resolve isso.']]),
       { k: 'wall', t: 'nevoa', box: B(84, 85, -4.5, 4.5, 7, 0) },
       { k: 'mill', id: 'm1', x: 91, y: 0, z: 3.4 },
-      { k: 'lift', id: 'L2', box: B(94, 98, -1.5, 1.5, .3, -.1, 'madeira'), to: [0, 7.2, 0], when: ['m1'], dur: 2.4 },
+      { k: 'lift', id: 'L2', box: B(94, 98, -1.5, 1.5, .3, -.1, 'madeira'), to: [0, 7.2, 0], when: ['m1'], dur: 2.4, ride: true },
       { k: 'plate', id: 'q2', x: 104, y: 7.5, z: 3 },
       { k: 'stairs', box: B(88, 90, -4.5, -2.5, 1.9, 1.5, 'madeira'), when: ['q2'], latch: true },
       { k: 'stairs', box: B(90, 92, -4.5, -2.5, 3.8, 3.4, 'madeira'), when: ['q2'], latch: true },
@@ -317,6 +317,7 @@ function moveActor(G, a, dx, dy, dz, list, pusher = false) {
     a[k] += d;
     for (const s of list) {
       if (s.crate === a || (a.dig && s.root) || !overlaps(a, s)) continue;
+      if (s.obj?.k === 'lift' && a.k !== 'crate' && a.y >= s.y1 - .8) { a.y = s.y1; if (a.vy < 0) a.vy = 0; continue; }
       if (grounded && a.k !== 'crate' && s.y1 - a.y > 0 && s.y1 - a.y <= .42 && !s.crate) { a.y = s.y1; continue; }
       if (s.crate && pusher && grounded) {
         const c = s.crate, lo = k === 'x' ? 'x0' : 'z0', hi = k === 'x' ? 'x1' : 'z1';
@@ -333,7 +334,7 @@ function moveActor(G, a, dx, dy, dz, list, pusher = false) {
   a.y += dy;
   for (const s of list) {
     if (s.crate === a || (a.dig && s.root) || !overlaps(a, s)) continue;
-    if (dy <= 0) { a.y = s.y1; res.ground = s; } else { a.y = s.y0 - a.h; res.ceil = true; }
+    if (dy <= 0 || (s.obj?.k === 'lift' && a.y >= s.y1 - .8)) { a.y = s.y1; res.ground = s; } else { a.y = s.y0 - a.h; res.ceil = true; }
   }
   return res;
 }
@@ -361,7 +362,7 @@ export function stepPlayer(G, p, inp = {}, dt) {
   }
   const list = solids(G);
   // plataforma que se mexe leva junto
-  if (p.ground?.obj?.k === 'lift') { const d = p.ground.obj.d; moveActor(G, p, d[0], 0, d[2], list); p.y += Math.max(0, d[1]); }
+  if (p.ground?.obj?.k === 'lift') { const d = p.ground.obj.d; p.y += Math.max(0, d[1]); moveActor(G, p, d[0], 0, d[2], list); }
   let mx = clamp(inp.mx || 0, -1, 1), mz = clamp(inp.mz || 0, -1, 1);
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const busy = G.phase === 'clear' || G.phase === 'win';
@@ -371,7 +372,7 @@ export function stepPlayer(G, p, inp = {}, dt) {
   if (inp.actP && p.puff) { p.puff = false; act(p, 'air'); }
   else if (inp.actP && p.mouth) { p.mouth = null; act(p, 'spit'); }
   else if (p.pw === 'fogo' || p.pw === 'gelo') p.use = !!inp.act && !p.puff;
-  else if (p.pw === 'folha') { if (inp.actP && p.atkCd <= 0) { p.atkCd = .45; p.atkT = .3; p.swing++; act(p, 'gust'); } }
+  else if (p.pw === 'vento') { if (inp.actP && p.atkCd <= 0) { p.atkCd = .45; p.atkT = .3; p.swing++; act(p, 'gust'); } }
   else if (p.pw === 'terra') {
     if (inp.actP && !p.dig && p.ground && !p.puff) { p.dig = true; act(p, 'fx', { fx: 'dig' }); }
     else if (inp.actP && p.dig && !solids(G).some(s => s.root && overlaps({ x: p.x, y: p.y, z: p.z, r: p.r, h: p.h }, s))) { p.dig = false; p.vy = 7; p.ground = null; act(p, 'pop', { x: r2(p.x), y: r2(p.y), z: r2(p.z) }); }
@@ -383,7 +384,7 @@ export function stepPlayer(G, p, inp = {}, dt) {
   else if (p.pw === 'faisca') { if (inp.actP && p.atkCd <= 0) { p.atkT = .5; p.atkCd = .95; p.swing++; } }
   p.inh = !p.pw && !p.mouth && !p.puff && !!inp.act && !busy;
   if (inp.dropP && p.pw && !p.dig) { act(p, 'drop', { pw: p.pw }); p.pw = null; p.stone = false; }
-  p.glide = p.pw === 'folha' && !!inp.act && !p.ground && !p.puff && p.vy < 0;
+  p.glide = p.pw === 'vento' && !!inp.act && !p.ground && !p.puff && p.vy < 0;
   if (p.stone) p.stoneT += dt;
   // andar
   const sp = SPEED * (p.inh ? .35 : p.use ? .55 : p.puff ? .55 : p.glide ? 1.1 : p.dig ? .85 : p.mouth ? .85 : 1);
@@ -463,7 +464,8 @@ export function stepKin(G, dt) {
     if (o.k === 'gate') { const c = cond(G, o); if (c && o.latch) o.latched = true; const tgt = c ? 1 : 0; o.o = clamp(o.o + Math.sign(tgt - o.o) * dt * 1.4, 0, 1); }
     else if (o.k === 'bridge' || o.k === 'stairs') { const c = cond(G, o); if (c && o.latch) o.latched = true; o.on = c; }
     else if (o.k === 'lift') {
-      if (o.when) o.ph = clamp(o.ph + (cond(G, o) ? 1 : -1) * dt / (o.dur || 2), 0, 1);
+      // ride: com o sinal ligado só sobe com alguém em cima (parada no meio espera); sem sinal desce
+      if (o.when) { const on = cond(G, o), dir = !on ? -1 : !o.ride || o.ph >= 1 || G.players.some(q => q.present && q.ground?.obj === o) ? 1 : 0; o.ph = clamp(o.ph + dir * dt / (o.dur || 2), 0, 1); }
       else o.ph = (1 - Math.cos(G.t * Math.PI * 2 / o.period)) / 2;
       const b = o.box, px = b.x0 + o.to[0] * o.ph, py = b.y0 + o.to[1] * o.ph, pz = b.z0 + o.to[2] * o.ph;
       const prev = o.cur;
@@ -484,7 +486,9 @@ export function stepWorld(G, dt) {
       p.actDone = a.id;
       const fx = Math.cos(p.yaw), fz = Math.sin(p.yaw);
       if (a.k === 'spit') { G.proj.push({ id: G.nextId++, k: 'star', o: p.i, x: p.x + fx * .6, y: p.y + .45, z: p.z + fz * .6, vx: fx * 14, vy: 0, vz: fz * 14, life: 1.1, dmg: 4 }); emit(G, { k: 'fx', fx: 'spit', x: p.x, z: p.z }); }
-      else if (a.k === 'gust') { for (const s of [-.35, 0, .35]) { const c = Math.cos(p.yaw + s), d = Math.sin(p.yaw + s); G.proj.push({ id: G.nextId++, k: 'leaf', o: p.i, x: p.x + c * .5, y: p.y + .45, z: p.z + d * .5, vx: c * 11, vy: 0, vz: d * 11, life: .42, dmg: 1 }); } emit(G, { k: 'fx', fx: 'gust', x: p.x, z: p.z, who: p.i }); }
+      else if (a.k === 'gust') { for (const s of [-.35, 0, .35]) { const c = Math.cos(p.yaw + s), d = Math.sin(p.yaw + s); G.proj.push({ id: G.nextId++, k: 'leaf', o: p.i, x: p.x + c * .5, y: p.y + .45, z: p.z + d * .5, vx: c * 13, vy: 0, vz: d * 13, life: .7, dmg: 1 }); }
+        for (const o of G.obj) if (o.k === 'mill') { const dx = o.x - p.x, dz = o.z - p.z, l = Math.hypot(dx, dz); let da = Math.abs(Math.atan2(dz, dx) - p.yaw) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da; if (l < 10 && (da < .8 || l < 2.5)) { if (o.sp <= 0) emit(G, { k: 'fx', fx: 'mill', x: o.x, z: o.z }); o.sp = o.keep ? 1e6 : 12; } }
+        emit(G, { k: 'fx', fx: 'gust', x: p.x, z: p.z, who: p.i }); }
       else if (a.k === 'pop') { emit(G, { k: 'fx', fx: 'pop', x: a.x, z: a.z, y: a.y }); for (const e of G.enemies) if (Math.hypot(e.x - a.x, e.z - a.z) < 1.6 && Math.abs(e.y - a.y) < 1.4) hitEnemy(G, e, 2, p); }
       else if (a.k === 'air') G.proj.push({ id: G.nextId++, k: 'air', o: p.i, x: p.x + fx * .5, y: p.y + .45, z: p.z + fz * .5, vx: fx * 9, vy: 0, vz: fz * 9, life: .3, dmg: 1 });
       else if (a.k === 'drop') { G.items.push({ id: G.nextId++, k: 'pstar', pw: a.pw, x: p.x, y: p.y + .6, z: p.z, vy: 5, vx: -Math.cos(p.yaw) * 2, vz: -Math.sin(p.yaw) * 2, life: 9, from: p.i, grab: .8 }); emit(G, { k: 'fx', fx: 'drop', x: p.x, z: p.z }); }
@@ -684,7 +688,7 @@ function stepEnemy(G, e, dt, list, P) {
   } else if (e.fly) {
     e.ph = (e.ph || Math.random() * 6) + dt;
     if (e.t === 'broto') {
-      // folha caindo: balança de um lado para o outro e às vezes joga folhas
+      // ventinho: balança de um lado para o outro e às vezes sopra lufadas
       e.x = e.hx + Math.sin(e.ph * .9) * 2.2; e.z = e.hz + Math.sin(e.ph * .5) * 1.2; e.y = e.hy + Math.abs(Math.sin(e.ph * 1.8)) * .6;
       e.yaw = Math.cos(e.ph * .9) > 0 ? 0 : Math.PI;
       if (near && nd < 7 && e.cd <= 0) { const dx = near.x - e.x, dz = near.z - e.z, l = Math.hypot(dx, dz) || 1; e.cd = 3; G.proj.push({ id: G.nextId++, k: 'leafe', o: -1, x: e.x, y: e.y + .3, z: e.z, vx: dx / l * 5, vy: 0, vz: dz / l * 5, life: 1.6, dmg: 1 }); }
@@ -742,7 +746,7 @@ function stepProj(G, dt, list, P) {
     const box = { x: j.x, y: j.y - .2, z: j.z, r: .2, h: .4 };
     if (j.k === 'leaf') {
       for (const o of G.obj) {
-        if (o.k === 'mill' && Math.hypot(o.x - j.x, o.z - j.z) < 1.3) { if (o.sp <= 0) emit(G, { k: 'fx', fx: 'mill', x: o.x, z: o.z }); o.sp = o.keep ? 1e6 : 9; j.life = 0; }
+        if (o.k === 'mill' && Math.hypot(o.x - j.x, o.z - j.z) < 1.8) { if (o.sp <= 0) emit(G, { k: 'fx', fx: 'mill', x: o.x, z: o.z }); o.sp = o.keep ? 1e6 : 12; j.life = 0; }
         if (o.k === 'wall' && o.t === 'nevoa' && o.hp > 0 && overlaps({ ...box, r: .5 }, o.box)) { o.hp -= .12; j.life = 0; emit(G, { k: 'fx', fx: 'chip', x: j.x, z: j.z, y: j.y, v: 'nevoa' }); if (o.hp <= 0) emit(G, { k: 'fx', fx: 'clearfog', x: j.x, z: j.z }); }
       }
     }

@@ -344,7 +344,7 @@ function openNhacInvite(code){pendingNhacJoin=String(code||'').toUpperCase();if(
 function showNhacGame(visible){
   if(nhacUi){nhacUi.show(visible);if(visible){flushNhacJoin();flushAutoInvite()}return}
   if(!visible||nhacLoading)return;
-  nhacLoading=import('./nhac-game.js?v=20261210-01').then(({mountNhac})=>{
+  nhacLoading=import('./nhac-game.js?v=20261210-02').then(({mountNhac})=>{
     nhacUi=mountNhac(gamePages.get('nhac').querySelector('[data-nh-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:gameFriendList,invite:(uid,code)=>sendGameInvite('nhac',uid,code)
