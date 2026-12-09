@@ -593,7 +593,7 @@ export function mountSanatorio(root, { db, player }) {
   if (ROOMS_RE.test(linkCode || '')) $('codeInput').value = linkCode;
   changeView();
   return {
-    show(value) { visible = value; if (!value) { stopControls(); document.exitPointerLock?.(); } changeView(); },
+    show(value) { visible = value; if (!value) { stopControls(); document.exitPointerLock?.(); audio?.suspend().catch(() => {}); } else if (snapshot) audio?.resume().catch(() => {}); changeView(); },
     authChanged() { if (session && session.uid !== player()?.id) teardown(); },
     // usado só nos testes de navegador (.preview)
     debug: () => ({ simulation, view, look(a, b = 0) { yaw = a; pitch = b; }, place(x, y) { const me = mine(); if (me) { me.x = x; me.y = y; } view.x = x; view.y = y; } }),

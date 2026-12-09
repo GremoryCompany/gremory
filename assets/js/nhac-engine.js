@@ -1,157 +1,229 @@
-// Nhac! — O Reino da Lua Torta: simulação (sem DOM). Plataforma 3D em dupla:
+// Lumi & Nox: A Fome da Lua (id interno nhac) — simulação (sem DOM). Plataforma 3D em dupla:
 // a criaturinha engole inimigos, copia o poder deles e resolve puzzles com a dupla.
 // Eixos: x = para a frente na fase, y = para cima, z = profundidade (negativo = longe da câmera).
 // Cada aparelho simula o(s) próprio(s) jogador(es) (stepPlayer); o anfitrião simula o mundo (stepWorld)
 // e manda um retrato (pack/applySnapshot). O que o mundo faz com um jogador chega como evento.
 
-export const GRAV = 28, SPEED = 5.4, JUMP = 9.6, FLAP = 5.4, MAX_FLAPS = 5, FALL_Y = -14;
+export const GRAV = 28, SPEED = 5.4, JUMP = 9.6, FLAP = 5.4, MAX_FLAPS = 4, PUFF_MAX = 2.2, FALL_Y = -14;
 export const POWERS = {
-  fogo: { n: 'Fogo', c: '#ff7a2a', tip: 'Segure o botão de poder para soltar fogo. Acende tochas e derrete gelo.' },
-  pedra: { n: 'Pedra', c: '#a7a3b8', tip: 'Vira pedra: ninguém te machuca, pesa o dobro e esmaga chão rachado se cair de cima.' },
-  espada: { n: 'Espada', c: '#7ad1ff', tip: 'Golpe de espada. Corta cordas; no ar, gira.' },
+  fogo: { n: 'Fogo', c: '#ff7a2a', tip: 'Segure: sopro de fogo. Queima teias, derrete gelo, acende tochas.' },
+  gelo: { n: 'Gelo', c: '#8fe3ff', tip: 'Segure: sopro gelado. Congela a água e apaga muralhas de fogo.' },
+  pedra: { n: 'Pedra', c: '#a7a3b8', tip: 'Vira pedra: ninguém te machuca. Caia de cima para quebrar chão rachado.' },
+  espada: { n: 'Espada', c: '#7ad1ff', tip: 'Golpe de espada: corta espinhos e cordas.' },
+  folha: { n: 'Folha', c: '#7adf6a', tip: 'Aperte: rajada de vento que espanta névoa e gira cata-ventos. Segure no ar para planar.' },
+  terra: { n: 'Terra', c: '#c08a4a', tip: 'Aperte: entra no chão e passa por baixo de raízes. Aperte de novo para sair.' },
   faisca: { n: 'Faísca', c: '#ffe14a', tip: 'Descarga elétrica em volta. Carrega os cristais.' },
 };
 export const ENEMY = {
-  sombra: { n: 'Sombrinha', hp: 1, pw: null, sp: 1.3, r: .45, h: .8 },
-  brasa: { n: 'Brasinha', hp: 1, pw: 'fogo', sp: 1.1, r: .42, h: .8 },
+  sombra: { n: 'Pesadelinho', hp: 1, pw: null, sp: 1.3, r: .45, h: .8 },
+  brasa: { n: 'Velinha', hp: 1, pw: 'fogo', sp: 1.1, r: .42, h: .9 },
+  geada: { n: 'Floquinho', hp: 1, pw: 'gelo', sp: 1, r: .42, h: .8 },
   rocha: { n: 'Pedregulho', hp: 2, pw: 'pedra', sp: .8, r: .55, h: 1 },
-  cavaleiro: { n: 'Cavaleiro Oco', hp: 2, pw: 'espada', sp: 1.9, r: .45, h: 1.3 },
+  cavaleiro: { n: 'Armadura Oca', hp: 2, pw: 'espada', sp: 1.9, r: .45, h: 1.3 },
+  broto: { n: 'Folhinha', hp: 1, pw: 'folha', sp: 1, r: .42, h: .7, fly: true },
+  toupeira: { n: 'Cavuco', hp: 1, pw: 'terra', sp: 1.4, r: .45, h: .8 },
   faisca: { n: 'Fagulha', hp: 1, pw: 'faisca', sp: 1.2, r: .4, h: .8, fly: true },
-  morcego: { n: 'Morcego da Lua', hp: 1, pw: null, sp: 2.2, r: .4, h: .6, fly: true },
+  morcego: { n: 'Morcego-Sono', hp: 1, pw: null, sp: 2.2, r: .4, h: .6, fly: true },
 };
 
 // ---------- fases ----------
 // caixa: [x0, x1, z0, z1, topo, base, material]
 const B = (x0, x1, z0, z1, y1 = 0, y0 = y1 - 3, m = 'grama') => ({ x0, x1, z0, z1, y0, y1, m });
+// fala: [quem, texto, só em dupla?]  quem: A = Lumi, B = Nox, N = narrador, L = a Lua
+const S = (x, lines, y = 0) => ({ k: 'story', x, y, lines });
 
 export const LEVELS = [
   {
-    name: 'Vila Adormecida', sub: 'Fase 1', sky: 0,
-    spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    name: 'A Vila que Não Acorda', sub: 'Capítulo 1', sky: 0, set: 'vila',
+    lane: [[-4, 124, -4.5, 4.5]], spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    cine: { from: [10, 3, 9], to: [30, 7, 12], look: [34, 9, -14] },
     boxes: [
-      B(-5, 22, -5, 5), B(27, 46, -5, 5), B(30, 33, -5, -2.5, 1.2, -3, 'pedra'),
-      B(46, 66, -5, 5), B(52, 56, -5, -1.5, 1.1, -3, 'pedra'), B(55, 59, -5, -2, 2.6, -3, 'pedra'),
-      B(66, 90, -5, 5), B(72, 74, 1, 3, 1.4, -3, 'pedra'), B(76, 78, -3, -1, 2.8, -3, 'pedra'), B(80, 82, 1, 3, 4.2, -3, 'pedra'),
-      B(105, 126, -5, 5),
+      B(-4, 20, -4.5, 4.5), B(13, 15, -4.5, -2.5, 1.2, -3, 'pedra'),
+      B(25, 48, -4.5, 4.5),
+      B(48, 68, -4.5, 4.5), B(53, 57, -4.5, -1.5, 1.3, -3, 'pedra'), B(56, 60, -4.5, -2, 2.6, -3, 'pedra'),
+      B(68, 92, -4.5, 4.5), B(74, 76, 1, 3, 1.4, -3, 'pedra'), B(78, 80, -3, -1, 2.8, -3, 'pedra'), B(82, 84, 1, 3, 4.2, -3, 'pedra'),
+      B(104, 124, -4.5, 4.5),
     ],
     decor: [
-      ['casa', 4, -8, 0, 1.2, .3], ['casa', 12, -9, 0, 1, -.2], ['arvore', -3, 4.2, 0, 1], ['arvore', 18, -6, 0, 1.2], ['poste', 8, 4.4, 0, 1],
-      ['casa', 33, -9, 0, 1.3, .1], ['tumulo', 38, 4, 0, 1], ['tumulo', 40, 4.2, 0, .8], ['arvore', 44, 4.4, 0, 1.1],
-      ['casa', 50, -9, 0, 1.4, -.1], ['torre', 62, -11, 0, 1], ['poste', 48, 4.4, 0, 1], ['arvore', 68, -6, 0, 1.3],
-      ['casa', 84, -9, 0, 1.2, .2], ['cogumelo', 86, 4, 0, 1.2], ['arvore', 108, -6, 0, 1.2], ['torre', 118, -12, 0, 1.3], ['cogumelo', 112, 4.2, 0, 1],
+      ['dorminhoco', 3, -9, 0, 1.2, .2], ['casa', 11, -10, 0, 1, -.2], ['arvore', 17, -7, 0, 1.2], ['poste', 7, -5.2, 0, 1],
+      ['dorminhoco', 31, -9.5, 0, 1.3, .1], ['sonho', 31, -9.5, 0, 1], ['casa', 38, -12, 0, 1.1, .3], ['sonho', 38, -12, 0, 1], ['tumulo', 45, -5.4, 0, 1],
+      ['dorminhoco', 52, -10, 0, 1.4, -.1], ['sonho', 52, -10, 0, 1], ['torre', 63, -13, 0, 1], ['poste', 49, -5.2, 0, 1], ['arvore', 66, -7, 0, 1.3],
+      ['dorminhoco', 80, -10, 0, 1.2, .2], ['sonho', 80, -10, 0, 1], ['cogumelo', 88, -5.6, 0, 1.2], ['casa', 97, -14, 0, 1.4],
+      ['arvore', 108, -7, 0, 1.2], ['torre', 118, -13, 0, 1.3], ['cogumelo', 112, -5.6, 0, 1], ['arvore', 122, -7, 0, 1.6],
     ],
     ents: [
-      { k: 'sign', x: 3, z: -3.6, text: 'Ande e pule. No ar, aperte pular de novo para inflar e flutuar.' },
-      { k: 'enemy', t: 'sombra', x: 11, z: 0 }, { k: 'enemy', t: 'sombra', x: 17, z: 2 },
-      { k: 'sign', x: 8, z: -3.6, text: 'Segure o poder para sugar. Com algo na boca, aperte de novo para cuspir uma estrela.' },
-      { k: 'gem', x: 6, y: 1, z: 0 }, { k: 'gem', x: 14, y: 1, z: -3 }, { k: 'gem', x: 24.5, y: 2.5, z: 0 },
-      { k: 'enemy', t: 'brasa', x: 36, z: 1 },
-      { k: 'sign', x: 29, z: -3.6, text: 'Engula a Brasinha para ganhar Fogo e acenda a tocha.' },
-      { k: 'torch', id: 't1', x: 41, y: 0, z: -3.6, keep: true },
-      { k: 'gate', id: 'g1', box: B(45, 46, -5, 5, 4.5, 0, 'portao'), when: ['t1'] },
-      { k: 'check', x: 48, z: -4.4 },
-      { k: 'enemy', t: 'sombra', x: 53, z: 2 }, { k: 'enemy', t: 'morcego', x: 58, y: 2.4, z: 0 },
-      { k: 'plate', id: 'pa', x: 57, y: 2.6, z: -3.5 }, { k: 'plate', id: 'pb', x: 61, y: 0, z: 3 },
-      { k: 'crate', x: 52, y: 0, z: 3, solo: true },
-      { k: 'sign', x: 50, z: -3.6, text: 'Duas placas: uma pessoa em cada. Sozinho? Empurre o caixote.' },
-      { k: 'gate', id: 'g2', box: B(65, 66, -5, 5, 4.5, 0, 'portao'), when: ['pa', 'pb'], latch: true },
-      { k: 'gem', x: 57, y: 3.8, z: -3.5 }, { k: 'food', x: 69, y: .6, z: 0 },
-      { k: 'gem', x: 73, y: 2.4, z: 2 }, { k: 'gem', x: 77, y: 3.8, z: -2 }, { k: 'fita', n: 0, x: 81, y: 5.2, z: 2 },
-      { k: 'enemy', t: 'brasa', x: 75, z: -3.5 }, { k: 'enemy', t: 'sombra', x: 86, z: 0 },
-      { k: 'check', x: 88, z: -4.4 },
-      { k: 'lift', box: B(90, 95, -1.5, 1.5, 0, -.4, 'madeira'), to: [10, 0, 0], period: 6.5 },
-      { k: 'gem', x: 98, y: 1.6, z: 0 },
-      { k: 'enemy', t: 'morcego', x: 110, y: 2.2, z: 0 }, { k: 'enemy', t: 'sombra', x: 114, z: -2 },
-      { k: 'gem', x: 116, y: 1, z: 3 }, { k: 'food', x: 108, y: .6, z: 3 },
-      { k: 'goal', x: 121, z: 0 },
+      S(3, [['A', 'Tá tudo quieto demais... ninguém acordou hoje.'], ['B', 'Nem o galo. Nem o padeiro. Nem a vovó Brígida.', 1]]),
+      { k: 'enemy', t: 'sombra', x: 9, z: 0 }, { k: 'enemy', t: 'sombra', x: 16, z: 2 },
+      { k: 'gem', x: 6, y: 1, z: 0 }, { k: 'gem', x: 14, y: 2.2, z: -3.5 }, { k: 'gem', x: 22.5, y: 2.5, z: 0 },
+      S(27, [['A', 'Olha as chaminés! Os sonhos estão saindo das casas e subindo...'], ['B', '...direto pra boca da Lua.', 1]]),
+      { k: 'enemy', t: 'brasa', x: 33, z: 1 },
+      { k: 'wall', t: 'teia', box: B(40, 41, -4.5, 4.5, 7, 0) },
+      { k: 'check', x: 44, z: -4.2 }, { k: 'gem', x: 46, y: 1, z: 2 },
+      { k: 'enemy', t: 'sombra', x: 51, z: 2 }, { k: 'enemy', t: 'morcego', x: 60, y: 2.4, z: 0 },
+      { k: 'plate', id: 'pa', x: 58, y: 2.6, z: -3.3 }, { k: 'plate', id: 'pb', x: 63, y: 0, z: 2.5 },
+      { k: 'crate', x: 51, y: 0, z: 2.6, solo: true },
+      { k: 'gate', id: 'g2', box: B(67, 68, -4.5, 4.5, 4.5, 0, 'portao'), when: ['pa', 'pb'], latch: true },
+      { k: 'gem', x: 58, y: 3.8, z: -3.3 }, { k: 'food', x: 70, y: .6, z: 0 }, { k: 'check', x: 70, z: -4.2 },
+      S(71, [['A', 'Duas tochas apagadas. Alguém apagou de propósito...'], ['B', 'Fogo nelas!', 1]]),
+      { k: 'torch', id: 't2', x: 73, y: 0, z: -3.6, keep: true }, { k: 'torch', id: 't3', x: 86, y: 0, z: -3.6, keep: true },
+      { k: 'enemy', t: 'brasa', x: 77, z: 2.5 }, { k: 'enemy', t: 'sombra', x: 84, z: -1 },
+      { k: 'gem', x: 75, y: 2.4, z: 2 }, { k: 'gem', x: 79, y: 3.8, z: -2 }, { k: 'fita', n: 0, x: 83, y: 5.4, z: 2 },
+      { k: 'gate', id: 'g3', box: B(90, 91, -4.5, 4.5, 4.5, 0, 'portao'), when: ['t2', 't3'], latch: true },
+      { k: 'lift', box: B(92, 97, -1.5, 1.5, 0, -.4, 'madeira'), to: [7, 0, 0], period: 7 },
+      { k: 'enemy', t: 'morcego', x: 98, y: 2.4, z: 0 }, { k: 'gem', x: 98, y: 1.6, z: 0 },
+      S(105, [['A', 'Os sonhos estão indo pra floresta...'], ['B', 'Então é pra lá que a gente vai.', 1]]),
+      { k: 'enemy', t: 'sombra', x: 112, z: -2 }, { k: 'gem', x: 115, y: 1, z: 3 }, { k: 'food', x: 109, y: .6, z: 3 },
+      { k: 'goal', x: 119, z: 0 },
     ],
   },
   {
-    name: 'Floresta das Luas', sub: 'Fase 2', sky: 1,
-    spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    name: 'Bosque do Gigante Adormecido', sub: 'Capítulo 2', sky: 1, set: 'bosque',
+    lane: [[-4, 132, -4.5, 4.5]], spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    cine: { from: [96, 11, 12], to: [118, 13, 8], look: [118, 10, -30] },
     boxes: [
-      B(-5, 24, -5, 5, 0, -6), B(24, 30, -5, -2, 0, -6), B(24, 30, 2, 5, 0, -6),
-      B(24, 39, -2, 2, -3, -6, 'terra'),
-      B(29, 31, -5, 5, 10, -.5, 'pedra'),
-      B(31, 62, -5, -2, 0, -6), B(31, 62, 2, 5, 0, -6), B(39, 62, -2, 2, 0, -6),
+      B(-4, 24, -4.5, 4.5, 0, -6), B(24, 30, -4.5, -2, 0, -6), B(24, 30, 2, 4.5, 0, -6),
+      B(24, 39, -2, 2, -3, -6, 'terra'), B(29, 31, -4.5, 4.5, 12, -.5, 'pedra'),
+      B(31, 62, -4.5, -2, 0, -6), B(31, 62, 2, 4.5, 0, -6), B(39, 62, -2, 2, 0, -6),
       B(36, 37, -2, 2, -2, -6, 'pedra'), B(37.5, 39, -2, 2, -1, -6, 'pedra'),
-      B(70, 100, -5, 5), B(88, 112, -5, 5, 5.5, 0, 'pedra'),
-      B(112, 130, -5, 5, 5.5, 0),
+      B(73, 100, -4.5, 4.5), B(100, 108, -4.5, 4.5, 7.5, 0, 'pedra'), B(108, 132, -4.5, 4.5, 7.5, 0),
     ],
     decor: [
-      ['arvore', 2, -7, 0, 1.4], ['arvore', 10, -8, 0, 1.6], ['cogumelo', 14, 4.2, 0, 1.4], ['arvore', 20, 6, 0, 1.2],
-      ['tumulo', 34, 4, 0, 1], ['arvore', 42, -7, 0, 1.5], ['cogumelo', 48, 4, 0, 1.6], ['arvore', 56, -7.5, 0, 1.3],
-      ['arvore', 74, -7, 0, 1.4], ['cogumelo', 80, 4.2, 0, 1.2], ['torre', 96, -12, 0, 1.2], ['arvore', 104, -7, 5.5, 1.3],
-      ['cogumelo', 116, 4, 5.5, 1.5], ['arvore', 124, -7, 5.5, 1.4],
+      ['arvore', 2, -7, 0, 1.5], ['arvore', 10, -8, 0, 1.7], ['cogumelo', 14, -5.6, 0, 1.4], ['arvore', 20, -9, 0, 1.3],
+      ['tumulo', 34, -5.4, 0, 1], ['arvore', 42, -7, 0, 1.5], ['cogumelo', 48, -5.6, 0, 1.6], ['arvore', 56, -7.5, 0, 1.4],
+      ['arvore', 76, -7, 0, 1.4], ['cogumelo', 82, -5.6, 0, 1.2], ['arvore', 90, -9, 0, 1.6],
+      ['gigante', 118, -34, -6, 1], ['sonho', 70, -14, 0, 1], ['sonho', 104, -16, 0, 1],
+      ['arvore', 112, -7, 7.5, 1.3], ['cogumelo', 120, -5.6, 7.5, 1.5], ['arvore', 128, -7, 7.5, 1.4],
     ],
     ents: [
+      S(3, [['A', 'Essas árvores estão... sussurrando?'], ['B', 'Não são as árvores. É o Gigante. Ele fala dormindo.', 1]]),
       { k: 'enemy', t: 'sombra', x: 8, z: 1 }, { k: 'gem', x: 5, y: 1, z: 2 },
       { k: 'enemy', t: 'rocha', x: 15, z: 0 },
-      { k: 'sign', x: 12, z: -3.6, text: 'Pedra: pule, vire pedra no ar e caia em cima do chão rachado.' },
+      S(18, [['A', 'Um muro enorme... mas o chão ali na frente tá rachado.']]),
       { k: 'crack', box: B(24, 29, -2, 2, 0, -.6, 'rachado') },
       { k: 'gem', x: 33, y: -2, z: 0 }, { k: 'fita', n: 1, x: 27, y: -2.2, z: 1.2 },
-      { k: 'check', x: 44, z: -4.4 },
-      { k: 'enemy', t: 'cavaleiro', x: 50, z: 0 },
-      { k: 'sign', x: 47, z: -3.6, text: 'Corte a corda (espada ou estrela) para baixar a ponte.' },
-      { k: 'rope', id: 'r1', x: 60, y: 1.6, z: -3 },
-      { k: 'bridge', box: B(62, 70, -1.6, 1.6, 0, -.4, 'madeira'), when: ['r1'] },
-      { k: 'gem', x: 66, y: 1.2, z: 0 },
-      { k: 'enemy', t: 'morcego', x: 76, y: 2.4, z: 0 }, { k: 'enemy', t: 'sombra', x: 80, z: -2 },
-      { k: 'check', x: 73, z: -4.4 },
-      { k: 'plate', id: 'q1', x: 80, y: 0, z: 3 }, { k: 'crate', x: 76, y: 0, z: 3.2, solo: true },
-      { k: 'lift', id: 'L2', box: B(84, 88, -1.5, 1.5, .3, -.1, 'madeira'), to: [0, 5.2, 0], when: ['q1'], dur: 2.2 },
-      { k: 'sign', x: 75, z: -3.6, text: 'Um segura a placa, o outro sobe no elevador. Lá em cima tem outra placa.' },
-      { k: 'plate', id: 'q2', x: 92, y: 5.5, z: 2.5 },
-      { k: 'stairs', box: B(80, 82, -4.8, -2.4, 1.3, .9, 'madeira'), when: ['q2'], latch: true },
-      { k: 'stairs', box: B(82, 84, -4.8, -2.4, 2.6, 2.2, 'madeira'), when: ['q2'], latch: true },
-      { k: 'stairs', box: B(84, 86, -4.8, -2.4, 3.9, 3.5, 'madeira'), when: ['q2'], latch: true },
-      { k: 'stairs', box: B(86, 88, -4.8, -2.4, 5.2, 4.8, 'madeira'), when: ['q2'], latch: true },
-      { k: 'gem', x: 93, y: 6.5, z: 0 }, { k: 'food', x: 98, y: 6.1, z: 2 },
-      { k: 'enemy', t: 'rocha', x: 102, z: 0, y: 5.5 }, { k: 'enemy', t: 'cavaleiro', x: 116, z: 1, y: 5.5 },
-      { k: 'gem', x: 120, y: 7, z: -3 }, { k: 'fita', n: 2, x: 109, y: 9, z: -4 },
-      { k: 'goal', x: 126, z: 0, y: 5.5 },
+      { k: 'check', x: 44, z: -4.2 },
+      { k: 'enemy', t: 'cavaleiro', x: 47, z: 0 },
+      { k: 'wall', t: 'espinhos', box: B(52, 53, -4.5, 4.5, 7, 0) },
+      { k: 'rope', id: 'r1', x: 60, y: 1.6, z: -3.4 },
+      { k: 'bridge', box: B(62, 73, -1.6, 1.6, 0, -.4, 'madeira'), when: ['r1'] },
+      { k: 'gem', x: 67, y: 1.2, z: 0 }, { k: 'check', x: 76, z: -4.2 },
+      { k: 'enemy', t: 'broto', x: 78, y: 1.6, z: 0 },
+      S(80, [['B', 'Que névoa roxa... tem cheiro de pesadelo.', 1], ['A', 'Um vento forte resolve isso.']]),
+      { k: 'wall', t: 'nevoa', box: B(84, 85, -4.5, 4.5, 7, 0) },
+      { k: 'mill', id: 'm1', x: 91, y: 0, z: 3.4 },
+      { k: 'lift', id: 'L2', box: B(94, 98, -1.5, 1.5, .3, -.1, 'madeira'), to: [0, 7.2, 0], when: ['m1'], dur: 2.4 },
+      { k: 'plate', id: 'q2', x: 104, y: 7.5, z: 3 },
+      { k: 'stairs', box: B(88, 90, -4.5, -2.5, 1.9, 1.5, 'madeira'), when: ['q2'], latch: true },
+      { k: 'stairs', box: B(90, 92, -4.5, -2.5, 3.8, 3.4, 'madeira'), when: ['q2'], latch: true },
+      { k: 'stairs', box: B(92, 94, -4.5, -2.5, 5.7, 5.3, 'madeira'), when: ['q2'], latch: true },
+      { k: 'stairs', box: B(96, 100, -4.5, -2.5, 7.5, 7.1, 'madeira'), when: ['q2'], latch: true },
+      { k: 'gem', x: 96, y: 9, z: 0 }, { k: 'food', x: 102, y: 8.1, z: -2 },
+      S(106, [['A', 'Olha lá no fundo... é o Gigante!'], ['B', 'Ele tá sonhando com a gente?', 1], ['A', 'Acho que tá sonhando com comida. Igual a Lua.']], 7.5),
+      { k: 'enemy', t: 'cavaleiro', x: 116, z: 1, y: 7.5 }, { k: 'enemy', t: 'sombra', x: 122, z: -2, y: 7.5 },
+      { k: 'gem', x: 120, y: 9, z: -3 }, { k: 'gem', x: 124, y: 9, z: 3 },
+      { k: 'goal', x: 128, z: 0, y: 7.5 },
     ],
   },
   {
-    name: 'Castelo da Lua Torta', sub: 'Fase 3', sky: 2,
-    spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    name: 'Lago das Lágrimas', sub: 'Capítulo 3', sky: 3, set: 'lago',
+    lane: [[-4, 106, -4.5, 4.5]], spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    cine: { from: [14, 4, 10], to: [36, 6, 9], look: [40, 6, -26] },
     boxes: [
-      B(-5, 30, -5, 5, 0, -3, 'piso'), B(30, 34, -5, 5, 0, -3, 'piso'),
-      B(38, 56, -5, 5, 4, 1, 'piso'),
-      B(56, 58, -5, 5, 4, -3, 'piso'),
+      B(-4, 20, -4.5, 4.5, 0, -3, 'neve'), B(20, 38, -4.5, 4.5, -2.4, -5, 'terra'),
+      B(38, 80, -4.5, 4.5, 0, -3, 'neve'), B(80, 94, -4.5, 4.5, -2.4, -5, 'terra'), B(94, 106, -4.5, 4.5, 0, -3, 'neve'),
+    ],
+    decor: [
+      ['lagrima', 8, -9, 0, 1.2], ['pinheiro', 3, -7, 0, 1.3], ['pinheiro', 15, -8, 0, 1.6], ['lagrima', 28, -14, -1, 2.2],
+      ['pinheiro', 42, -7, 0, 1.4], ['lagrima', 50, -10, 0, 1.4], ['pinheiro', 60, -8, 0, 1.5], ['pinheiro', 72, -7, 0, 1.2],
+      ['lagrima', 86, -13, -1, 2], ['pinheiro', 98, -7, 0, 1.4], ['torre', 104, -30, 0, 1.6],
+    ],
+    ents: [
+      S(3, [['A', 'Essa água é salgada...'], ['B', 'É um lago de lágrimas. Alguém chorou um lago inteiro.', 1], ['A', 'E tá tão gelado que dá pra congelar.']]),
+      { k: 'enemy', t: 'geada', x: 9, z: 0 }, { k: 'enemy', t: 'sombra', x: 15, z: 2 }, { k: 'gem', x: 6, y: 1, z: 2 },
+      { k: 'water', box: B(20, 38, -4.5, 4.5, -.3, -2.4) },
+      { k: 'gem', x: 29, y: 1, z: 0 }, { k: 'check', x: 40, z: -4.2 },
+      S(41, [['B', 'Fogo de um lado, gelo do outro...', 1], ['A', 'Gelo apaga fogo, fogo derrete gelo. Vamos ter que trocar de poder!']]),
+      { k: 'wall', t: 'chama', box: B(44, 45, -4.5, 4.5, 7, 0) },
+      { k: 'enemy', t: 'brasa', x: 49, z: 2 },
+      { k: 'wall', t: 'gelo', box: B(53, 54.5, -4.5, 4.5, 7, 0) },
+      { k: 'check', x: 57, z: -4.2 }, { k: 'food', x: 58, y: .6, z: 2 },
+      { k: 'enemy', t: 'toupeira', x: 62, z: 0 },
+      S(60, [['A', 'Raízes até o céu. Por cima não dá...'], ['B', '...mas por baixo dá!', 1]]),
+      { k: 'wall', t: 'raiz', box: B(67, 68, -4.5, 4.5, 7, 0) },
+      { k: 'plate', id: 'pc', x: 72, y: 0, z: -3 }, { k: 'plate', id: 'pd', x: 76, y: 0, z: 3 }, { k: 'crate', x: 70, y: 0, z: 1, solo: true },
+      { k: 'enemy', t: 'geada', x: 74, z: 0 },
+      { k: 'gate', id: 'g4', box: B(79, 80, -4.5, 4.5, 4.5, 0, 'portao'), when: ['pc', 'pd'], latch: true },
+      { k: 'water', box: B(80, 94, -4.5, 4.5, -.3, -2.4) },
+      { k: 'fita', n: 2, x: 87, y: 1.4, z: -3.5 },
+      S(95, [['B', 'Lá longe... o castelo.', 1], ['A', 'E a Lua tá bem em cima dele. Esperando a gente.']]),
+      { k: 'gem', x: 98, y: 1, z: 0 }, { k: 'goal', x: 102, z: 0 },
+    ],
+  },
+  {
+    name: 'Castelo da Lua Faminta', sub: 'Capítulo 4', sky: 2, set: 'castelo',
+    lane: [[-4, 58, -4.5, 4.5], [58, 92, -10, 10]], spawn: [[0, 0, -1.2], [0, 0, 1.2]],
+    cine: { from: [4, 3, 6], to: [20, 3.5, 5], look: [16, 3.5, -4.5] },
+    boxes: [
+      B(-4, 34, -4.5, 4.5, 0, -3, 'piso'), B(-4, 34, -6, -4.5, 10, -3, 'muro'),
+      B(38, 56, -4.5, 4.5, 7.5, 4, 'piso'), B(38, 56, -6, -4.5, 16, 4, 'muro'), B(56, 58, -4.5, 4.5, 7.5, -3, 'piso'),
       B(58, 92, -10, 10, 0, -3, 'piso'),
       B(58, 92, -11, -10, 9, -3, 'muro'), B(58, 92, 10, 11, .9, -3, 'muro'), B(92, 93, -11, 11, 9, -3, 'muro'),
     ],
     decor: [
-      ['torre', 6, -10, 0, 1.4], ['poste', 4, 4.4, 0, 1], ['vitral', 14, -5.2, 0, 1], ['poste', 18, 4.4, 0, 1], ['torre', 26, -11, 0, 1.6],
-      ['vitral', 44, -5.2, 4, 1], ['torre', 50, -11, 4, 1.3], ['poste', 52, 4.4, 4, 1],
-      ['trono', 88, -8, 0, 1.4], ['vitral', 70, -10.2, 0, 1.4], ['vitral', 80, -10.2, 0, 1.4],
+      ['mural', 6, -4.45, 2.5, 1, 0], ['mural', 13, -4.45, 2.5, 1, 1], ['mural', 20, -4.45, 2.5, 1, 2], ['mural', 27, -4.45, 2.5, 1, 3],
+      ['poste', 2, -4, 0, 1], ['poste', 30, -4, 0, 1], ['torre', 36, -14, 0, 1.6],
+      ['vitral', 44, -4.45, 8, 1], ['vitral', 52, -4.45, 8, 1],
+      ['trono', 88, -8, 0, 1.4], ['vitral', 70, -9.9, 0, 1.4], ['vitral', 80, -9.9, 0, 1.4],
     ],
     ents: [
-      { k: 'enemy', t: 'faisca', x: 7, y: 1.4, z: 0 },
-      { k: 'sign', x: 4, z: -3.6, text: 'Faísca carrega cristais. Cristal carregado liga o elevador.' },
-      { k: 'enemy', t: 'brasa', x: 15, z: 2 }, { k: 'enemy', t: 'sombra', x: 12, z: -2 },
-      { k: 'ice', box: B(22, 23.5, -5, 5, 4, 0, 'gelo') },
-      { k: 'sign', x: 19, z: -3.6, text: 'Gelo derrete com fogo. Sozinho? Solte o poder (botão soltar) e engula outro.' },
+      S(2, [['A', 'O castelo do rei... vazio.'], ['B', 'Vazio não. Aquelas armaduras se mexem sozinhas.', 1]]),
+      { k: 'enemy', t: 'faisca', x: 8, y: 1.4, z: 1 }, { k: 'enemy', t: 'brasa', x: 15, z: 2.5 }, { k: 'enemy', t: 'sombra', x: 11, z: -1 },
+      S(12, [['A', 'Esses quadros contam uma história...'], ['A', 'A Lua cantando. O rei com uma caixinha. A Lua chorando... e com fome.'], ['B', 'O rei roubou a canção dela!', 1]]),
+      { k: 'wall', t: 'gelo', box: B(22, 23.5, -4.5, 4.5, 7, 0) },
       { k: 'crystal', id: 'c1', x: 28, y: 1, z: -3.4 },
-      { k: 'lift', id: 'L3', box: B(34, 38, -2, 2, 0, -.4, 'madeira'), to: [0, 4, 0], when: ['c1'], dur: 1.6 },
-      { k: 'check', x: 28, z: -4.4 }, { k: 'gem', x: 26, y: 1, z: 2 }, { k: 'food', x: 32, y: .6, z: 3 },
-      { k: 'enemy', t: 'cavaleiro', x: 44, z: 0, y: 4 }, { k: 'enemy', t: 'faisca', x: 49, y: 5.6, z: 2 },
-      { k: 'crystal', id: 'c2', x: 41, y: 5, z: -4 }, { k: 'crystal', id: 'c3', x: 53, y: 5, z: 4 },
-      { k: 'sign', x: 40, z: -3.6, y: 4, text: 'Dois cristais ao mesmo tempo abrem o salão do trono.' },
-      { k: 'gate', id: 'g3', box: B(55, 56, -5, 5, 9, 4, 'portao'), when: ['c2', 'c3'], latch: true },
-      { k: 'gem', x: 47, y: 6.5, z: -3 }, { k: 'fita', n: 3, x: 50, y: 8.4, z: -4 },
-      { k: 'check', x: 57, z: -4.4, y: 4 },
+      { k: 'lift', id: 'L3', box: B(34, 38, -2, 2, 0, -.4, 'madeira'), to: [0, 7.5, 0], when: ['c1'], dur: 2 },
+      { k: 'check', x: 29, z: -4.2 }, { k: 'gem', x: 26, y: 1, z: 2 }, { k: 'food', x: 32, y: .6, z: 3 },
+      { k: 'enemy', t: 'cavaleiro', x: 43, z: 0, y: 7.5 },
+      { k: 'wall', t: 'espinhos', box: B(46.5, 47.5, -4.5, 4.5, 14.5, 7.5) },
+      { k: 'enemy', t: 'faisca', x: 50, y: 9, z: 2 },
+      { k: 'crystal', id: 'c2', x: 49, y: 8.5, z: -3.6 }, { k: 'crystal', id: 'c3', x: 54, y: 8.5, z: 3.6 },
+      { k: 'gate', id: 'g3', box: B(55, 56, -4.5, 4.5, 12, 7.5, 'portao'), when: ['c2', 'c3'], latch: true },
+      { k: 'gem', x: 41, y: 9, z: -3 }, { k: 'fita', n: 3, x: 51, y: 11, z: -4 },
+      { k: 'check', x: 57, z: -4.2, y: 7.5 },
+      S(58, [['B', 'Ela tá ali... a Lua.', 1], ['A', 'Ela não é má. Só tá com muita fome.'], ['A', 'Então vamos encher a barriga dela de estrelas!']]),
       { k: 'boss', x: 80, y: 5, z: 0 },
     ],
   },
 ];
 export const FITAS = [
-  'FITA 1 — "Dia 3. A lua sorriu de novo. Ninguém na vila lembra quando ela começou a ter rosto."',
-  'FITA 2 — "As sombras não mordem. Elas só querem ser engolidas por alguém que as leve para casa."',
-  'FITA 3 — "O rei olhou para a lua por tempo demais. Agora é a lua que olha por ele."',
+  'FITA 1 — "Dia 3. A Lua sorriu de novo. Ninguém na vila lembra quando ela começou a ter rosto."',
+  'FITA 2 — "Os pesadelos não mordem. Eles só querem ser engolidos por alguém que os leve para casa."',
+  'FITA 3 — "Ouvi o rei falando sozinho: quem dorme pode não acordar. Então ele decidiu nunca mais dormir."',
   'FITA 4 — "Se você está ouvindo isto, não durma na vila. Ela está esperando você sonhar."',
 ];
+// cenas de história (entre capítulos)
+export const SCENES = {
+  intro: [
+    ['N', 'Toda noite, a Lua cantava para o reino dormir.'],
+    ['N', 'E todo sonho sonhado no reino subia até ela, como um presente.'],
+    ['N', 'Até a noite em que a canção parou.'],
+    ['N', 'Sem música, a Lua ficou com fome. E começou a engolir os sonhos inteiros... e quem sonhava não acordou mais.'],
+    ['N', 'Só dois devoradores de pesadelo continuaram acordados: Lumi e Nox.', 1],
+    ['N', 'Só um devorador de pesadelo continuou acordado: Lumi.', 2],
+    ['A', 'Se a Lua tá comendo os sonhos... a gente come os pesadelos e vai buscar os sonhos de volta!'],
+  ],
+  1: [['N', 'Os sonhos fugiam pelas chaminés e atravessavam o bosque onde o Gigante dorme há cem anos.'], ['B', 'Se até o Gigante tá sonhando, a Lua vai ter um banquete.', 1], ['A', 'Então a gente chega antes da sobremesa.']],
+  2: [['N', 'Depois do bosque fica o Lago das Lágrimas. Ninguém sabe de quem são.'], ['A', 'Tão salgadas... alguém chorou por muito tempo.']],
+  3: [['N', 'As lágrimas eram da Lua. Ela chora desde que o rei roubou sua canção.'], ['N', 'O rei trancou a música numa caixinha, para nunca mais precisar dormir.'], ['B', 'Um rei que não dorme... e uma Lua que não para de comer.', 1], ['A', 'Vamos acabar com isso. No castelo.']],
+  end: [
+    ['L', '...'],
+    ['N', 'A Lua devolveu todos os sonhos de uma vez — e eles choveram sobre o reino como estrelas.'],
+    ['N', 'No trono vazio, sob a coroa do rei, estava a caixinha de música.'],
+    ['A', 'Vamos abrir?'], ['B', 'Vamos devolver.', 1],
+    ['N', 'Naquela noite a Lua cantou de novo. E de manhã, pela primeira vez em muito tempo, o reino acordou.'],
+    ['N', 'Mas ninguém nunca encontrou o rei.'],
+  ],
+};
 
 // ---------- utilidades ----------
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -166,7 +238,7 @@ function newPlayer(i, name, at) {
     i, name: name || `Jogador ${i + 1}`, x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, yaw: 0, r: .42, h: .86,
     hp: 6, max: 6, pw: null, mouth: null, puff: false, flaps: 0, ground: null, coyote: 0, inh: false, use: false,
     stone: false, stoneT: 0, atkT: 0, atkCd: 0, swing: 0, inv: 0, bubble: 0, fallV: 0, act: [], actSeq: 0, actDone: 0,
-    present: true, lock: 0, walk: 0,
+    present: true, lock: 0, walk: 0, puffT: 0, dig: false, glide: false, safe: null,
   };
 }
 
@@ -185,18 +257,22 @@ export function loadLevel(G, L) {
   const lv = LEVELS[L]; G.L = L; G.lv = lv; G.phase = 'play'; G.clearT = 0; G.t = 0;
   G.statics = lv.boxes.map(b => ({ ...b }));
   for (const e of lv.ents) if (e.k === 'gate') G.statics.push({ ...e.box, y0: e.box.y1, y1: e.box.y1 + 9, m: 'muro' });
-  G.obj = []; G.enemies = []; G.items = []; G.proj = []; G.sig = {}; G.boss = null; G.nextId = 1;
+  for (const e of lv.ents) if (e.k === 'wall') G.statics.push({ ...e.box, y0: e.box.y1, y1: 60, m: 'inv' });
+  // bordas invisíveis: não dá para contornar barreiras por fora do caminho
+  for (const [x0, x1, z0, z1] of lv.lane || []) G.statics.push({ x0, x1, z0: z0 - 2, z1: z0, y0: -40, y1: 60, m: 'inv' }, { x0, x1, z0: z1, z1: z1 + 2, y0: -40, y1: 60, m: 'inv' });
+  const ln = lv.lane?.[0]; if (ln) G.statics.push({ x0: ln[0] - 2, x1: ln[0], z0: -20, z1: 20, y0: -40, y1: 60, m: 'inv' });
+  G.obj = []; G.enemies = []; G.items = []; G.proj = []; G.sig = {}; G.boss = null; G.nextId = 1; G.resp = [];
   G.check = { x: lv.spawn[0][0], y: lv.spawn[0][1], z: 0 };
   for (const e of lv.ents) {
     const id = G.nextId++;
-    if (e.k === 'enemy') G.enemies.push(spawnEnemy(G, e.t, e.x, e.y ?? 0, e.z, id));
+    if (e.k === 'enemy') { const en = spawnEnemy(G, e.t, e.x, e.y ?? 0, e.z, id); if (ENEMY[e.t].pw) en.home = { t: e.t, x: e.x, y: e.y ?? 0, z: e.z }; G.enemies.push(en); }
     else if (e.k === 'gem' || e.k === 'food' || e.k === 'fita') { if (e.k === 'fita' && G.fitas.includes(e.n)) continue; G.items.push({ id, k: e.k, x: e.x, y: e.y, z: e.z, n: e.n, y0: e.y }); }
     else if (e.k === 'boss') G.boss = { x: e.x, y: e.y, z: e.z, hx: e.x, hp: G.coop ? 44 : 32, max: G.coop ? 44 : 32, st: 'sleep', stT: 0, n: 0, inv: 0, flash: 0, yaw: 0, active: false };
     else if (e.k === 'crate') { if (e.solo && G.coop) continue; G.obj.push({ id, k: 'crate', x: e.x, y: e.y, z: e.z, r: .5, h: 1, vy: 0 }); }
     else {
       const o = { id, ...e }; if (e.box) o.box = { ...e.box };
       if (o.k === 'gate') o.o = 0; if (o.k === 'lift') { o.ph = 0; o.d = [0, 0, 0]; } if (o.k === 'torch') o.lit = 0;
-      if (o.k === 'crystal') o.ch = 0; if (o.k === 'rope') o.cut = false; if (o.k === 'ice') o.hp = 1; if (o.k === 'crack') o.gone = false;
+      if (o.k === 'crystal') o.ch = 0; if (o.k === 'rope') o.cut = false; if (o.k === 'wall') o.hp = 1; if (o.k === 'water') o.fz = []; if (o.k === 'mill') o.sp = 0; if (o.k === 'story') o.done = false; if (o.k === 'crack') o.gone = false;
       if (o.k === 'bridge' || o.k === 'stairs') o.on = false; if (o.k === 'plate') o.on = false; if (o.k === 'check') o.on = false;
       G.obj.push(o);
     }
@@ -209,10 +285,17 @@ function spawnEnemy(G, t, x, y, z, id = G.nextId++) {
   return { id, t, x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.PI, hp: d.hp, r: d.r, h: d.h, fly: !!d.fly, hx: x, hy: y, hz: z, dir: -1, st: 'walk', stT: 0, cd: 1 + Math.random() * 2, hurt: 0, burn: 0, hitSwing: -1, ground: null, pulled: 0 };
 }
 function placePlayer(p, x, y, z) {
-  Object.assign(p, { x, y: y + .05, z, vx: 0, vy: 0, vz: 0, puff: false, flaps: 0, stone: false, inh: false, use: false, ground: null, bubble: 0 });
+  Object.assign(p, { x, y: y + .05, z, vx: 0, vy: 0, vz: 0, puff: false, flaps: 0, puffT: 0, stone: false, dig: false, glide: false, inh: false, use: false, ground: null, bubble: 0 });
 }
 
 // ---------- colisão ----------
+const CELL = 1.5;
+function cellBox(o, c) { return [o.box.x0 + Math.floor(c / 100) * CELL, o.box.z0 + (c % 100) * CELL]; }
+function freezeAt(G, o, x, z) {
+  if (x < o.box.x0 || x >= o.box.x1 || z < o.box.z0 || z >= o.box.z1) return false;
+  const c = Math.floor((x - o.box.x0) / CELL) * 100 + Math.floor((z - o.box.z0) / CELL);
+  if (o.fz.includes(c)) return false; o.fz.push(c); emit(G, { k: 'fx', fx: 'freeze', x, z, y: o.box.y1 }); return true;
+}
 export function solids(G) {
   const out = G.statics.slice();
   for (const o of G.obj) {
@@ -220,7 +303,8 @@ export function solids(G) {
     else if (o.k === 'lift') out.push(o.cur);
     else if ((o.k === 'bridge' || o.k === 'stairs') && o.on) out.push({ ...o.box, obj: o });
     else if (o.k === 'crack' && !o.gone) out.push({ ...o.box, obj: o });
-    else if (o.k === 'ice' && o.hp > 0) out.push({ ...o.box, obj: o });
+    else if (o.k === 'wall' && o.hp > 0) out.push({ ...o.box, obj: o, root: o.t === 'raiz' });
+    else if (o.k === 'water') for (const c of o.fz) { const [x0, z0] = cellBox(o, c); out.push({ x0, x1: x0 + CELL, z0, z1: z0 + CELL, y0: o.box.y1 - .6, y1: o.box.y1, obj: o, ice: 1 }); }
     else if (o.k === 'crate') out.push({ x0: o.x - o.r, x1: o.x + o.r, z0: o.z - o.r, z1: o.z + o.r, y0: o.y, y1: o.y + o.h, crate: o });
   }
   return out;
@@ -232,7 +316,7 @@ function moveActor(G, a, dx, dy, dz, list, pusher = false) {
     if (!d) return;
     a[k] += d;
     for (const s of list) {
-      if (s.crate === a || !overlaps(a, s)) continue;
+      if (s.crate === a || (a.dig && s.root) || !overlaps(a, s)) continue;
       if (grounded && a.k !== 'crate' && s.y1 - a.y > 0 && s.y1 - a.y <= .42 && !s.crate) { a.y = s.y1; continue; }
       if (s.crate && pusher && grounded) {
         const c = s.crate, lo = k === 'x' ? 'x0' : 'z0', hi = k === 'x' ? 'x1' : 'z1';
@@ -248,7 +332,7 @@ function moveActor(G, a, dx, dy, dz, list, pusher = false) {
   axis('x', dx); axis('z', dz);
   a.y += dy;
   for (const s of list) {
-    if (s.crate === a || !overlaps(a, s)) continue;
+    if (s.crate === a || (a.dig && s.root) || !overlaps(a, s)) continue;
     if (dy <= 0) { a.y = s.y1; res.ground = s; } else { a.y = s.y0 - a.h; res.ceil = true; }
   }
   return res;
@@ -286,17 +370,23 @@ export function stepPlayer(G, p, inp = {}, dt) {
   p.use = false;
   if (inp.actP && p.puff) { p.puff = false; act(p, 'air'); }
   else if (inp.actP && p.mouth) { p.mouth = null; act(p, 'spit'); }
-  else if (p.pw === 'fogo') p.use = !!inp.act && !p.puff;
+  else if (p.pw === 'fogo' || p.pw === 'gelo') p.use = !!inp.act && !p.puff;
+  else if (p.pw === 'folha') { if (inp.actP && p.atkCd <= 0) { p.atkCd = .45; p.atkT = .3; p.swing++; act(p, 'gust'); } }
+  else if (p.pw === 'terra') {
+    if (inp.actP && !p.dig && p.ground && !p.puff) { p.dig = true; act(p, 'fx', { fx: 'dig' }); }
+    else if (inp.actP && p.dig && !solids(G).some(s => s.root && overlaps({ x: p.x, y: p.y, z: p.z, r: p.r, h: p.h }, s))) { p.dig = false; p.vy = 7; p.ground = null; act(p, 'pop', { x: r2(p.x), y: r2(p.y), z: r2(p.z) }); }
+  }
   else if (p.pw === 'pedra') {
     if (inp.actP && !p.stone) { p.stone = true; p.stoneT = 0; p.puff = false; }
     else if (inp.actP && p.stone && p.stoneT > .35) p.stone = false;
   } else if (p.pw === 'espada') { if (inp.actP && p.atkCd <= 0) { p.atkT = .28; p.atkCd = .36; p.swing++; } }
   else if (p.pw === 'faisca') { if (inp.actP && p.atkCd <= 0) { p.atkT = .5; p.atkCd = .95; p.swing++; } }
   p.inh = !p.pw && !p.mouth && !p.puff && !!inp.act && !busy;
-  if (inp.dropP && p.pw) { act(p, 'drop', { pw: p.pw }); p.pw = null; p.stone = false; }
+  if (inp.dropP && p.pw && !p.dig) { act(p, 'drop', { pw: p.pw }); p.pw = null; p.stone = false; }
+  p.glide = p.pw === 'folha' && !!inp.act && !p.ground && !p.puff && p.vy < 0;
   if (p.stone) p.stoneT += dt;
   // andar
-  const sp = SPEED * (p.inh ? .35 : p.use ? .55 : p.mouth ? .85 : 1);
+  const sp = SPEED * (p.inh ? .35 : p.use ? .55 : p.puff ? .55 : p.glide ? 1.1 : p.dig ? .85 : p.mouth ? .85 : 1);
   if (p.stone) { p.vx *= Math.pow(.02, dt); p.vz *= Math.pow(.02, dt); }
   else {
     const acc = (p.ground ? 34 : 16) * dt;
@@ -305,12 +395,14 @@ export function stepPlayer(G, p, inp = {}, dt) {
   }
   // pular / flutuar
   p.coyote = p.ground ? .1 : Math.max(0, p.coyote - dt);
-  if (inp.jumpP && !p.stone && !busy) {
+  if (inp.jumpP && !p.stone && !p.dig && !busy) {
     if (p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.ground = null; act(p, 'fx', { fx: 'jump' }); }
-    else if (!p.mouth && !p.inh && p.flaps < MAX_FLAPS) { p.puff = true; p.flaps++; p.vy = FLAP; act(p, 'fx', { fx: 'flap' }); }
+    else if (!p.mouth && !p.inh && p.flaps < MAX_FLAPS && p.puffT < PUFF_MAX) { p.puff = true; p.flaps++; p.vy = FLAP; act(p, 'fx', { fx: 'flap' }); }
   }
   if (!inp.jump && p.vy > 3 && !p.puff) p.vy -= GRAV * dt * 1.2; // pulo curto
+  if (p.puff) { p.puffT += dt; if (p.puffT > PUFF_MAX) { p.puff = false; act(p, 'air'); } }
   if (p.puff) p.vy = Math.max(p.vy - 13 * dt, -2.4);
+  else if (p.glide) p.vy = Math.max(p.vy - 8 * dt, -1.1);
   else p.vy = Math.max(p.vy - GRAV * dt - (p.stone ? 34 * dt : 0), p.stone ? -26 : -20);
   const fallV = p.vy;
   const res = moveActor(G, p, p.vx * dt, p.vy * dt, p.vz * dt, list, true);
@@ -318,10 +410,18 @@ export function stepPlayer(G, p, inp = {}, dt) {
   if (res.ground) {
     if (!p.ground && p.stone && fallV < -9) act(p, 'slam', { x: r2(p.x), y: r2(p.y), z: r2(p.z), on: res.ground.obj?.id || 0 });
     else if (!p.ground && fallV < -6) act(p, 'fx', { fx: 'land' });
-    p.ground = res.ground; p.vy = 0; p.flaps = 0; p.puff = false;
+    p.ground = res.ground; p.vy = 0; p.flaps = 0; p.puff = false; p.puffT = 0;
+    if (!res.ground.crate && !res.ground.obj?.k?.match(/lift|crack/)) p.safe = { x: r2(p.x), y: r2(p.y), z: r2(p.z) };
   } else p.ground = null;
+  // água: cair no lago machuca e volta para o último chão seguro
+  for (const o of G.obj) if (o.k === 'water' && p.x > o.box.x0 && p.x < o.box.x1 && p.z > o.box.z0 && p.z < o.box.z1 && p.y < o.box.y1 - .25) {
+    p.hp -= 1; act(p, 'fx', { fx: 'splash' });
+    if (p.hp <= 0) die(G, p); else { const s = p.safe || G.check; placePlayer(p, s.x, s.y + .3, s.z); p.inv = 1.4; }
+    break;
+  }
   if (res.ground?.obj?.k === 'crack' && p.stone && fallV < -9) { /* quebra pelo anfitrião */ }
   if (p.ground && ml > .15 && !p.stone) p.walk += dt * 9;
+  if (p.pw !== 'terra') p.dig = false;
   if (p.y < FALL_Y) {
     p.hp -= 1; act(p, 'fx', { fx: 'fall' });
     if (p.hp <= 0) die(G, p); else { placePlayer(p, G.check.x, G.check.y + .4, G.check.z + (p.i ? 1.2 : -1.2)); p.inv = 1.5; }
@@ -329,7 +429,7 @@ export function stepPlayer(G, p, inp = {}, dt) {
 }
 function act(p, k, extra = {}) { p.act.push({ id: ++p.actSeq, k, ...extra }); if (p.act.length > 40) p.act.splice(0, p.act.length - 40); }
 function die(G, p) {
-  p.hp = 0; p.pw = null; p.mouth = null; p.stone = false;
+  p.hp = 0; p.pw = null; p.mouth = null; p.stone = false; p.dig = false;
   p.bubble = G.coop ? 4 : 1.6;
   act(p, 'fx', { fx: 'down' });
 }
@@ -338,7 +438,7 @@ function die(G, p) {
 export function applyEvent(G, p, e) {
   if (!p) return;
   if (e.k === 'hurt') {
-    if (p.inv > 0 || p.stone || p.bubble > 0) return;
+    if (p.inv > 0 || p.stone || p.dig || p.bubble > 0) return;
     p.hp -= e.d || 1; p.inv = 1.3; p.puff = false; p.inh = false; p.mouth = null;
     p.vx = (e.dx || 0) * 7; p.vz = (e.dz || 0) * 7; p.vy = 6; p.ground = null;
     if (p.hp <= 0) die(G, p);
@@ -384,6 +484,8 @@ export function stepWorld(G, dt) {
       p.actDone = a.id;
       const fx = Math.cos(p.yaw), fz = Math.sin(p.yaw);
       if (a.k === 'spit') { G.proj.push({ id: G.nextId++, k: 'star', o: p.i, x: p.x + fx * .6, y: p.y + .45, z: p.z + fz * .6, vx: fx * 14, vy: 0, vz: fz * 14, life: 1.1, dmg: 4 }); emit(G, { k: 'fx', fx: 'spit', x: p.x, z: p.z }); }
+      else if (a.k === 'gust') { for (const s of [-.35, 0, .35]) { const c = Math.cos(p.yaw + s), d = Math.sin(p.yaw + s); G.proj.push({ id: G.nextId++, k: 'leaf', o: p.i, x: p.x + c * .5, y: p.y + .45, z: p.z + d * .5, vx: c * 11, vy: 0, vz: d * 11, life: .42, dmg: 1 }); } emit(G, { k: 'fx', fx: 'gust', x: p.x, z: p.z, who: p.i }); }
+      else if (a.k === 'pop') { emit(G, { k: 'fx', fx: 'pop', x: a.x, z: a.z, y: a.y }); for (const e of G.enemies) if (Math.hypot(e.x - a.x, e.z - a.z) < 1.6 && Math.abs(e.y - a.y) < 1.4) hitEnemy(G, e, 2, p); }
       else if (a.k === 'air') G.proj.push({ id: G.nextId++, k: 'air', o: p.i, x: p.x + fx * .5, y: p.y + .45, z: p.z + fz * .5, vx: fx * 9, vy: 0, vz: fz * 9, life: .3, dmg: 1 });
       else if (a.k === 'drop') { G.items.push({ id: G.nextId++, k: 'pstar', pw: a.pw, x: p.x, y: p.y + .6, z: p.z, vy: 5, vx: -Math.cos(p.yaw) * 2, vz: -Math.sin(p.yaw) * 2, life: 9, from: p.i, grab: .8 }); emit(G, { k: 'fx', fx: 'drop', x: p.x, z: p.z }); }
       else if (a.k === 'slam') {
@@ -403,6 +505,7 @@ export function stepWorld(G, dt) {
     }
     if (o.k === 'torch') { if (!o.keep) o.lit = Math.max(0, o.lit - dt); }
     if (o.k === 'crystal') o.ch = Math.max(0, o.ch - dt);
+    if (o.k === 'mill') o.sp = Math.max(0, o.sp - dt);
   }
   for (const o of G.obj) {
     const key = o.id;
@@ -410,6 +513,7 @@ export function stepWorld(G, dt) {
     else if (o.k === 'torch') G.sig[key] = o.lit > 0;
     else if (o.k === 'crystal') G.sig[key] = o.ch > 0;
     else if (o.k === 'rope') G.sig[key] = o.cut;
+    else if (o.k === 'mill') G.sig[key] = o.sp > 0;
   }
   const opened = new Set(G.obj.filter(o => (o.k === 'gate' || o.k === 'bridge') && cond(G, o) && !o.wasOpen).map(o => o.id));
   stepKin(G, dt);
@@ -435,7 +539,7 @@ export function stepWorld(G, dt) {
     // sugar
     if (p.inh && !p.mouth && !p.pw && G.t > p.lock) {
       for (const e of G.enemies) {
-        if (e.dead || !inCone(e.x, e.y + .3, e.z, 4.2, .7)) continue;
+        if (e.dead || e.st === 'under' || !inCone(e.x, e.y + .3, e.z, 4.2, .7)) continue;
         e.pulled = .15; const dx = p.x + fx * .3 - e.x, dz = p.z + fz * .3 - e.z, d = Math.hypot(dx, dz) || 1;
         const pull = (8 - d) * dt; e.x += dx / d * pull; e.z += dz / d * pull; e.y += (p.y - e.y) * Math.min(1, dt * 4);
         if (d < .85) {
@@ -452,19 +556,29 @@ export function stepWorld(G, dt) {
       }
     }
     // fogo
-    if (p.use && p.pw === 'fogo') {
-      for (const e of G.enemies) if (!e.dead && inCone(e.x, e.y + .3, e.z, 2.9, .6)) { e.burn -= dt; if (e.burn <= 0) { e.burn = .25; hitEnemy(G, e, 1, p); } }
+    const wallHit = (types, amount, reach = 1.4, fxName = 'melt') => {
       for (const o of G.obj) {
-        if (o.k === 'torch' && inCone(o.x, o.y + 1.2, o.z, 3, .8)) { if (o.lit <= 0) emit(G, { k: 'fx', fx: 'torch', x: o.x, z: o.z }); o.lit = o.keep ? 1e6 : 9; }
-        if (o.k === 'ice' && o.hp > 0) { const cx = clamp(p.x + fx * 1.4, o.box.x0, o.box.x1), cz = clamp(p.z + fz * 1.4, o.box.z0, o.box.z1); if (Math.hypot(cx - (p.x + fx * 1.4), cz - (p.z + fz * 1.4)) < 1.4) { o.hp -= dt * .8; if (o.hp <= 0) emit(G, { k: 'fx', fx: 'melt', x: cx, z: cz }); } }
+        if (o.k !== 'wall' || o.hp <= 0 || !types.includes(o.t)) continue;
+        const tx = p.x + fx * reach, tz = p.z + fz * reach, cx = clamp(tx, o.box.x0, o.box.x1), cz = clamp(tz, o.box.z0, o.box.z1);
+        if (Math.hypot(cx - tx, cz - tz) < 1.4 && p.y + .5 > o.box.y0 && p.y < o.box.y1) { o.hp -= amount; emit(G, { k: 'fx', fx: 'chip', x: cx, z: cz, y: p.y + .5, v: o.t }); if (o.hp <= 0) emit(G, { k: 'fx', fx: fxName, x: cx, z: cz, v: o.t }); }
       }
+    };
+    if (p.use && (p.pw === 'fogo' || p.pw === 'gelo')) {
+      const ice = p.pw === 'gelo';
+      for (const e of G.enemies) if (!e.dead && inCone(e.x, e.y + .3, e.z, 2.9, .6)) { e.burn -= dt; if (e.burn <= 0) { e.burn = .25; hitEnemy(G, e, 1, p); } }
+      if (!ice) for (const o of G.obj) if (o.k === 'torch' && inCone(o.x, o.y + 1.2, o.z, 3, .8)) { if (o.lit <= 0) emit(G, { k: 'fx', fx: 'torch', x: o.x, z: o.z }); o.lit = o.keep ? 1e6 : 9; }
+      if (G.t % .2 < dt) wallHit(ice ? ['chama'] : ['teia', 'gelo'], ice ? .18 : .2, 1.4, ice ? 'steam' : 'melt');
+      if (ice) for (const o of G.obj) if (o.k === 'water') for (const d of [.9, 1.9, 2.7]) for (const s of [-.6, 0, .6]) freezeAt(G, o, p.x + fx * d - fz * s, p.z + fz * d + fx * s);
       bossHit(G, p, inCone, 2.9, .6, 'burn', 1);
     }
+    // muralha de fogo queima quem encosta
+    for (const o of G.obj) if (o.k === 'wall' && o.t === 'chama' && o.hp > 0 && p.inv <= 0 && !p.stone && !p.dig && G.t > p.lock && p.x + p.r > o.box.x0 - .3 && p.x - p.r < o.box.x1 + .3 && p.z > o.box.z0 && p.z < o.box.z1 && p.y < o.box.y1) hurt(G, p, o.box.x0 - 1, p.z, 1);
     // espada / faísca
     if (p.atkT > 0 && (p.pw === 'espada' || p.pw === 'faisca')) {
       const spark = p.pw === 'faisca', air = !p.ground;
       const reach = spark ? 2.7 : 2, half = spark || air ? Math.PI : .95;
       for (const e of G.enemies) if (!e.dead && e.hitSwing !== p.i * 1e6 + p.swing && inCone(e.x, e.y + .3, e.z, reach, half)) { e.hitSwing = p.i * 1e6 + p.swing; hitEnemy(G, e, spark ? 2 : 2, p); }
+      if (!spark && p.swingWall !== p.swing) { p.swingWall = p.swing; wallHit(['espinhos'], .34, 1.2, 'cutwall'); }
       for (const o of G.obj) {
         if (o.k === 'rope' && !o.cut && !spark && inCone(o.x, o.y, o.z, reach + .3, half)) { o.cut = true; emit(G, { k: 'fx', fx: 'cut', x: o.x, z: o.z }); }
         if (o.k === 'crystal' && spark && inCone(o.x, o.y, o.z, reach + .4, Math.PI)) { if (o.ch <= 0) emit(G, { k: 'fx', fx: 'charge', x: o.x, z: o.z }); o.ch = 9; }
@@ -474,9 +588,10 @@ export function stepWorld(G, dt) {
     // pedra amassa
     if (p.stone) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < e.r + p.r + .1 && Math.abs(e.y - p.y) < 1) hitEnemy(G, e, 3, p);
     // encostar em inimigo
-    if (p.inv <= 0 && !p.stone && G.t > p.lock) {
+    if (p.dig) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < e.r + p.r && Math.abs(e.y - p.y) < 1) { e.vx = (e.x - p.x) * 6; e.vz = (e.z - p.z) * 6; e.hurt = Math.max(e.hurt, .2); }
+    if (p.inv <= 0 && !p.stone && !p.dig && G.t > p.lock) {
       for (const e of G.enemies) {
-        if (e.dead || e.pulled > 0) continue;
+        if (e.dead || e.pulled > 0 || e.st === 'under') continue;
         if (Math.hypot(e.x - p.x, e.z - p.z) < e.r + p.r - .05 && p.y < e.y + e.h && p.y + p.h > e.y) { hurt(G, p, e.x, e.z, 1); break; }
       }
     }
@@ -490,6 +605,8 @@ export function stepWorld(G, dt) {
       else if (it.k === 'fita') { it.taken = true; if (!G.fitas.includes(it.n)) G.fitas.push(it.n); emit(G, { k: 'fita', n: it.n, who: p.i }); }
       else if (it.k === 'pstar' && !p.pw && !p.mouth && it.grab <= 0 && G.t > p.lock) { it.taken = true; emit(G, { k: 'power', to: p.i, v: it.pw }); emit(G, { k: 'fx', fx: 'copy', x: p.x, z: p.z, who: p.i, v: it.pw }); }
     }
+    // falas da história
+    for (const o of G.obj) if (o.k === 'story' && !o.done && p.x > o.x && Math.abs(p.y - (o.y || 0)) < 4) { o.done = true; emit(G, { k: 'story', id: o.id }); }
     // marcos de volta
     for (const o of G.obj) if (o.k === 'check' && !o.on && Math.abs(p.x - o.x) < 2.2 && Math.abs(p.y - (o.y || 0)) < 3) {
       o.on = true; G.check = { x: o.x, y: (o.y || 0), z: 0 }; emit(G, { k: 'fx', fx: 'check', x: o.x, z: o.z });
@@ -505,14 +622,22 @@ export function stepWorld(G, dt) {
   G.items = G.items.filter(it => !(it.k === 'pstar' && it.taken));
   stepProj(G, dt, list, P);
   stepBoss(G, dt, P);
+  for (const e of G.enemies) if (e.dead && e.home) G.resp.push({ ...e.home, at: G.t + 4 });
   G.enemies = G.enemies.filter(e => !e.dead);
+  // inimigos de poder voltam depois de um tempo (o poder deles é necessário para passar)
+  for (let n = G.resp.length - 1; n >= 0; n--) {
+    const r = G.resp[n]; if (G.t < r.at || G.phase === 'clear') continue;
+    if (P.some(p => Math.hypot(p.x - r.x, p.z - r.z) < 3 && Math.abs(p.y - r.y) < 3)) { r.at = G.t + 1; continue; }
+    const en = spawnEnemy(G, r.t, r.x, r.y, r.z); en.home = { t: r.t, x: r.x, y: r.y, z: r.z }; G.enemies.push(en); G.resp.splice(n, 1);
+    emit(G, { k: 'fx', fx: 'respawn', x: r.x, y: r.y, z: r.z });
+  }
   // fim da fase
   if (G.phase === 'play') {
     const goal = G.lv.ents.find(e => e.k === 'goal');
     if (goal) {
       const alive = P.filter(p => p.bubble <= 0);
       const at = alive.filter(p => Math.hypot(p.x - goal.x, p.z - goal.z) < 2.3 && p.y > (goal.y || 0) - 1);
-      if (at.length && at.length === alive.length) { G.phase = 'clear'; G.clearT = 3; emit(G, { k: 'fx', fx: 'clear' }); say(G, 'Fase completa!'); }
+      if (at.length && at.length === alive.length) { G.phase = 'clear'; G.clearT = 3; emit(G, { k: 'fx', fx: 'clear' }); say(G, 'Capítulo completo!'); }
       G.waiting = at.length > 0 && at.length < alive.length;
     }
   } else if (G.phase === 'clear') {
@@ -558,6 +683,13 @@ function stepEnemy(G, e, dt, list, P) {
     }
   } else if (e.fly) {
     e.ph = (e.ph || Math.random() * 6) + dt;
+    if (e.t === 'broto') {
+      // folha caindo: balança de um lado para o outro e às vezes joga folhas
+      e.x = e.hx + Math.sin(e.ph * .9) * 2.2; e.z = e.hz + Math.sin(e.ph * .5) * 1.2; e.y = e.hy + Math.abs(Math.sin(e.ph * 1.8)) * .6;
+      e.yaw = Math.cos(e.ph * .9) > 0 ? 0 : Math.PI;
+      if (near && nd < 7 && e.cd <= 0) { const dx = near.x - e.x, dz = near.z - e.z, l = Math.hypot(dx, dz) || 1; e.cd = 3; G.proj.push({ id: G.nextId++, k: 'leafe', o: -1, x: e.x, y: e.y + .3, z: e.z, vx: dx / l * 5, vy: 0, vz: dz / l * 5, life: 1.6, dmg: 1 }); }
+      return;
+    }
     if (e.t === 'morcego') {
       e.x = e.hx + Math.sin(e.ph * .8) * 3; e.z = e.hz + Math.sin(e.ph * 1.6) * 1.6; e.y = e.hy + Math.sin(e.ph * 2.4) * .5;
       e.yaw = Math.cos(e.ph * .8) > 0 ? 0 : Math.PI;
@@ -577,10 +709,19 @@ function stepEnemy(G, e, dt, list, P) {
     return;
   } else {
     // anda de um lado para o outro e vira na beirada
-    if (e.t === 'brasa' && near && nd < 7.5 && e.cd <= 0 && Math.abs(near.y - e.y) < 2) {
+    if ((e.t === 'brasa' || e.t === 'geada') && near && nd < 7.5 && e.cd <= 0 && Math.abs(near.y - e.y) < 2) {
       const dx = near.x - e.x, dz = near.z - e.z, l = Math.hypot(dx, dz) || 1; e.yaw = Math.atan2(dz, dx); e.cd = 3.2;
-      G.proj.push({ id: G.nextId++, k: 'fire', o: -1, x: e.x + dx / l * .5, y: e.y + .4, z: e.z + dz / l * .5, vx: dx / l * 6, vy: 0, vz: dz / l * 6, life: 1.6, dmg: 1 });
-      emit(G, { k: 'fx', fx: 'fireball', x: e.x, z: e.z });
+      const k = e.t === 'brasa' ? 'fire' : 'shard';
+      G.proj.push({ id: G.nextId++, k, o: -1, x: e.x + dx / l * .5, y: e.y + .4, z: e.z + dz / l * .5, vx: dx / l * 6, vy: 0, vz: dz / l * 6, life: 1.6, dmg: 1 });
+      emit(G, { k: 'fx', fx: k === 'fire' ? 'fireball' : 'shardshot', x: e.x, z: e.z });
+    }
+    if (e.t === 'toupeira') {
+      if (e.st === 'under') {
+        if (near && nd < 8) { const dx = near.x - e.x, dz = near.z - e.z, l = Math.hypot(dx, dz) || 1; if (l > .6) { e.x += dx / l * 2.2 * dt; e.z += dz / l * 2.2 * dt; } }
+        if (e.stT <= 0) { e.st = 'walk'; e.cd = 2.4; emit(G, { k: 'fx', fx: 'pop', x: e.x, z: e.z, y: e.y }); for (const p of P) if (p.bubble <= 0 && p.inv <= 0 && !p.stone && G.t > p.lock && Math.hypot(p.x - e.x, p.z - e.z) < 1.2 && Math.abs(p.y - e.y) < 1) hurt(G, p, e.x, e.z, 1); }
+        e.vy = 0; return;
+      }
+      if (near && nd < 7 && e.cd <= 0) { e.st = 'under'; e.stT = 1.6; emit(G, { k: 'fx', fx: 'dig', x: e.x, z: e.z, y: e.y }); return; }
     }
     const ax = e.x + e.dir * (e.r + .25);
     if (Math.abs(e.x - e.hx) > 2.6 && Math.sign(e.x - e.hx) === e.dir) e.dir *= -1;
@@ -599,7 +740,13 @@ function stepProj(G, dt, list, P) {
     j.life -= dt; j.x += j.vx * dt; j.y += j.vy * dt; j.z += j.vz * dt;
     if (j.k === 'tear') { j.vy -= 18 * dt; }
     const box = { x: j.x, y: j.y - .2, z: j.z, r: .2, h: .4 };
-    if (j.k !== 'ring' && list.some(s => !s.crate && overlaps(box, s))) { j.life = 0; if (j.k === 'tear') emit(G, { k: 'fx', fx: 'boom', x: j.x, z: j.z }); }
+    if (j.k === 'leaf') {
+      for (const o of G.obj) {
+        if (o.k === 'mill' && Math.hypot(o.x - j.x, o.z - j.z) < 1.3) { if (o.sp <= 0) emit(G, { k: 'fx', fx: 'mill', x: o.x, z: o.z }); o.sp = o.keep ? 1e6 : 9; j.life = 0; }
+        if (o.k === 'wall' && o.t === 'nevoa' && o.hp > 0 && overlaps({ ...box, r: .5 }, o.box)) { o.hp -= .12; j.life = 0; emit(G, { k: 'fx', fx: 'chip', x: j.x, z: j.z, y: j.y, v: 'nevoa' }); if (o.hp <= 0) emit(G, { k: 'fx', fx: 'clearfog', x: j.x, z: j.z }); }
+      }
+    }
+    if (j.k !== 'ring' && list.some(s => !s.crate && !s.ice && overlaps(box, s))) { j.life = 0; if (j.k === 'tear') emit(G, { k: 'fx', fx: 'boom', x: j.x, z: j.z }); }
     if (j.o >= 0) {
       for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - j.x, e.z - j.z) < e.r + .45 && j.y > e.y - .3 && j.y < e.y + e.h + .3) { hitEnemy(G, e, j.dmg, { x: j.x - j.vx, z: j.z - j.vz }); j.life = 0; break; }
       for (const o of G.obj) {
@@ -623,7 +770,7 @@ function stepProj(G, dt, list, P) {
   G.proj = G.proj.filter(j => j.life > 0);
 }
 
-// ---------- chefe: Rei Lua Torta ----------
+// ---------- chefe: a Lua Faminta ----------
 function bossHit(G, p, inCone, reach, half, kind, dmg) {
   const b = G.boss; if (!b || !b.active || b.st === 'dead') return;
   const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) - 2.2, py = p.y + .4;
@@ -636,13 +783,13 @@ function damageBoss(G, dmg) {
   const b = G.boss; if (b.inv > 0 || b.st === 'dead') return;
   b.hp = Math.max(0, b.hp - dmg * (b.st === 'tired' ? 2 : 1)); b.flash = .25; b.inv = .12;
   emit(G, { k: 'fx', fx: 'bosshit', x: b.x, z: b.z });
-  if (b.hp <= 0) { b.st = 'dead'; b.stT = 3.5; G.phase = 'bossdead'; G.clearT = 3.6; say(G, 'O Rei Lua Torta caiu!'); emit(G, { k: 'fx', fx: 'bossdie', x: b.x, z: b.z }); G.proj = []; G.enemies = []; }
+  if (b.hp <= 0) { b.st = 'dead'; b.stT = 3.5; G.phase = 'bossdead'; G.clearT = 3.6; say(G, 'A Lua parou de ter fome...'); emit(G, { k: 'fx', fx: 'bossdie', x: b.x, z: b.z }); G.proj = []; G.enemies = []; }
 }
 function stepBoss(G, dt, P) {
   const b = G.boss; if (!b) return;
   b.flash = Math.max(0, b.flash - dt); b.inv = Math.max(0, b.inv - dt); b.stT -= dt;
   if (!b.active) {
-    if (P.some(p => p.x > 61 && p.bubble <= 0)) { b.active = true; b.st = 'intro'; b.stT = 2.4; G.phase = 'boss'; say(G, 'O Rei Lua Torta acordou!'); emit(G, { k: 'fx', fx: 'boss' }); }
+    if (P.some(p => p.x > 61 && p.bubble <= 0)) { b.active = true; b.st = 'intro'; b.stT = 2.4; G.phase = 'boss'; say(G, 'A Lua Faminta acordou!'); emit(G, { k: 'fx', fx: 'boss' }); }
     return;
   }
   if (b.st === 'dead') { b.y -= dt * 1.2; b.yaw += dt * 2; return; }
@@ -663,7 +810,7 @@ function stepBoss(G, dt, P) {
     if (b.st === 'spawn') {
       const n = angry ? 3 : 2;
       for (let k = 0; k < n; k++) { const e = spawnEnemy(G, k === 2 ? 'brasa' : 'sombra', b.x + (k - 1) * 1.6, 3, b.z + 1.5); e.hx = e.x; G.enemies.push(e); }
-      emit(G, { k: 'fx', fx: 'spawn', x: b.x, z: b.z }); say(G, 'Engula as sombras e cuspa estrelas no rei!'); b.stT = 3;
+      emit(G, { k: 'fx', fx: 'spawn', x: b.x, z: b.z }); say(G, 'Engula os pesadelos e cuspa estrelas na Lua!'); b.stT = 3;
     } else if (b.st === 'ring') {
       G.proj.push({ id: G.nextId++, k: 'ring', o: -1, x: b.x, y: 0, z: b.z, vx: 0, vy: 0, vz: 0, life: 9, rad: 1, sp: angry ? 8 : 6.5, dmg: 1 });
       if (angry) setTimeoutRing(G, b);
@@ -680,8 +827,8 @@ function stepBoss(G, dt, P) {
 function setTimeoutRing(G, b) { G.proj.push({ id: G.nextId++, k: 'ring', o: -1, x: b.x, y: 0, z: b.z, vx: 0, vy: 0, vz: 0, life: 9, rad: -3, sp: 8, dmg: 1 }); }
 
 // ---------- rede: retrato do mundo ----------
-const DYN = { gate: ['o', 'latched'], lift: ['ph'], torch: ['lit'], crystal: ['ch'], rope: ['cut'], crack: ['gone'], ice: ['hp'], crate: ['x', 'y', 'z'], plate: ['on'], bridge: ['on', 'latched'], stairs: ['on'], check: ['on'] };
-const FLAGS = ['puff', 'inh', 'use', 'stone'];
+const DYN = { gate: ['o', 'latched'], lift: ['ph'], torch: ['lit'], crystal: ['ch'], rope: ['cut'], crack: ['gone'], wall: ['hp'], water: ['fz'], mill: ['sp'], story: ['done'], crate: ['x', 'y', 'z'], plate: ['on'], bridge: ['on', 'latched'], stairs: ['on'], check: ['on'] };
+const FLAGS = ['puff', 'inh', 'use', 'stone', 'dig', 'glide'];
 export function packPlayer(p) {
   let f = 0; FLAGS.forEach((k, n) => { if (p[k]) f |= 1 << n; });
   return [r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), p.hp, p.pw || '', p.mouth || '', f, r2(p.bubble), r2(p.atkT), p.swing, r2(p.inv), r2(p.vy), r2(p.walk % 100), p.ground ? 1 : 0];

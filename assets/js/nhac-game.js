@@ -1,13 +1,14 @@
-// Nhac! — O Reino da Lua Torta: menu, controles, som, HUD e dupla online.
+// Lumi & Nox: A Fome da Lua (id interno nhac): menu, história, controles, som, HUD e dupla online.
 // Online usa as salas raceRooms/{código} (regras já publicadas) com kind:'coop', game:'nhac':
 // o anfitrião simula o mundo e grava o retrato em "w"; o convidado manda o próprio jogador em state/{uid}.
-import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS } from './nhac-engine.js?v=20261209-01';
-import { createNhacRenderer } from './nhac-render.js?v=20261209-01';
+import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS, SCENES } from './nhac-engine.js?v=20261210-01';
+import { createNhacRenderer } from './nhac-render.js?v=20261210-01';
 import { friendInviteList } from './friend-invite-ui.js?v=20261209-01';
 
 const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const SAVE_KEY = 'nhac-save-v1';
+const SAVE_KEY = 'nhac-save-v2';
+const WHO = { A: { n: 'Lumi', c: '#c9a8ff', v: 1.25 }, B: { n: 'Nox', c: '#7fe8d2', v: .85 }, N: { n: '', c: '#e8dcc0', v: .62 }, L: { n: 'A Lua', c: '#ffe39a', v: .42 } };
 const STEP = 1 / 60;
 
 function el(tag, attrs = {}, ...kids) {
@@ -64,7 +65,46 @@ function createAudio() {
     ring: () => tone(90, .6, 'sawtooth', .16, .5), tears: () => [880, 740, 660].forEach((f, k) => tone(f, .3, 'sine', .08, .7, k * .1)), spawn: () => noise(.6, .14, 300, 1, 0, 2.5),
     tired: () => [600, 500, 400].forEach((f, k) => tone(f, .3, 'sine', .1, .8, k * .15)), boom: () => noise(.3, .25, 500, .7, 0, .4), win: () => [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, k) => tone(f, .3, 'triangle', .14, 1, k * .14)),
     fita: () => { noise(.4, .12, 1500, .4); tone(110, .5, 'sawtooth', .06, 1.02); },
+    freeze: () => { tone(1800 + Math.random() * 600, .08, 'sine', .05, 1.4); noise(.06, .05, 6000, 2); },
+    chip: () => noise(.05, .06, 2200, 2), steam: () => { noise(1.2, .22, 3000, .5, 0, .2); tone(220, .4, 'sine', .06, .5); },
+    melt: () => { noise(.6, .14, 3000, 1, 0, .3); [880, 660, 440].forEach((f, k) => tone(f, .2, 'sine', .05, .8, k * .08)); },
+    cutwall: () => { noise(.35, .25, 2600, 1.5, 0, .4); tone(160, .2, 'square', .08, .5); }, clearfog: () => { noise(1, .18, 600, .6, 0, 4); [523, 784, 1046].forEach((f, k) => tone(f, .3, 'sine', .07, 1, k * .1)); },
+    gust: () => noise(.3, .16, 900, .8, 0, 3), dig: () => { noise(.25, .2, 220, .8); tone(90, .2, 'sine', .14, .6); }, pop: () => { tone(160, .14, 'sine', .2, 3); noise(.15, .16, 400, 1); },
+    splash: () => { noise(.45, .25, 1200, .6, 0, .3); tone(300, .2, 'sine', .1, .4); }, respawn: () => [392, 523].forEach((f, k) => tone(f, .14, 'sine', .06, 1, k * .07)),
+    mill: () => [659, 784, 988].forEach((f, k) => tone(f, .14, 'triangle', .08, 1, k * .06)), shardshot: () => tone(2200, .12, 'sine', .06, .5),
   };
+  // voz "fofa": balbucio por sílaba, cada personagem num tom (sem palavras de verdade)
+  function babble(who, ch) {
+    if (!ac || !on || !/[a-zà-ú]/i.test(ch)) return;
+    const W = WHO[who] || WHO.N, t = ac.currentTime, vow = 'aeiouáéíóúãõâêô'.includes(ch.toLowerCase());
+    const base = 220 * W.v * (vow ? 1.12 : 1) * (1 + (ch.charCodeAt(0) % 5) * .05);
+    const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = who === 'L' ? 'sawtooth' : 'triangle'; o.frequency.setValueAtTime(base, t); o.frequency.exponentialRampToValueAtTime(base * (vow ? 1.06 : .9), t + .07);
+    f.type = 'bandpass'; f.frequency.value = (vow ? 900 : 1600) * W.v + 200; f.Q.value = 2.2;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(who === 'N' ? .07 : .12, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + .085);
+    o.connect(f).connect(g).connect(sfxGain); o.start(t); o.stop(t + .1);
+    if (who === 'L') { const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.frequency.value = base / 2; g2.gain.setValueAtTime(.05, t); g2.gain.exponentialRampToValueAtTime(.0008, t + .14); o2.connect(g2).connect(sfxGain); o2.start(t); o2.stop(t + .15); }
+  }
+  // ambiente de cada lugar: vento, grilos, água, corujas, sinos
+  let amb = null;
+  function ambience(set) {
+    if (amb) { try { amb.stop(); } catch { } amb = null; }
+    if (!ac || !set) return;
+    const len = ac.sampleRate * 4, b = ac.createBuffer(1, len, ac.sampleRate), x = b.getChannelData(0);
+    for (let i = 0; i < len; i++) x[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = b; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = set === 'lago' ? 500 : 320;
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .09; lg.gain.value = set === 'castelo' ? 120 : 200; lfo.connect(lg).connect(f.frequency); lfo.start();
+    const g = ac.createGain(); g.gain.value = set === 'castelo' ? .05 : .08; src.connect(f).connect(g).connect(sfxGain); src.start();
+    const iv = setInterval(() => {
+      if (!on) return;
+      const r = Math.random();
+      if (set === 'vila' || set === 'bosque') { if (r < .5) for (let k = 0; k < 3; k++) tone(4200 + Math.random() * 300, .03, 'sine', .015, 1, k * .06); else if (r < .58) { tone(380, .35, 'sine', .04, .9); tone(320, .45, 'sine', .04, .9, .4); } }
+      else if (set === 'lago') { if (r < .4) tone(1400 + Math.random() * 900, .25, 'sine', .03, .5); else if (r < .5) [1568, 2093].forEach((q, k) => tone(q, .8, 'sine', .015, 1, k * .3)); }
+      else if (set === 'castelo') { if (r < .25) tone(110 + Math.random() * 40, 2, 'sine', .03, 1); else if (r < .35) noise(.6, .05, 300, .5, 0, .3); }
+    }, 1400);
+    amb = { stop() { src.stop(); lfo.stop(); clearInterval(iv); } };
+  }
   // músicas: canção de ninar sombria (arpejo + baixo + "caixinha de música")
   const SONGS = [
     { bpm: 92, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 5, 3, 6], box: true },
@@ -87,13 +127,16 @@ function createAudio() {
         if (S.box ? s16 % 2 === 0 : true) tone(midi(deg(ch + arp, S.box ? 1 : 0)), beat * (S.box ? 3 : 1.2), S.box ? 'sine' : 'square', S.box ? .07 : .035, 1, at, musicGain);
         if (s16 === 0 && Math.random() < .6) tone(midi(deg(ch + 4, 2)), beat * 6, 'sine', .04, 1, at + beat * 4, musicGain);
         if (S.boss && s16 % 4 === 0) noise(.06, .08, 6000, 1, at);
+        if (s16 === 0) for (const d of [0, 2, 4]) tone(midi(deg(ch + d, 0)), beat * 15, 'sawtooth', .012, 1, at, musicGain);
         next += beat; step++;
       }
     }, 80);
   }
   return {
     unlock() { ctx(); }, sfx(k) { if (on && ac && SFX[k]) SFX[k](); }, music(n) { if (ac) playSong(n); else song = -2; },
-    stop() { song = -1; clearInterval(timer); seq++; },
+    babble, ambience(set) { if (ac) ambience(set); },
+    stop() { song = -1; clearInterval(timer); seq++; ambience(null); },
+    hush(v) { if (master) master.gain.value = v || !on ? 0 : .8; if (ac) { if (v) ac.suspend().catch(() => { }); else ac.resume().catch(() => { }); } },
     get on() { return on; }, toggle() { on = !on; localStorage.setItem('nhac-sound', on ? '1' : '0'); if (master) master.gain.value = on ? .8 : 0; return on; },
     inhale(active) {
       if (!ac || !on) return;
@@ -128,34 +171,35 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   const menu = el('div', { class: 'nh-menu' },
     el('div', { class: 'nh-hero', 'aria-hidden': 'true' }, el('span', { class: 'nh-moon' }), el('span', { class: 'nh-castle' }), el('span', { class: 'nh-blob' }), el('span', { class: 'nh-blob two' })),
     el('div', { class: 'nh-menu-body' },
-      el('p', { class: 'nh-kicker', text: 'Aventura 3D · sozinho ou em dupla' }),
-      el('h3', { class: 'nh-title' }, el('span', { text: 'Nhac!' }), el('small', { text: 'O Reino da Lua Torta' })),
-      el('p', { class: 'nh-lead', text: 'A Lua ganhou um rosto e o reino dormiu. Engula os inimigos, copie o poder deles e resolva os puzzles com sua dupla até o trono do Rei Lua Torta.' }),
+      el('p', { class: 'nh-kicker', text: 'Aventura 3D · em dupla online' }),
+      el('h3', { class: 'nh-title' }, el('span', { text: 'Lumi & Nox' }), el('small', { text: 'A Fome da Lua' })),
+      el('p', { class: 'nh-lead', text: 'A Lua parou de cantar e começou a engolir os sonhos do reino. Lumi e Nox, dois devoradores de pesadelo, engolem monstrinhos, copiam seus poderes e sobem até o castelo para entender o que aconteceu.' }),
       levelBtns,
       el('div', { class: 'nh-actions' },
-        el('button', { class: 'btn primary', type: 'button', text: 'Jogar sozinho', onclick: () => startLocal(false) }),
-        el('button', { class: 'btn', type: 'button', text: 'Dupla no mesmo aparelho', onclick: () => startLocal(true) }),
+        el('button', { class: 'btn', type: 'button', text: 'Treinar sozinho', onclick: () => startLocal(false) }),
         el('button', { class: 'btn', type: 'button', text: audio.on ? '🔊 Som' : '🔇 Som', onclick: e => { audio.unlock(); e.currentTarget.textContent = audio.toggle() ? '🔊 Som' : '🔇 Som'; } })),
       el('section', { class: 'nh-online' },
-        el('h4', { text: 'Jogar em dupla online' }),
+        el('h4', { text: 'Jogar em dupla' }),
         el('p', { text: 'Escolha um amigo e clique em Convidar. Ele recebe um aviso no site e entra com um clique.' }),
         menuFriends.el,
         el('details', { class: 'nh-more' }, el('summary', { text: 'Entrar com código' }),
           el('div', { class: 'nh-code-row' }, codeInput, el('button', { class: 'btn', type: 'button', text: 'Entrar', onclick: () => joinRoom(codeInput.value).catch(e => say(netError(e))) }), el('button', { class: 'btn', type: 'button', text: 'Criar sala', onclick: () => createRoom().then(() => say('Sala criada. Convide sua dupla.')).catch(e => say(netError(e))) })))),
       el('details', { class: 'nh-help' }, el('summary', { text: 'Controles' }),
         el('ul', {},
-          el('li', { text: 'Andar: WASD ou setas · Pular: Espaço ou K (no ar, aperte de novo para flutuar)' }),
+          el('li', { text: 'Andar: WASD ou setas · Pular: Espaço ou K (no ar, aperte de novo para inflar e flutuar um pouco)' }),
           el('li', { text: 'Poder: J — sem poder, segure para sugar; com algo na boca, aperte para cuspir uma estrela' }),
-          el('li', { text: 'Soltar poder: Q ou L (a estrela de poder pode ser pega pela dupla) · Pausar: Esc' }),
-          el('li', { text: 'Dupla no mesmo aparelho: J1 = WASD + F pular, G poder, H soltar · J2 = setas + K pular, J poder, L soltar' }),
+          el('li', { text: 'Soltar poder: Q ou L — vira uma estrela que você ou sua dupla pode pegar · Pausar: Esc' }),
+          el('li', { text: 'Fogo queima teia e derrete gelo · Gelo congela água e apaga fogo · Pedra quebra chão rachado · Espada corta espinhos · Folha sopra névoa e gira cata-vento · Terra cava por baixo de raízes · Faísca carrega cristais' }),
           el('li', { text: 'Controle (gamepad): A pula, X/B poder, Y solta. No celular aparecem botões na tela.' }))),
       el('p', { class: 'nh-fitas-line' })));
   const canvas = el('canvas', { class: 'nh-canvas', 'aria-label': 'Jogo Nhac' });
   const hud = el('div', { class: 'nh-hud' });
   const banner = el('div', { class: 'nh-banner' });
   const toast = el('div', { class: 'nh-toast' });
-  const signBox = el('div', { class: 'nh-sign' });
-  const bossBar = el('div', { class: 'nh-bossbar', hidden: true }, el('span', { text: 'Rei Lua Torta' }), el('i'));
+  const talkBox = el('div', { class: 'nh-talk', hidden: true });
+  const ctrlCard = el('div', { class: 'nh-ctrl', hidden: true });
+  const sceneBox = el('div', { class: 'nh-scene', hidden: true });
+  const bossBar = el('div', { class: 'nh-bossbar', hidden: true }, el('span', { text: 'A Lua Faminta' }), el('i'));
   const waitBox = el('div', { class: 'nh-wait', hidden: true });
   const pauseBox = el('div', { class: 'nh-pause', hidden: true },
     el('h4', { text: 'Pausado' }),
@@ -168,7 +212,7 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   const fullBtn = el('button', { class: 'nh-iconbtn', type: 'button', 'aria-label': 'Tela cheia', text: '⛶', onclick: () => toggleFull() });
   const pauseBtn = el('button', { class: 'nh-iconbtn', type: 'button', 'aria-label': 'Pausar', text: 'II', onclick: () => setPause(!paused) });
   const tc = buildTouch();
-  const stage = el('div', { class: 'nh-stage', hidden: true }, canvas, el('div', { class: 'nh-crt', 'aria-hidden': 'true' }), hud, bossBar, banner, toast, signBox, waitBox, el('div', { class: 'nh-topbtns' }, pauseBtn, fullBtn), tc, pauseBox, resultBox, fitaBox, roomBox);
+  const stage = el('div', { class: 'nh-stage', hidden: true }, canvas, el('div', { class: 'nh-crt', 'aria-hidden': 'true' }), hud, bossBar, banner, toast, talkBox, ctrlCard, waitBox, el('div', { class: 'nh-topbtns' }, pauseBtn, fullBtn), tc, sceneBox, pauseBox, resultBox, fitaBox, roomBox);
   root.append(notice, menu, stage);
 
   function say(t) { notice.textContent = t || ''; }
@@ -212,6 +256,10 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   function onKey(e) {
     if (!visible || !G || isTyping(e)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.type === 'keydown' && scene) {
+      if (k === 'Escape') endScene(); else if ([' ', 'Enter', 'j', 'k', 'z'].includes(k)) nextLine();
+      e.preventDefault(); return;
+    }
     if (e.type === 'keydown') {
       if (k === 'Escape' || k === 'p') { if (!resultBox.hidden || !fitaBox.hidden) { fitaBox.hidden = true; return; } setPause(!paused); e.preventDefault(); return; }
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
@@ -253,7 +301,8 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     menu.hidden = true; stage.hidden = false; resultBox.hidden = true; fitaBox.hidden = true; pauseBox.hidden = true; paused = false; roomBox.hidden = true;
     stage.classList.toggle('two-local', mode === 'local2');
     ensureRenderer(); R.snapCamera(G, mine);
-    audio.unlock(); levelIntro();
+    audio.unlock(); curLevel = -1; talkQ = []; talkBox.hidden = true;
+    if (opts.intro !== false) playScene(G.L === 0 ? 'intro' : String(G.L), () => levelIntro()); else levelIntro();
     last = performance.now(); acc = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   }
   function startLocal(two) {
@@ -270,12 +319,62 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   }
   function exitGame() {
     setPause(false); cancelAnimationFrame(raf); raf = 0; audio.stop(); audio.inhale(false); audio.flame(false);
+    if (scene) { scene = null; sceneBox.hidden = true; R?.setCine(null); } talkQ = []; clearTimeout(talkT); talkT = 0; talkBox.hidden = true; ctrlCard.hidden = true;
     leaveRoom(); G = null; mode = null; stage.hidden = true; menu.hidden = false; exitFull(); renderMenu();
   }
   function setPause(v) { if (!G) return; paused = v && !ended; pauseBox.hidden = !paused; pauseBox.querySelector('h4').textContent = mode === 'host' || mode === 'guest' ? 'Menu (o jogo continua para a dupla)' : 'Pausado'; }
   let curLevel = -1;
+  // ---------- história: cenas entre capítulos e falas durante a fase ----------
+  let scene = null, talkQ = [], talkT = 0;
+  const duo = () => G?.players.length > 1;
+  const pickLines = lines => lines.filter(l => !l[2] || (l[2] === 1 ? duo() : !duo()));
+  function typeInto(node, who, text, done) {
+    let i = 0; node.textContent = '';
+    const iv = setInterval(() => { if (i >= text.length) { clearInterval(iv); done?.(); return; } const ch = text[i++]; node.textContent += ch; if (i % 2) audio.babble(who, ch); }, 30);
+    return { finish() { clearInterval(iv); node.textContent = text; done?.(); } };
+  }
+  function playScene(key, after) {
+    const lines = pickLines(SCENES[key] || []); if (!lines.length) return after?.();
+    const lvForCam = key === 'intro' ? LEVELS[0] : key === 'end' ? LEVELS[LEVELS.length - 1] : LEVELS[key];
+    const cam = key === 'end' ? { from: [80, 3, 6], to: [86, 4, -2], look: [88, 4, -8], dur: 16000 } : { ...(lvForCam?.cine || {}), dur: 4000 + lines.length * 3200 };
+    scene = { lines, n: -1, after, typing: null }; sceneBox.hidden = false; R.setCine(cam.from ? cam : null);
+    audio.music(key === 'end' ? 0 : key === 'intro' ? 0 : Number(key));
+    nextLine();
+  }
+  function nextLine() {
+    if (!scene) return;
+    if (scene.typing) { const t = scene.typing; scene.typing = null; t.finish(); return; }
+    scene.n++; const l = scene.lines[scene.n]; if (!l) return endScene();
+    const W = WHO[l[0]] || WHO.N, txt = el('p', { class: 'nh-scene-text' });
+    sceneBox.replaceChildren(el('div', { class: 'nh-scene-box' + (l[0] === 'N' ? ' narr' : '') },
+      W.n ? el('b', { class: 'nh-scene-who', style: `color:${W.c}`, text: W.n }) : null, txt,
+      el('small', { class: 'nh-scene-hint', text: matchMedia('(pointer: coarse)').matches ? 'toque para continuar' : 'Espaço para continuar · Esc pula' })),
+      el('button', { class: 'nh-scene-skip', type: 'button', text: 'Pular ⏭', onclick: e => { e.stopPropagation(); endScene(); } }));
+    scene.typing = typeInto(txt, l[0], l[1], () => { if (scene) scene.typing = null; });
+  }
+  function endScene() {
+    if (!scene) return; const after = scene.after; scene.typing?.finish(); scene = null; sceneBox.hidden = true; R.setCine(null); R.snapCamera(G, mine); after?.();
+  }
+  sceneBox.addEventListener('pointerdown', e => { e.preventDefault(); audio.unlock(); nextLine(); });
+  function talk(lines) { talkQ.push(...pickLines(lines)); if (!talkT) nextTalk(); }
+  function nextTalk() {
+    clearTimeout(talkT); talkT = 0;
+    const l = talkQ.shift(); if (!l) { talkBox.hidden = true; return; }
+    const W = WHO[l[0]] || WHO.N, txt = el('span');
+    const who = l[0] === 'A' && G && G.players.length === 1 ? 'A' : l[0];
+    talkBox.replaceChildren(el('b', { style: `color:${W.c}`, text: W.n || '…' }), txt); talkBox.hidden = false;
+    typeInto(txt, who, l[1]); talkT = setTimeout(nextTalk, 1600 + l[1].length * 48);
+  }
+  function showControls() {
+    const touchUI = matchMedia('(pointer: coarse)').matches;
+    ctrlCard.replaceChildren(el('b', { text: 'Controles' }), ...(touchUI
+      ? ['Analógico: andar', 'Pular (no ar, de novo: flutuar)', 'Poder: segure para sugar · aperte para cuspir', 'Soltar: larga o poder']
+      : ['WASD / setas: andar', 'Espaço: pular (no ar: flutuar)', 'J: sugar · cuspir · usar poder', 'Q: soltar o poder']).map(t => el('span', { text: t })));
+    ctrlCard.hidden = false; clearTimeout(showControls.t); showControls.t = setTimeout(() => { ctrlCard.hidden = true; }, 12000);
+  }
   function levelIntro() {
-    curLevel = G.L; const lv = LEVELS[G.L];
+    curLevel = G.L; const lv = LEVELS[G.L]; audio.ambience(lv.set);
+    if (G.L === 0) showControls(); else ctrlCard.hidden = true;
     banner.replaceChildren(el('small', { text: lv.sub }), el('strong', { text: lv.name }));
     banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show');
     audio.music(G.L);
@@ -286,7 +385,8 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     const local = mode === 'local2';
     const inputs = local ? [readInput(0), readInput(1)] : [readInput(-1)];
-    if (paused && mode !== 'host' && mode !== 'guest') { R.draw(G, 0, now, mine, mode === 'guest'); return; }
+    if ((paused || scene) && mode !== 'host' && mode !== 'guest') { R.draw(G, scene ? dt : 0, now, mine, mode === 'guest'); return; }
+    if (scene) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, jumpP: false, actP: false, dropP: false }));
     if (paused) inputs.forEach(i => Object.assign(i, { mx: 0, mz: 0, jump: false, act: false, drop: false, jumpP: false, actP: false, dropP: false }));
     acc += dt; let first = true;
     while (acc >= STEP) {
@@ -306,7 +406,8 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     if (mode === 'guest' && now - sendAt > 66) { sendAt = now; sendGuest(); }
     const me = G.players[mine];
     audio.inhale(!!me?.inh && visible); audio.flame(!!(me?.use && me.pw === 'fogo') && visible);
-    if (G.L !== curLevel) { levelIntro(); R.snapCamera(G, mine); }
+    if (G.L !== curLevel && !scene) { curLevel = G.L; talkQ = []; R.snapCamera(G, mine); playScene(String(G.L), () => levelIntro()); }
+    if (!ctrlCard.hidden && G.L === 0 && (me?.x || 0) > 14) ctrlCard.hidden = true;
     R.draw(G, dt, now, mine, mode === 'guest');
     updateHud(now);
   }
@@ -315,8 +416,9 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
       if (e.s <= lastFx) continue; lastFx = e.s;
       if (e.k === 'fx') { R?.fx(e, G); audio.sfx(e.fx); if (e.fx === 'boss') audio.music(3); if (e.fx === 'clear') bumpProgress(G.L + 1); if (e.fx === 'win') audio.stop(); }
       else if (e.k === 'msg') showToast(e.text);
+      else if (e.k === 'story') { const o = G.obj.find(q => q.id === e.id); if (o?.lines) talk(o.lines); }
       else if (e.k === 'fita') { audio.sfx('fita'); collectFita(e.n); }
-      else if (e.k === 'power' && e.to === mine) showToast(`${POWERS[e.v].n}! ${POWERS[e.v].tip}`, 4200);
+      else if (e.k === 'power' && e.to === mine) { save = loadSave(); const seen = save.seenPw || []; if (!seen.includes(e.v)) { showToast(`${POWERS[e.v].n}! ${POWERS[e.v].tip}`, 4800); save.seenPw = [...seen, e.v]; storeSave(save); } else showToast(POWERS[e.v].n + '!', 1200); }
     }
   }
   let toastT = 0;
@@ -345,23 +447,19 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
     }
     const b = G.boss; bossBar.hidden = !(b && b.active && G.phase !== 'win');
     if (!bossBar.hidden) bossBar.lastChild.style.setProperty('--hp', Math.max(0, b.hp / b.max));
-    // placas
-    const me = G.players[mine]; let txt = '';
-    if (me) for (const o of G.obj) if (o.k === 'sign' && Math.hypot(o.x - me.x, o.z - me.z) < 2.6 && Math.abs((o.y || 0) - me.y) < 2.5) { txt = o.text; break; }
-    if (signBox.textContent !== txt) { signBox.textContent = txt; signBox.classList.toggle('show', !!txt); }
     waitBox.hidden = !G.waiting; if (G.waiting) waitBox.textContent = 'Esperando a dupla chegar no portal…';
-    if (G.phase === 'win' && !ended) { ended = true; setTimeout(showResult, 1200); }
+    if (G.phase === 'win' && !ended) { ended = true; setTimeout(() => playScene('end', showResult), 1400); }
   }
   function showResult() {
     audio.sfx('win'); audio.music(0);
     save = loadSave(); save.best = Math.max(save.best || 0, G.gems); storeSave(save);
     resultBox.replaceChildren(el('div', { class: 'nh-result-card' },
-      el('p', { class: 'nh-kicker', text: 'Fim da jornada' }), el('h4', { text: 'O reino acordou!' }),
-      el('p', { text: G.players.length > 1 ? 'Vocês derrubaram o Rei Lua Torta juntos.' : 'Você derrubou o Rei Lua Torta.' }),
+      el('p', { class: 'nh-kicker', text: 'Fim' }), el('h4', { text: 'A Lua cantou de novo' }),
+      el('p', { text: G.players.length > 1 ? 'Vocês devolveram os sonhos do reino juntos.' : 'Você devolveu os sonhos do reino.' }),
       el('div', { class: 'nh-stats' }, el('span', { text: `★ ${G.gems} estrelas` }), el('span', { text: `📼 ${save.fitas.length}/${FITAS.length} fitas` })),
-      save.fitas.length < FITAS.length ? el('p', { class: 'nh-hint', text: 'Ainda tem fitas escondidas pelo reino… alguém gravou o que aconteceu com a Lua.' }) : el('p', { class: 'nh-hint', text: 'Você achou todas as fitas. A Lua ainda está olhando.' }),
+      save.fitas.length < FITAS.length ? el('p', { class: 'nh-hint', text: 'Ainda tem fitas escondidas pelo reino… alguém gravou o que aconteceu com o rei.' }) : el('p', { class: 'nh-hint', text: 'Você achou todas as fitas. O rei nunca foi encontrado.' }),
       el('div', { class: 'nh-actions' },
-        mode === 'guest' ? null : el('button', { class: 'btn primary', type: 'button', text: 'Jogar de novo', onclick: () => { resultBox.hidden = true; ended = false; G = createGame({ level: 0, coop: G.coop, local: [...G.local], names: G.players.map(p => p.name) }); R.reset(); R.snapCamera(G, mine); levelIntro(); } }),
+        mode === 'guest' ? null : el('button', { class: 'btn primary', type: 'button', text: 'Jogar de novo', onclick: () => { resultBox.hidden = true; ended = false; G = createGame({ level: 0, coop: G.coop, local: [...G.local], names: G.players.map(p => p.name) }); R.reset(); R.snapCamera(G, mine); curLevel = 0; levelIntro(); } }),
         el('button', { class: 'btn', type: 'button', text: 'Menu', onclick: () => exitGame() }))));
     resultBox.hidden = false;
   }
@@ -509,13 +607,14 @@ export function mountNhac(root, { db = null, player = null, friends = null, invi
   return {
     show(v) {
       visible = v;
-      if (!v) { audio.inhale(false); audio.flame(false); if (mode === 'solo' || mode === 'local2') setPause(true); }
-      else { renderMenu(); if (G) { R?.resize(); last = performance.now(); } }
+      if (!v) { audio.inhale(false); audio.flame(false); audio.hush(true); if (mode === 'solo' || mode === 'local2') setPause(true); }
+      else { audio.hush(false); renderMenu(); if (G) { R?.resize(); last = performance.now(); } }
     },
     async invite(uid) { if (G && mode !== 'host') exitGame(); await inviteFriend(uid); },
     async join(code) { if (G) exitGame(); try { await joinRoom(code); } catch (e) { say(netError(e)); throw e; } },
     authChanged() { renderMenu(); },
     get state() { return { mode, G, net }; },
-    _test: { begin: (o) => { mode = o.mode || 'solo'; begin(o); }, get G() { return G; }, keys, touch, cover(w, h) { R.renderer.setSize(w, h, false); R.draw(G, 1 / 60, performance.now(), mine); const url = canvas.toDataURL('image/webp', .8); R.resize(); return url; }, advance(sec) { let t = performance.now(); last = t; for (let n = 0; n < Math.round(sec * 30); n++) { t += 1000 / 30; frame(t); cancelAnimationFrame(raf); } raf = requestAnimationFrame(frame); last = performance.now(); } },
+    stopSound() { audio.inhale(false); audio.flame(false); audio.hush(true); },
+    _test: { scene: () => scene, next: () => nextLine(), skip: () => endScene(), begin: (o) => { mode = o.mode || 'solo'; begin(o); }, get G() { return G; }, keys, touch, cover(w, h) { R.renderer.setSize(w, h, false); R.draw(G, 1 / 60, performance.now(), mine); const url = canvas.toDataURL('image/webp', .8); R.resize(); return url; }, advance(sec) { let t = performance.now(); last = t; for (let n = 0; n < Math.round(sec * 30); n++) { t += 1000 / 30; frame(t); cancelAnimationFrame(raf); } raf = requestAnimationFrame(frame); last = performance.now(); } },
   };
 }

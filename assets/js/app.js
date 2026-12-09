@@ -217,7 +217,7 @@ function openLibraryGame(gameId){
 function showSanatorioGame(visible){
   if(sanatorioUi){sanatorioUi.show(visible);return}
   if(!visible||sanatorioLoading)return;
-  sanatorioLoading=import('./sanatorio-game.js?v=20261206-rank-01').then(({mountSanatorio})=>{
+  sanatorioLoading=import('./sanatorio-game.js?v=20261210-01').then(({mountSanatorio})=>{
     sanatorioUi=mountSanatorio(gamePages.get('sanatorio'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null
     });
@@ -230,7 +230,7 @@ function flushStreetChavesJoin(){if(streetChavesUi&&pendingScJoin&&state.gameId=
 function openStreetChavesInvite(code){code=String(code||'').trim().toUpperCase();if(!/^SC[23456789A-HJ-NP-Z]{10}$/.test(code))return toast('Convite do Street Chaves inválido.');pendingScJoin=code;if(state.gameId==='street-chaves')flushStreetChavesJoin();else openLibraryGame('street-chaves')}
 // Convites para jogos online: o amigo recebe um aviso no site (Entrar / Recusar) e entra com um clique.
 // Usa raceInvites/{amigo}/{código} (regra já publicada para a Corrida), com o campo "game".
-const GAME_INVITES={nhac:{label:'Nhac! (dupla)',icon:'🌙',verb:'jogar Nhac! em dupla'},racing:{label:'Gremory Racing',icon:'🏎️',verb:'correr'},'street-chaves':{label:'Street Chaves',icon:'🥊',verb:'lutar no Street Chaves'},xadrez:{label:'Xadrez',icon:'♟️',verb:'jogar Xadrez'},damas:{label:'Damas',icon:'⛀',verb:'jogar Damas'},lig4:{label:'Lig 4',icon:'🔴',verb:'jogar Lig 4'},reversi:{label:'Reversi',icon:'⚫',verb:'jogar Reversi'}};
+const GAME_INVITES={nhac:{label:'Lumi & Nox (dupla)',icon:'🌙',verb:'jogar Lumi & Nox em dupla'},racing:{label:'Gremory Racing',icon:'🏎️',verb:'correr'},'street-chaves':{label:'Street Chaves',icon:'🥊',verb:'lutar no Street Chaves'},xadrez:{label:'Xadrez',icon:'♟️',verb:'jogar Xadrez'},damas:{label:'Damas',icon:'⛀',verb:'jogar Damas'},lig4:{label:'Lig 4',icon:'🔴',verb:'jogar Lig 4'},reversi:{label:'Reversi',icon:'⚫',verb:'jogar Reversi'}};
 // "Online agora": cada um grava directory/{uid}/seen (e o jogo aberto) a cada 90 s com o site aberto.
 let presenceAt=0;
 function beatPresence(force=false){
@@ -318,7 +318,7 @@ function showBoardGames(){
   const id=state.gameId;for(const [g,ui] of Object.entries(boardUis))ui.show(g===id);
   if(!BOARD_GAMES.includes(id))return;
   if(boardUis[id]){flushBoardJoin();flushAutoInvite();return}
-  boardLoading||=import('./board-games.js?v=20261209-01');
+  boardLoading||=import('./board-games.js?v=20261210-01');
   boardLoading.then(({mountBoardGame})=>{
     if(!boardUis[id])boardUis[id]=mountBoardGame(gamePages.get(id).querySelector('[data-bg-root]'),{game:id,db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,friends:gameFriendList,invite:(uid,code)=>sendGameInvite(id,uid,code)});
     boardUis[id].show(state.gameId===id);flushBoardJoin();flushAutoInvite();
@@ -327,7 +327,7 @@ function showBoardGames(){
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);if(visible){flushStreetChavesJoin();flushAutoInvite()}return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261209-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261210-01').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:gameFriendList,
@@ -344,13 +344,13 @@ function openNhacInvite(code){pendingNhacJoin=String(code||'').toUpperCase();if(
 function showNhacGame(visible){
   if(nhacUi){nhacUi.show(visible);if(visible){flushNhacJoin();flushAutoInvite()}return}
   if(!visible||nhacLoading)return;
-  nhacLoading=import('./nhac-game.js?v=20261209-01').then(({mountNhac})=>{
+  nhacLoading=import('./nhac-game.js?v=20261210-01').then(({mountNhac})=>{
     nhacUi=mountNhac(gamePages.get('nhac').querySelector('[data-nh-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:gameFriendList,invite:(uid,code)=>sendGameInvite('nhac',uid,code)
     });
     nhacUi.show(state.gameId==='nhac');flushNhacJoin();flushAutoInvite();
-  }).catch(e=>{console.error(e);nhacLoading=null;toast('Não foi possível carregar o Nhac!. Abra o jogo novamente.')});
+  }).catch(e=>{console.error(e);nhacLoading=null;toast('Não foi possível carregar Lumi & Nox. Abra o jogo novamente.')});
 }
 function showNightmareGame(visible){
   if(nightmareUi){nightmareUi.show(visible);return}

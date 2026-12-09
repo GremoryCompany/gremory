@@ -62,10 +62,7 @@ export function mountBoardGame(root, { game, db = null, player = null, friends =
         el('p', { class: 'muted', text: 'Clique em Convidar: a sala é criada e seu amigo recebe um aviso no site.' }),
         menuFriends.el,
         el('details', { class: 'bg-more' }, el('summary', { text: 'Entrar com código' }),
-          el('div', { class: 'bg-row' }, codeInput, el('button', { class: 'btn', type: 'button', text: 'Entrar', onclick: () => joinRoom(codeInput.value).catch(e => say(netError(e))) })))),
-      el('article', { class: 'bg-mode' }, el('span', { class: 'tag', text: 'LOCAL' }), el('h4', { text: '2 jogadores aqui' }),
-        el('p', { class: 'muted', text: 'Os dois jogam no mesmo aparelho, um de cada vez.' }),
-        el('button', { class: 'btn', type: 'button', text: 'Jogar no mesmo aparelho', onclick: startLocal }))),
+          el('div', { class: 'bg-row' }, codeInput, el('button', { class: 'btn', type: 'button', text: 'Entrar', onclick: () => joinRoom(codeInput.value).catch(e => say(netError(e))) }))))),
     notice);
 
   // ---------- partida ----------

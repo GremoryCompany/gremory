@@ -1,7 +1,7 @@
 // Lista de amigos com botão "Convidar" — usada pelos jogos online do site.
 // friends(): [{uid,name,avatar?,seen?,playing?}] · onInvite(uid,name): Promise (cria a sala se preciso e manda o convite)
 const ONLINE_MS = 4 * 60e3;
-const GAME_NAMES = { nhac: 'Nhac!', racing: 'Gremory Racing', 'street-chaves': 'Street Chaves', xadrez: 'Xadrez', damas: 'Damas', lig4: 'Lig 4', reversi: 'Reversi', 'jogo-da-velha': 'Jogo da velha', 'vinte-e-um': '21', forca: 'Forca', slots: 'Slots', sanatorio: 'Sanatório', 'entre-pesadelos': 'Entre Pesadelos' };
+const GAME_NAMES = { nhac: 'Lumi & Nox', racing: 'Gremory Racing', 'street-chaves': 'Street Chaves', xadrez: 'Xadrez', damas: 'Damas', lig4: 'Lig 4', reversi: 'Reversi', 'jogo-da-velha': 'Jogo da velha', 'vinte-e-um': '21', forca: 'Forca', slots: 'Slots', sanatorio: 'Sanatório', 'entre-pesadelos': 'Entre Pesadelos' };
 export function friendStatus(f, now = Date.now()) {
   const seen = Number(f?.seen || 0);
   if (seen && now - seen < ONLINE_MS) return { online: true, text: f.playing && GAME_NAMES[f.playing] ? `Jogando ${GAME_NAMES[f.playing]}` : 'Online agora' };
