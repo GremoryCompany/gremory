@@ -1,8 +1,8 @@
 // Lumi & Nox: A Fome da Lua (id interno nhac): menu, história, controles, som, HUD e dupla online.
 // Online usa as salas raceRooms/{código} (regras já publicadas) com kind:'coop', game:'nhac':
 // o anfitrião simula o mundo e grava o retrato em "w"; o convidado manda o próprio jogador em state/{uid}.
-import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS, SCENES } from './nhac-engine.js?v=20261210-02';
-import { createNhacRenderer } from './nhac-render.js?v=20261210-02';
+import { createGame, stepPlayer, stepWorld, stepKin, applyEvent, pack, applySnapshot, guestPacket, applyGuest, LEVELS, POWERS, FITAS, SCENES } from './nhac-engine.js?v=20261210-03';
+import { createNhacRenderer } from './nhac-render.js?v=20261210-03';
 import { friendInviteList } from './friend-invite-ui.js?v=20261209-01';
 
 const FB_DB = 'https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js';

@@ -1,6 +1,6 @@
 // Lumi & Nox (nhac) — desenho 3D (Three.js) com cara de jogo antigo: baixa resolução, névoa roxa, céu com lua de rosto.
 import * as T from '../vendor/three/three.module.js';
-import { solids, ENEMY, POWERS } from './nhac-engine.js?v=20261210-02';
+import { solids, ENEMY, POWERS } from './nhac-engine.js?v=20261210-03';
 
 const SKIES = [
   { top: '#140f38', mid: '#5b2a66', low: '#e8744a', fog: '#5a3466', fogN: 18, fogF: 72, sun: 'fome', light: '#ffc89a', amb: '#8a6aa8' },
@@ -198,13 +198,15 @@ export function createNhacRenderer(canvas) {
       for (let n = 0; n < 9; n++) { const w = new T.Mesh(new T.IcosahedronGeometry(.22, 0), basic(cols[n % 5], { transparent: true, opacity: .85, fog: false })); w.userData.ph = n / 9; g.add(w); }
       g.userData.dream = true;
     } else if (k === 'gigante') {
-      const skin = lam({ color: '#4a3a5e' }), moss = lam({ color: '#2f5a4a' });
+      const skin = new T.MeshLambertMaterial({ color: '#8a6aa8', emissive: '#3a2a58', emissiveIntensity: .7, flatShading: true, fog: false }), moss = new T.MeshLambertMaterial({ color: '#4a8a6a', emissive: '#1a3a2a', emissiveIntensity: .7, flatShading: true, fog: false });
       const belly = new T.Mesh(new T.SphereGeometry(14, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), moss); g.add(belly); g.userData.belly = belly;
-      const head = new T.Mesh(new T.SphereGeometry(8, 10, 8), skin); head.position.set(-20, 3, 2); g.add(head);
-      const face = new T.Mesh(new T.PlaneGeometry(11, 7), new T.MeshBasicMaterial({ map: canvasTex(128, 80, q => { q.strokeStyle = '#1a0e24'; q.lineWidth = 6; q.beginPath(); q.arc(36, 34, 12, .2, Math.PI - .2); q.stroke(); q.beginPath(); q.arc(92, 34, 12, .2, Math.PI - .2); q.stroke(); q.fillStyle = '#1a0e24'; q.beginPath(); q.ellipse(64, 62, 10, 7, 0, 0, 7); q.fill(); q.fillStyle = '#c86a8a'; q.beginPath(); q.arc(22, 50, 7, 0, 7); q.arc(106, 50, 7, 0, 7); q.fill(); }, false), transparent: true }));
-      face.position.set(-20, 3.5, 10.2); g.add(face);
-      for (const [x, z] of [[-6, -4], [4, 6], [10, -2], [-2, 9]]) { const tr = new T.Mesh(new T.ConeGeometry(1.8, 5, 5), lam({ color: '#2a4a3a' })); tr.position.set(x, 13, z); g.add(tr); }
-      const zz = new T.Sprite(new T.SpriteMaterial({ map: labelTex('Z z z', '#e8dcff'), transparent: true, fog: false })); zz.scale.set(10, 2.5, 1); zz.position.set(-14, 14, 4); g.add(zz); g.userData.zz = zz;
+      const head = new T.Mesh(new T.SphereGeometry(8, 10, 8), skin); head.position.set(-20, 6, 2); g.add(head);
+      const cap = new T.Mesh(new T.ConeGeometry(6.5, 12, 8), new T.MeshLambertMaterial({ color: '#c84a6a', emissive: '#5a1a2a', emissiveIntensity: .6, flatShading: true, fog: false })); cap.position.set(-21, 15.5, 2); cap.rotation.z = .5; g.add(cap);
+      const pom = new T.Mesh(new T.SphereGeometry(1.6, 6, 5), new T.MeshBasicMaterial({ color: '#fff4e0', fog: false })); pom.position.set(-24, 21, 2); g.add(pom);
+      const face = new T.Mesh(new T.PlaneGeometry(11, 7), new T.MeshBasicMaterial({ map: canvasTex(128, 80, q => { q.strokeStyle = '#1a0e24'; q.lineWidth = 6; q.beginPath(); q.arc(36, 34, 12, .2, Math.PI - .2); q.stroke(); q.beginPath(); q.arc(92, 34, 12, .2, Math.PI - .2); q.stroke(); q.fillStyle = '#1a0e24'; q.beginPath(); q.ellipse(64, 62, 10, 7, 0, 0, 7); q.fill(); q.fillStyle = '#c86a8a'; q.beginPath(); q.arc(22, 50, 7, 0, 7); q.arc(106, 50, 7, 0, 7); q.fill(); }, false), transparent: true, fog: false }));
+      face.position.set(-20, 6.2, 10.1); g.add(face);
+      for (const [x, z] of [[-6, -4], [4, 6], [10, -2], [-2, 9]]) { const tr = new T.Mesh(new T.ConeGeometry(1.8, 5, 5), moss); tr.position.set(x, 13, z); g.add(tr); }
+      const zz = new T.Sprite(new T.SpriteMaterial({ map: labelTex('Z z z', '#e8dcff'), transparent: true, fog: false })); zz.scale.set(10, 2.5, 1); zz.position.set(-10, 17, 6); g.add(zz); g.userData.zz = zz;
     } else if (k === 'lagrima') {
       const m = new T.Mesh(new T.OctahedronGeometry(1.4, 0), new T.MeshLambertMaterial({ color: '#a8e4ff', emissive: '#2a6a9a', emissiveIntensity: .6, transparent: true, opacity: .8, flatShading: true }));
       m.scale.set(1, 2.2, 1); m.position.y = 3; g.add(m);
@@ -269,7 +271,9 @@ export function createNhacRenderer(canvas) {
     }
     // fileiras de fundo (profundidade), conforme o lugar
     const L0 = G.lv.lane?.[0] || [-4, 120], xmax = Math.max(...(G.lv.lane || [[0, 120]]).map(l => l[1]));
+    const bigs = (G.lv.decor || []).filter(d => d[0] === 'gigante').map(d => d[1]); // deixa o Gigante à vista
     for (let x = L0[0] - 10; x < xmax + 20; x += 5 + rnd() * 4) {
+      if (bigs.some(gx => x > gx - 40 && x < gx + 18)) continue;
       for (const [zz, sc] of [[-18 - rnd() * 4, 1.4], [-30 - rnd() * 6, 2.1]]) {
         const kind = set === 'vila' ? (rnd() < .45 ? 'casa' : 'arvore') : set === 'bosque' ? (rnd() < .8 ? 'arvore' : 'cogumelo') : set === 'lago' ? (rnd() < .7 ? 'pinheiro' : 'lagrima') : (rnd() < .5 ? 'torre' : 'pinheiro');
         if (set === 'castelo' && zz > -20) continue;
@@ -628,7 +632,7 @@ export function createNhacRenderer(canvas) {
       if (p.use && (p.pw === 'fogo' || p.pw === 'gelo') && Math.random() < .9) { const ice = p.pw === 'gelo'; burst(x + fxv * .7, y + .45, z + fzv * .7, ice ? (Math.random() < .5 ? '#e8faff' : '#8fe3ff') : (Math.random() < .5 ? '#ffb03a' : '#ff5a2a'), 2, 0, .35, 1.4); particles.slice(-2).forEach(q => { q.vx = fxv * 7 + (Math.random() - .5); q.vz = fzv * 7 + (Math.random() - .5); q.vy = ice ? -.5 : Math.random() - .3; }); }
       if (p.dig && Math.random() < .3 && (Math.abs(p.vx) + Math.abs(p.vz)) > .5) burst(x, y + .2, z, '#6a4a2a', 1, 2, .4);
       if (p.inh && Math.random() < .7) { const d = 3 + Math.random(); burst(x + fxv * d + (Math.random() - .5), y + .5 + (Math.random() - .5), z + fzv * d + (Math.random() - .5), '#e8f0ff', 1, 0, .3, .6); const q = particles[particles.length - 1]; q.vx = -fxv * 10; q.vz = -fzv * 10; q.vy = 6 * .3; }
-      if (p.pw === 'faisca' && p.atkT > .35 && Math.random() < .8) burst(x, y + .5, z, '#fff6b0', 3, 7, .25);
+      if (p.pw === 'faisca' && p.atkT > .3 && Math.random() < .9) burst(x, y + .5, z, '#fff6b0', 5, 14, .28);
       const fl = floorBelow(list, x, z, y); a.shadow.visible = fl > -40 && !bub; a.shadow.position.set(x, fl + .02, z); a.shadow.scale.setScalar(Math.max(.3, 1 - (y - fl) * .08));
     });
     // inimigos

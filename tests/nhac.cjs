@@ -143,6 +143,16 @@ test('nhac: rajada gira o cata-vento de longe e a plataforma subindo não joga p
   assert.ok(Math.abs(p.x - 94.3) < .05 && p.y >= top - .05, `ficou em cima x=${p.x} y=${p.y} top=${top}`);
 });
 
+test('nhac: faísca carrega o cristal de longe e o elevador do castelo espera alguém subir', async () => {
+  const E = await engine; const G = E.createGame({ level: 3 }); const p = G.players[0];
+  G.enemies = []; p.pw = 'faisca'; G.obj.find(o => o.t === 'gelo').hp = 0;
+  const c = obj(G, 'c1'); at(p, c.x + 4.5, 0, c.z + 1); run(E, G, .2); run(E, G, .3, [press]);
+  assert.ok(G.sig.c1, 'cristal carregado de longe');
+  run(E, G, 2); assert.equal(obj(G, 'L3').ph, 0, 'elevador esperou');
+  at(p, 36, .3, 0); run(E, G, 2.6);
+  assert.ok(p.y > 7, `subiu y=${p.y}`);
+});
+
 test('nhac: gelo congela o lago e dá para atravessar andando', async () => {
   const E = await engine; const G = E.createGame({ level: 2 }); const p = G.players[0];
   G.enemies = []; p.pw = 'gelo'; at(p, 19, 0, 0); p.yaw = 0; run(E, G, .2);

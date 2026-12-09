@@ -91,7 +91,7 @@ export const LEVELS = [
       ['arvore', 2, -7, 0, 1.5], ['arvore', 10, -8, 0, 1.7], ['cogumelo', 14, -5.6, 0, 1.4], ['arvore', 20, -9, 0, 1.3],
       ['tumulo', 34, -5.4, 0, 1], ['arvore', 42, -7, 0, 1.5], ['cogumelo', 48, -5.6, 0, 1.6], ['arvore', 56, -7.5, 0, 1.4],
       ['arvore', 76, -7, 0, 1.4], ['cogumelo', 82, -5.6, 0, 1.2], ['arvore', 90, -9, 0, 1.6],
-      ['gigante', 118, -34, -6, 1], ['sonho', 70, -14, 0, 1], ['sonho', 104, -16, 0, 1],
+      ['gigante', 120, -30, 2, 1], ['sonho', 70, -14, 0, 1], ['sonho', 104, -16, 0, 1],
       ['arvore', 112, -7, 7.5, 1.3], ['cogumelo', 120, -5.6, 7.5, 1.5], ['arvore', 128, -7, 7.5, 1.4],
     ],
     ents: [
@@ -181,7 +181,7 @@ export const LEVELS = [
       S(12, [['A', 'Esses quadros contam uma história...'], ['A', 'A Lua cantando. O rei com uma caixinha. A Lua chorando... e com fome.'], ['B', 'O rei roubou a canção dela!', 1]]),
       { k: 'wall', t: 'gelo', box: B(22, 23.5, -4.5, 4.5, 7, 0) },
       { k: 'crystal', id: 'c1', x: 28, y: 1, z: -3.4 },
-      { k: 'lift', id: 'L3', box: B(34, 38, -2, 2, 0, -.4, 'madeira'), to: [0, 7.5, 0], when: ['c1'], dur: 2 },
+      { k: 'lift', id: 'L3', box: B(34, 38, -2, 2, 0, -.4, 'madeira'), to: [0, 7.5, 0], when: ['c1'], dur: 2, ride: true },
       { k: 'check', x: 29, z: -4.2 }, { k: 'gem', x: 26, y: 1, z: 2 }, { k: 'food', x: 32, y: .6, z: 3 },
       { k: 'enemy', t: 'cavaleiro', x: 43, z: 0, y: 7.5 },
       { k: 'wall', t: 'espinhos', box: B(46.5, 47.5, -4.5, 4.5, 14.5, 7.5) },
@@ -580,12 +580,12 @@ export function stepWorld(G, dt) {
     // espada / faísca
     if (p.atkT > 0 && (p.pw === 'espada' || p.pw === 'faisca')) {
       const spark = p.pw === 'faisca', air = !p.ground;
-      const reach = spark ? 2.7 : 2, half = spark || air ? Math.PI : .95;
+      const reach = spark ? 4.2 : 2, half = spark || air ? Math.PI : .95;
       for (const e of G.enemies) if (!e.dead && e.hitSwing !== p.i * 1e6 + p.swing && inCone(e.x, e.y + .3, e.z, reach, half)) { e.hitSwing = p.i * 1e6 + p.swing; hitEnemy(G, e, spark ? 2 : 2, p); }
       if (!spark && p.swingWall !== p.swing) { p.swingWall = p.swing; wallHit(['espinhos'], .34, 1.2, 'cutwall'); }
       for (const o of G.obj) {
         if (o.k === 'rope' && !o.cut && !spark && inCone(o.x, o.y, o.z, reach + .3, half)) { o.cut = true; emit(G, { k: 'fx', fx: 'cut', x: o.x, z: o.z }); }
-        if (o.k === 'crystal' && spark && inCone(o.x, o.y, o.z, reach + .4, Math.PI)) { if (o.ch <= 0) emit(G, { k: 'fx', fx: 'charge', x: o.x, z: o.z }); o.ch = 9; }
+        if (o.k === 'crystal' && spark && inCone(o.x, o.y, o.z, reach + 2, Math.PI)) { if (o.ch <= 0) emit(G, { k: 'fx', fx: 'charge', x: o.x, z: o.z }); o.ch = 12; }
       }
       if (p.swingDone !== p.swing) { p.swingDone = p.swing; bossHit(G, p, inCone, reach + 1, half, 'swing', spark ? 3 : 2); }
     }
