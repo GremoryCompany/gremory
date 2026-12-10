@@ -426,14 +426,22 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
     document.documentElement.classList.toggle('sc-full-lock', isFull);
     for (const b of fullBtns) b.textContent = isFull ? 'Sair da tela cheia' : 'Tela cheia';
     if (isFull) {
-      if (!document.fullscreenElement && root.requestFullscreen) {
-        root.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
-      }
-    } else if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
+      // tela cheia de verdade + deita a tela sozinho (Android); no iPhone fica a tela cheia da página
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const req = root.requestFullscreen ? o => root.requestFullscreen(o) : root.webkitRequestFullscreen ? () => Promise.resolve(root.webkitRequestFullscreen()) : null;
+      const lock = () => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch { } };
+      if (!fsEl && req) { try { Promise.resolve(req({ navigationUI: 'hide' })).then(lock).catch(lock); } catch { lock(); } } else lock();
+      setTimeout(() => window.scrollTo(0, 1), 50);
+    } else if ((document.fullscreenElement || document.webkitFullscreenElement) === root) {
+      try { screen.orientation?.unlock?.(); } catch { }
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+    }
     if (!stage.hidden) canvas.focus({ preventScroll: true });
   }
   // saiu da tela cheia do navegador (Esc ou botão do celular): volta ao normal também
-  document.addEventListener('fullscreenchange', () => { if (isFull && document.fullscreenElement !== root) setFull(false); });
+  let fsSeen = false;
+  const onFs = () => { const el = document.fullscreenElement || document.webkitFullscreenElement; if (el === root) fsSeen = true; else if (isFull && fsSeen) { fsSeen = false; setFull(false); } };
+  document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
   // ao começar a jogar, entra em tela cheia (precisa ser no clique)
   const autoFull = () => { if (!isFull) setFull(true); };
 

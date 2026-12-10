@@ -191,3 +191,15 @@ html.sc-full-lock, html.sc-full-lock body { overflow: hidden !important; overscr
   .sc-full .sc-btns { grid-template-columns: repeat(2, 70px); }
   .sc-full .sc-bar { order: 3; }
 }
+
+/* celular deitado em tela cheia: a luta ocupa a tela inteira, sem borda preta; menu pequeno embaixo no meio */
+@media (pointer: coarse) and (orientation: landscape), (hover: none) and (orientation: landscape) {
+  .sc-full { padding: 0; justify-content: stretch; }
+  .sc-full .sc-stage { display: block; height: 100dvh; min-height: 0; }
+  .sc-full .sc-screen { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; max-height: none; border-radius: 0; border: 0; }
+  .sc-full .sc-screen canvas { object-fit: fill; }
+  .sc-full .sc-rotate { display: none; }
+  .sc-full .sc-touch { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
+  .sc-full .sc-bar { position: absolute; left: 50%; bottom: max(6px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; flex-wrap: nowrap; gap: 4px; min-height: 0; opacity: .7; max-width: 40vw; overflow-x: auto; }
+  .sc-full .sc-bar .btn { min-height: 28px; padding: 2px 8px; font-size: .7rem; white-space: nowrap; }
+}
