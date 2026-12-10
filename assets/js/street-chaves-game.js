@@ -514,7 +514,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   quitBtn.addEventListener('click', quit);
   selBack.addEventListener('click', () => { if (net) leaveRoom(); music(''); show('menu'); });
   menu.querySelector('[data-sc="solo"]').addEventListener('click', () => { autoFull(); openSelect('solo'); });
-  menu.querySelector('[data-sc="versus"]').addEventListener('click', () => { autoFull(); openSelect('versus'); });
+  menu.querySelector('[data-sc="versus"]')?.addEventListener('click', () => { autoFull(); openSelect('versus'); });
   menu.querySelector('[data-sc="online"]').addEventListener('click', () => { notice(''); roomPanel(); show('online'); });
   onBack.addEventListener('click', () => { if (net) leaveRoom(); show('menu'); });
   leaveBtn.addEventListener('click', () => { leaveRoom(); show('online'); });
