@@ -71,6 +71,7 @@ function el(tag, attrs = {}, ...kids) {
 const loadImage = src => new Promise((ok, fail) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = fail; i.src = src; });
 
 export function mountStreetChaves(root, { db = null, player = null, friends = null, invite = null } = {}) {
+  let starting = false;
   // ---------- estrutura ----------
   const status = el('p', { class: 'sc-notice', role: 'status' });
   const menu = el('div', { class: 'sc-menu' });
@@ -873,7 +874,7 @@ export function mountStreetChaves(root, { db = null, player = null, friends = nu
   }
 
   // ---------- online ----------
-  let fb = null, starting = false;
+  let fb = null;
   async function firebase() { fb ||= await import(FB_DB); return fb; }
   function roomPanel() {
     onStart.hidden = !!net; onRoom.hidden = !net;

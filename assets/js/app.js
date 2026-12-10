@@ -327,7 +327,7 @@ function showBoardGames(){
 function showStreetChavesGame(visible){
   if(streetChavesUi){streetChavesUi.show(visible);if(visible){flushStreetChavesJoin();flushAutoInvite()}return}
   if(!visible||streetChavesLoading)return;
-  streetChavesLoading=import('./street-chaves-game.js?v=20261210-01').then(({mountStreetChaves})=>{
+  streetChavesLoading=import('./street-chaves-game.js?v=20261210-02').then(({mountStreetChaves})=>{
     streetChavesUi=mountStreetChaves(gamePages.get('street-chaves').querySelector('[data-sc-root]'),{
       db,player:()=>state.user?{id:state.user.uid,name:displayName().trim().slice(0,32)||'Jogador'}:null,
       friends:gameFriendList,
