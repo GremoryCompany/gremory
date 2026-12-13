@@ -1493,3 +1493,15 @@ body.watch-pseudo-fullscreen #watchScreenStage.watch-fullscreen-ui-hidden{cursor
 #publicationChooseDialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:24px;width:min(520px,calc(100vw - 28px));max-height:85vh;overflow:auto;box-shadow:var(--shadow)}
 #publicationChooseDialog::backdrop{background:rgba(0,0,0,.72)}
 #publicationChooseDialog .btn{margin-top:16px}#publicationDeliveryList p{overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:12px}
+/* Watch Party no celular: botões lado a lado, menos rolagem */
+@media(max-width:820px){
+  .watch-media-form{grid-template-columns:minmax(0,1fr) auto!important;gap:6px}
+  .watch-media-form+.btn{width:100%;min-height:36px;margin:6px 0}
+  .watch-local-source{display:grid;grid-template-columns:1fr;gap:4px}
+  .watch-local-source small{font-size:.72rem;opacity:.75}
+  .watch-controls{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px}
+  .watch-controls .btn{min-height:36px;padding:6px 8px;font-size:.82rem}
+  .watch-controls .pill{grid-column:1/-1;justify-self:center}
+  .watch-controls .screen-share-btn{order:0}
+}
+@media(max-width:380px){.watch-controls{grid-template-columns:1fr 1fr!important}}

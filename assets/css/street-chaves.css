@@ -203,3 +203,13 @@ html.sc-full-lock, html.sc-full-lock body { overflow: hidden !important; overscr
   .sc-full .sc-bar { position: absolute; left: 50%; bottom: max(6px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; flex-wrap: nowrap; gap: 4px; min-height: 0; opacity: .7; max-width: 40vw; overflow-x: auto; }
   .sc-full .sc-bar .btn { min-height: 28px; padding: 2px 8px; font-size: .7rem; white-space: nowrap; }
 }
+/* tela cheia: nada corta em cima (seleção de lutador rola em vez de sumir) */
+.sc-full { justify-content: safe center; }
+.sc-full .sc-select, .sc-full .sc-menu, .sc-full .sc-online { align-content: safe center; }
+@media (pointer: coarse) and (orientation: landscape), (hover: none) and (orientation: landscape) {
+  .sc-full .sc-select { min-height: 100dvh; align-content: start; padding-top: max(8px, env(safe-area-inset-top)); overflow-y: auto; }
+  .sc-full .sc-touch { opacity: .5; }
+  .sc-full .sc-pad { background: radial-gradient(circle, #2c253566 0 34%, #1d182444 35%); }
+  .sc-full .sc-tbtn, .sc-full .sc-spbtn { background: #2a223366; }
+  .sc-full .sc-tbtn.on, .sc-full .sc-spbtn.on { opacity: 1; }
+}
