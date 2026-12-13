@@ -11,7 +11,7 @@ import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
 import {friendInviteList} from './friend-invite-ui.js?v=20261209-01';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
-import {Sound} from './race-audio.js?v=20261204-a1';
+import {Sound} from './race-audio.js?v=20261213-a3';
 import {reportWin} from './site-ranking.js?v=20261206-r1';
 import {stepNitro} from './racing-nitro.js';
 
@@ -79,7 +79,9 @@ const THEMES={
 const TRACKS={
   neon:{name:'Avenida Neon',desc:'Cidade à noite • curvas médias',theme:'neon',build:b=>{b.straight(50);b.curve(60,1,3);b.straight(30);b.curve(50,-1,4,20);b.sCurves();b.straight(60);b.curve(90,1,2,-20);b.bumps();b.curve(60,-1,5);b.straight(50);b.curve(80,1,4,10);b.straight(40);b.curve(50,-1,3,-10);b.straight(70)}},
   serra:{name:'Serra do Dragão',desc:'Subidas, descidas e curvas fechadas',theme:'serra',build:b=>{b.straight(40);b.hill(50,40);b.curve(50,1,6,20);b.curve(50,-1,6,-30);b.straight(30);b.hill(60,-40);b.curve(70,1,5,30);b.sCurves();b.curve(60,-1,6,40);b.bumps();b.curve(80,1,4,-60);b.straight(40);b.curve(40,-1,6);b.hill(50,20);b.straight(50)}},
-  orla:{name:'Orla ao Pôr do Sol',desc:'Curvas longas e muita velocidade',theme:'orla',build:b=>{b.straight(80);b.curve(120,1,2);b.straight(60);b.curve(100,-1,3,15);b.straight(50);b.curve(140,1,2,-15);b.straight(70);b.sCurves();b.curve(110,-1,2);b.straight(90);b.curve(90,1,3,10);b.straight(60)}}
+  orla:{name:'Orla ao Pôr do Sol',desc:'Curvas longas e muita velocidade',theme:'orla',build:b=>{b.straight(80);b.curve(120,1,2);b.straight(60);b.curve(100,-1,3,15);b.straight(50);b.curve(140,1,2,-15);b.straight(70);b.sCurves();b.curve(110,-1,2);b.straight(90);b.curve(90,1,3,10);b.straight(60)}},
+  centro:{name:'Centro Proibido',desc:'Cidade à noite • curvas fechadas e grampos',theme:'neon',build:b=>{b.straight(40);b.curve(40,1,7);b.straight(25);b.curve(40,-1,7,10);b.sCurves();b.straight(45);b.curve(55,1,8,-10);b.curve(45,-1,6);b.bumps();b.straight(35);b.curve(35,1,8,15);b.sCurves();b.curve(50,-1,7,-15);b.straight(60)}},
+  costa:{name:'Costa das Ondas',desc:'Pôr do sol • subidas, saltos e retas longas',theme:'orla',build:b=>{b.straight(70);b.hill(50,35);b.hill(40,-35);b.curve(90,-1,3,20);b.straight(60);b.bumps();b.curve(70,1,4,-25);b.hill(60,30);b.sCurves();b.straight(80);b.curve(100,-1,3,-30);b.hill(50,-20);b.straight(60)}}
 };
 
 function buildTrack(id){
@@ -99,6 +101,8 @@ function buildTrack(id){
   addRoad(40,40,40,0,-lastY()/SEG);
   segs[0].start=segs[1].start=true;
   decorate(segs,def.theme);
+  // placas de turbo: nas retas, em faixas variadas (pegar exige escolher a linha)
+  {const r=rng(hashStr(id+'pads'));let run=0,last=-99;for(let i=40;i<segs.length-12;i++){run=Math.abs(segs[i].curve)<.4?run+1:0;if(run>14&&i-last>55&&r()<.5){const x=[-.55,0,.55][Math.floor(r()*3)];for(let k=0;k<3;k++)if(segs[i+k])segs[i+k].pad={x};last=i;run=0}}}
   return{id,def,theme,themeId:def.theme,segments:segs,length:segs.length*SEG};
 }
 
@@ -336,7 +340,8 @@ class Race{
   segAt(z){return this.segs[Math.floor(z/SEG)%this.segs.length]}
   stepBot(b,dt){
     const seg=this.segAt(b.z);let look=0;for(let k=0;k<40;k+=4)look=Math.max(look,Math.abs(this.segAt(b.z+k*SEG).curve));
-    const target=(b.finished?b.top*.55:b.top)*(1-Math.min(.32,look*.045));
+    let rub=1;if(this.mode==='solo'&&!b.finished&&this.p){let gap=(b.lap*this.L+b.z)-(this.p.lap*this.L+this.p.z);rub=gap>this.L*.08?.93:gap<-this.L*.05?1.07:1}
+    const target=(b.finished?b.top*.55:b.top*rub)*(1-Math.min(.32,look*.045));
     b.brake=b.speed>target+MAX_SPEED*.03;
     if(b.speed<target)b.speed=Math.min(target,b.speed+b.accel*dt);else b.speed=Math.max(target,b.speed-MAX_SPEED*.6*dt);
     b.laneT-=dt;if(b.laneT<=0){b.lane=[-.62,0,.62][Math.floor(b.rnd()*3)];b.laneT=2+b.rnd()*4}
@@ -352,8 +357,8 @@ class Race{
     if(this.mode==='solo'){if(!this.paused)this.t+=dt}else this.t=(serverNow()-this.o.startAt)/1000;
     this.simBots(this.t);
     const p=this.p,st=this.stats,pad=readGamepad(),inp=pad?{left:input.left||pad.left,right:input.right||pad.right,up:input.up||pad.up,down:input.down||pad.down,nitro:input.nitro||pad.nitro}:input;
-    const count=Math.ceil(-this.t);if(this.t<0){if(count!==this.lastCount&&count<=3){this.lastCount=count;Sound.beep(520,.16)}Sound.engine(inp.up?.35:.05,inp.up,false,false,this.me.model);return}
-    if(this.lastCount!==0){this.lastCount=0;Sound.beep(1040,.4);this.p.lapStart=0}
+    const count=Math.ceil(-this.t);if(this.t<0){if(count!==this.lastCount&&count<=3){this.lastCount=count;Sound.count(count);this.banner(String(count),700)}Sound.engine(inp.up?.35:.05,inp.up,false,false,this.me.model);return}
+    if(this.lastCount!==0){this.lastCount=0;Sound.count(0);Sound.music(true);this.banner('VAI!',900);this.p.lapStart=0;this.pos=99;this.posT=0}
     const auto=p.finished,seg=this.segAt(p.z),pct=p.speed/MAX_SPEED,dx=dt*2*pct;
     let left=inp.left,right=inp.right,up=inp.up,down=inp.down,nitro=inp.nitro;
     if(auto){left=p.x>.1;right=p.x<-.1;up=p.speed<st.top*.5;down=false;nitro=false}
@@ -373,7 +378,9 @@ class Race{
     p.x+=vM*Math.sin(p.yaw)*dt/HALF_ROAD_M;
     p.speed-=p.speed*Math.abs(Math.sin(p.yaw))*(drifting?.15:.35)*dt; // pneu "arrastando" ao virar muito
     stepNitro(p,nitro,dt,{capacity:st.nitroCap,speedRatio:p.speed/MAX_SPEED,drifting,throttle:up,braking:down});
-    const top=st.top*(p.boost?1.22:1),acc=st.accel*(p.boost?1.9:1);
+    p.padT=Math.max(0,(p.padT||0)-dt);
+    if(seg.pad&&Math.abs(p.x-seg.pad.x)<.34&&p.padT<.9&&!auto){if(p.padT<=0)Sound.pad();p.padT=1.3;p.speed=Math.max(p.speed,st.top*1.05)}
+    const top=st.top*(p.boost?1.22:1)*(p.padT>0?1.2:1),acc=st.accel*(p.boost?1.9:1)*(p.padT>0?1.6:1);
     p.brake=down;
     if(drifting){p.speed-=MAX_SPEED*.14*dt;if(up)p.speed+=acc*.45*dt}
     else if(up)p.speed+=acc*dt;else if(down)p.speed-=MAX_SPEED*dt;else p.speed-=MAX_SPEED/5*dt;
@@ -386,9 +393,17 @@ class Race{
     p.x=clamp(p.x,-2.4,2.4);p.speed=clamp(p.speed,0,top);
     p.z+=p.speed*dt;
     if(p.z>=this.L){p.z-=this.L;p.lap++;const lt=this.t-p.lapStart;p.lastLap=lt;if(!p.bestLap||lt<p.bestLap)p.bestLap=lt;p.lapStart=this.t;
-      if(p.lap>=this.laps&&!p.finished){p.finished=true;p.finishTime=this.t;Sound.beep(880,.2);setTimeout(()=>Sound.beep(1320,.35),180);this.o.onFinish?.(this);this.banner('CHEGADA!',2600)}
-      else if(!p.finished)this.banner(p.lap===this.laps-1?'ÚLTIMA VOLTA':`VOLTA ${p.lap+1}`,1600)}
+      if(p.lap>=this.laps&&!p.finished){p.finished=true;p.finishTime=this.t;Sound.music(false);Sound.fanfare(this.standings().findIndex(r=>r.me)+1);this.o.onFinish?.(this);this.banner('CHEGADA!',2600)}
+      else if(!p.finished){this.banner(p.lap===this.laps-1?'ÚLTIMA VOLTA':`VOLTA ${p.lap+1}`,1600);Sound.lap(p.lap===this.laps-1)}}
     if(p.finished)this.finishWait+=dt;
+    // posição: avisa ultrapassagem; carro passando ao lado faz "vuuum"
+    this.posT=(this.posT||0)-dt;
+    if(this.posT<=0&&!p.finished){this.posT=.35;const rows=this.standings(),pos=rows.findIndex(r=>r.me)+1;
+      if(this.pos!==99&&pos<this.pos){Sound.overtake();this.banner(pos+'º LUGAR',900)}else if(this.pos!==99&&pos>this.pos)Sound.lost();this.pos=pos}
+    for(const o of this.opponents()){let gap=o.z-p.z;if(gap<-this.L/2)gap+=this.L;if(gap>this.L/2)gap-=this.L;const k='w'+o.id;const was=this[k];this[k]=gap;
+      if(was!=null&&Math.sign(was)!==Math.sign(gap)&&Math.abs(gap)<SEG*3&&Math.abs(o.x-p.x)<1.2)Sound.whoosh(Math.min(1,Math.abs(p.speed-o.speed)/MAX_SPEED*3+.4))}
+    // drift longo: bônus com som
+    if(drifting){this.driftT=(this.driftT||0)+dt}else if(this.driftT){if(this.driftT>1.1){Sound.driftBonus(this.driftT);this.banner(this.driftT>2.5?'SUPER DRIFT!':'DRIFT!',700);p.nitro=Math.min(1,p.nitro+Math.min(.25,this.driftT*.06))}this.driftT=0}
     const segP=seg;this.skyOffset+=.0008*segP.curve*p.speed*dt/SEG;this.nearOffset+=.0016*segP.curve*p.speed*dt/SEG;
     Sound.engine(clamp(p.speed/st.top,0,1),up,p.boost,p.offroad,this.me.model);
     Sound.tires(p.finished?0:drifting?.55+pct*.45:(down&&pct>.3&&!p.offroad)?.35*pct:Math.max(0,Math.abs(p.yaw)-.22)*3*pct);
@@ -436,6 +451,7 @@ class Race{
     poly(x1-w1,y1,x1+w1,y1,x2+w2,y2,x2-w2,y2,col.road);
     if(seg.start){const cols=10;for(let i=0;i<cols;i++){if((i+seg.index)%2)continue;const a=i/cols,b=(i+1)/cols;poly(x1-w1+2*w1*a,y1,x1-w1+2*w1*b,y1,x2-w2+2*w2*b,y2,x2-w2+2*w2*a,y2,'#f4f4f4')}}
     else if(col.lane){const l1=w1/32,l2=w2/32,lw1=w1*2/LANES,lw2=w2*2/LANES;let lx1=x1-w1+lw1,lx2=x2-w2+lw2;for(let i=1;i<LANES;i++){poly(lx1-l1/2,y1,lx1+l1/2,y1,lx2+l2/2,y2,lx2-l2/2,y2,col.lane);lx1+=lw1;lx2+=lw2}}
+    if(seg.pad){const a1=x1+seg.pad.x*w1,a2=x2+seg.pad.x*w2,h1=w1*.16,h2=w2*.16;poly(a1-h1,y1,a1+h1,y1,a2+h2,y2,a2-h2,y2,seg.index%2?'#29d3ff':'#7af0ff')}
     if(seg.fog<1){c.globalAlpha=1-seg.fog;c.fillStyle=th.fog;c.fillRect(0,y2,w,y1-y2+1);c.globalAlpha=1}
   }
   drawSprite(c,w,img,worldW,scale,x,y,ox,oy,clipY){
@@ -548,7 +564,7 @@ function startRace(o){
   startLoop();
 }
 function closeRace(toHub){
-  const race=S.race;S.race=null;
+  const race=S.race;S.race=null;try{Sound.music(false)}catch{}
   // corrida online que o jogador fechou não pode reabrir sozinha quando a sala mudar
   if(race?.mode==='online'&&race.o?.raceId)S.closedRaceId=race.o.raceId;Sound.silence();cancelAnimationFrame(loopRaf);loopRaf=0;
   if(race?.r3d){try{race.r3d.dispose()}catch{}race.r3d=null}$('grGl')?.remove();$('grStage')?.classList.remove('gr-3d');
@@ -739,7 +755,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261204-body-01',RACE3D_VER='20261204-street-01';let R3D=null;
+const CAR3D_VER='20261204-body-01',RACE3D_VER='20261213-pads-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();

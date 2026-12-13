@@ -155,8 +155,9 @@ export function createRace3D(o){
   const coldGlowTex=keep(tex(radial('rgba(220,245,255,1)','rgba(140,200,255,.5)','rgba(80,140,255,0)')));
   const items={lamp:[],pine:[],palm:[],rock:[],bld:new Map(),cone:[],plane:new Map()};
   const isIn=(arr,img)=>Array.isArray(arr)&&arr.includes(img);
+  const pads=[];
   for(let i=-PRE;i<N+POST;i++){
-    const seg=segAt(i);if(!seg.sprites.length)continue;
+    const seg=segAt(i);if(seg.pad&&i>=0&&i<N)pads.push({j:PRE+i,x:seg.pad.x});if(!seg.sprites.length)continue;
     for(const s of seg.sprites){const j=PRE+i,base={j,x:s.offset,w:s.w,img:s.img};
       if(s.img===SPR.lampWarm||s.img===SPR.lampCold)items.lamp.push({...base,warm:s.img===SPR.lampWarm});
       else if(isIn(SPR.pines,s.img))items.pine.push(base);
@@ -170,6 +171,14 @@ export function createRace3D(o){
   const M4=new T.Matrix4(),Q=new T.Quaternion(),V=new T.Vector3(),Sc=new T.Vector3(),E=new T.Euler(0,0,0,'YXZ');
   const place=(it,lift=0)=>{const a=pt(it.j,it.x*HW,lift);return V.set(a[0],a[1],a[2])};
   function instanced(geo,mat,list,fn,{shadow=false}={}){if(!list.length)return null;const m=new T.InstancedMesh(keep(geo),mat,list.length);list.forEach((it,k)=>{fn(it,k);m.setMatrixAt(k,M4.compose(V,Q,Sc))});m.instanceMatrix.needsUpdate=true;m.castShadow=shadow;m.receiveShadow=!shadow;m.frustumCulled=false;scene.add(m);return m}
+  // placas de turbo: setas brilhando no asfalto
+  let padMat=null;
+  if(pads.length){
+    padMat=keep(new T.MeshBasicMaterial({color:0x35dcff,transparent:true,opacity:.85,depthWrite:false}));
+    const sh=new T.Shape();sh.moveTo(0,1.1);sh.lineTo(1.2,-.2);sh.lineTo(.55,-.2);sh.lineTo(0,.45);sh.lineTo(-.55,-.2);sh.lineTo(-1.2,-.2);sh.closePath();
+    const g=new T.ShapeGeometry(sh);g.rotateX(-Math.PI/2);
+    instanced(g,padMat,pads,it=>{place(it,.05);E.set(0,-H[it.j]-Math.PI/2,0);Q.setFromEuler(E);Sc.set(1.1,1,1.1)});
+  }
   // Postes. À noite os mais próximos da câmera acendem luzes de verdade (um conjunto pequeno de
   // PointLights reaproveitado a cada quadro), iluminando asfalto, carros e calçada.
   const lampHeads=[],lampLights=[];
@@ -468,6 +477,7 @@ export function createRace3D(o){
     if(slowT>2.5){slowT=0;if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;sun.castShadow=false}else if(pr>.7){pr=Math.max(.7,pr-.2);renderer.setPixelRatio(pr);resize()}}}
   function render(dt){
     adapt(dt);
+    if(padMat){const t=performance.now()/1000;padMat.color.setHSL(.53,1,.55+Math.sin(t*8)*.12)}
     const p=race.p,me=race.me;
     const meCar=carFor('me',me.model,me.look,'',true,false);
     const pct=clamp(p.speed/MAX_SPEED,0,1.3);

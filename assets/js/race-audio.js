@@ -145,6 +145,26 @@ export const Sound={
   play(name,vol=.7,rate=1){if(!this.ctx||this.muted)return;const b=this.bufs[name];if(!b)return;const x=this.ctx,s=x.createBufferSource(),g=x.createGain();s.buffer=b;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(this.comp);s.start()},
   silence(){if(!this.ctx)return;const t=this.ctx.currentTime;for(const g of [this.eGain,this.subGain,this.wGain,this.nitroN?.g,this.gravel?.g,this.wind?.g,this.scr?.g])g&&g.gain.setTargetAtTime(0,t,.1)},
   beep(freq=660,dur=.18,type='square',vol=.25){if(!this.ctx)return;const x=this.ctx,o=x.createOscillator(),g=x.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;g.gain.setTargetAtTime(0,x.currentTime+dur*.6,dur*.25);o.connect(g).connect(this.comp);o.start();o.stop(x.currentTime+dur+.2)},
-  crash(){if(!this.ctx)return;const x=this.ctx,s=x.createBufferSource(),f=x.createBiquadFilter(),g=x.createGain();s.buffer=this.noiseBuf;f.type='lowpass';f.frequency.value=500;g.gain.value=.5;g.gain.setTargetAtTime(0,x.currentTime+.05,.08);s.connect(f).connect(g).connect(this.comp);s.start();s.stop(x.currentTime+.5);this.beep(70,.2,'sine',.5);this.play('door',.35,.7)},
-  toggle(){this.muted=!this.muted;localStorage.setItem('grMuted',this.muted?'1':'0');if(this.master)this.master.gain.value=this.muted?0:.55;return this.muted}
+  crash(){if(!this.ctx)return;this.tone(140,.35,'square',.12,0,.4);this.noiseHit(.25,3200,'bandpass',.18);const x=this.ctx,s=x.createBufferSource(),f=x.createBiquadFilter(),g=x.createGain();s.buffer=this.noiseBuf;f.type='lowpass';f.frequency.value=500;g.gain.value=.5;g.gain.setTargetAtTime(0,x.currentTime+.05,.08);s.connect(f).connect(g).connect(this.comp);s.start();s.stop(x.currentTime+.5);this.beep(70,.2,'sine',.5);this.play('door',.35,.7)},
+  // tom curto com envelope
+  tone(f,dur,type='triangle',vol=.2,at=0,slide=0){if(!this.ctx||this.muted)return;const x=this.ctx,t=x.currentTime+at,o=x.createOscillator(),g=x.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+dur);o.connect(g).connect(this.comp);o.start(t);o.stop(t+dur+.05)},
+  noiseHit(dur,freq,type='bandpass',vol=.3,at=0,sweep=0){if(!this.ctx||this.muted)return;const x=this.ctx,t=x.currentTime+at,s=x.createBufferSource(),f=x.createBiquadFilter(),g=x.createGain();s.buffer=this.noiseBuf;f.type=type;f.frequency.setValueAtTime(freq,t);if(sweep)f.frequency.exponentialRampToValueAtTime(freq*sweep,t+dur);f.Q.value=1.2;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0008,t+dur);s.connect(f).connect(g).connect(this.comp);s.start(t);s.stop(t+dur+.05)},
+  // 3, 2, 1 (n>0) e VAI (n=0)
+  count(n){if(n>0){this.tone(n===1?660:520,.22,'square',.16);this.tone(n===1?1320:1040,.12,'sine',.05)}else{[523,659,784,1046].forEach((f,k)=>this.tone(f,.5,'square',.09,k*.015));this.noiseHit(.5,1800,'bandpass',.12,0,.3)}},
+  pad(){this.noiseHit(.45,600,'bandpass',.32,0,6);this.tone(300,.4,'sawtooth',.09,0,4);this.tone(1200,.25,'sine',.06,.08,1.6)},
+  whoosh(k=.7){this.noiseHit(.5,1400,'bandpass',.22*k,0,.35);this.tone(220,.4,'sine',.05*k,0,.6)},
+  overtake(){this.tone(784,.12,'triangle',.12);this.tone(1175,.2,'triangle',.12,.1)},
+  lost(){this.tone(392,.16,'triangle',.06,0,.85)},
+  driftBonus(t){const n=t>2.5?4:t>1.8?3:2;for(let k=0;k<n;k++)this.tone(880*Math.pow(1.26,k),.14,'square',.06,k*.06)},
+  lap(final){if(final){[523,523,784].forEach((f,k)=>this.tone(f,.2,'square',.1,k*.16))}else[659,988].forEach((f,k)=>this.tone(f,.18,'triangle',.11,k*.1))},
+  fanfare(pos){const win=pos===1;const seq=win?[523,659,784,1046,784,1046,1318]:pos<=3?[523,659,784,1046]:[392,330,392,523];seq.forEach((f,k)=>this.tone(f,win&&k===seq.length-1?.9:.24,'square',.1,k*.14));if(win)this.noiseHit(1.2,5000,'highpass',.05,.3)},
+  // música de corrida: baixo pulsando + arpejo, baixinha, sem atrapalhar o motor
+  music(on){if(!this.ctx)return;this.musWant=on;clearInterval(this.musT);this.musT=0;if(!on||this.muted)return;const x=this.ctx,bpm=128,st=60/bpm/4;let next=x.currentTime+.05,i=0;
+    const prog=[[45,57,60,64],[41,53,57,60],[43,55,59,62],[40,52,55,59]],hz=m=>440*Math.pow(2,(m-69)/12);
+    this.musT=setInterval(()=>{if(this.muted||x.state!=='running')return;while(next<x.currentTime+.2){const bar=Math.floor(i/16)%4,s=i%16,ch=prog[bar],at=next-x.currentTime;
+      if(s%2===0)this.tone(hz(ch[0]-12),st*1.6,'sawtooth',.045,at,.98);
+      if(s%4===0)this.noiseHit(.08,120,'lowpass',.16,at);if(s%8===4)this.noiseHit(.12,2400,'bandpass',.06,at);
+      const arp=[1,2,3,2,1,3,2,3][s%8];if(s%2===1)this.tone(hz(ch[arp]+12),st*1.4,'square',.018,at);
+      next+=st;i++}},60)},
+  toggle(){this.muted=!this.muted;if(this.muted){const w=this.musWant;this.music(false);this.musWant=w}else if(this.musWant)setTimeout(()=>this.music(true),0);localStorage.setItem('grMuted',this.muted?'1':'0');if(this.master)this.master.gain.value=this.muted?0:.55;return this.muted}
 };
