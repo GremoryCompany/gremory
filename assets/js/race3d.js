@@ -179,6 +179,35 @@ export function createRace3D(o){
     const g=new T.ShapeGeometry(sh);g.rotateX(-Math.PI/2);
     instanced(g,padMat,pads,it=>{place(it,.05);E.set(0,-H[it.j]-Math.PI/2,0);Q.setFromEuler(E);Sc.set(1.1,1,1.1)});
   }
+  // Cenário de autódromo (Kenney Racing Kit, CC0): pórtico de largada, arquibancadas, torres, tendas e boxes.
+  // Carrega depois da pista, sem travar o início; cada modelo vira um InstancedMesh com cores por vértice.
+  let gone=false;
+  fetch('/assets/models/race/kenney-racing.json?v=20261214-01').then(r=>r.json()).then(K=>{
+    if(gone)return;
+    const mat=keep(new T.MeshStandardMaterial({vertexColors:true,roughness:.75,metalness:.05}));
+    const geo={};const G=name=>{if(geo[name])return geo[name];const parts=K[name];if(!parts)return null;let nv=0,ni=0;for(const g of parts){nv+=g.p.length/3;ni+=g.i.length}
+      const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),col=new Float32Array(nv*3),idx=new Uint32Array(ni);let o=0,oi=0;
+      for(const g of parts){const base=o/3;pos.set(g.p,o);nor.set(g.n,o);for(let k=0;k<g.p.length;k+=3){col[o+k]=g.c[0];col[o+k+1]=g.c[1];col[o+k+2]=g.c[2]}for(const i of g.i)idx[oi++]=i+base;o+=g.p.length}
+      const bg=new T.BufferGeometry();bg.setAttribute('position',new T.BufferAttribute(pos,3));bg.setAttribute('normal',new T.BufferAttribute(nor,3));bg.setAttribute('color',new T.BufferAttribute(col,3));bg.setIndex(new T.BufferAttribute(idx,1));
+      bg.computeBoundingBox();const bb=bg.boundingBox;bg.translate(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);return geo[name]=bg};
+    const list={};const put=(name,i,lat,sc,rot=0)=>{if(i<-PRE+2||i>N+POST-2)return;(list[name]||(list[name]=[])).push({j:PRE+i,lat,s:sc,rot:rot+(lat===0?0:lat<0?Math.PI/2:-Math.PI/2)})};
+    const per=m=>Math.max(1,Math.round(m/SEGM));
+    const side=HW+(night?4.5:7);
+    // largada
+    put('overheadLights',per(12)+26,0,(2*HW+5)/1.26);
+    for(let i=-per(30);i<per(70);i+=per(10.5)){put('grandStandCovered',i,-side-3,10);if(i<per(25))put('grandStandAwning',i,side+3,10)}
+    for(let i=per(80);i<per(120);i+=per(17))put('tentLong',i,side+4,8);
+    for(let i=per(78);i<per(110);i+=per(9.5))put(i%2?'pitsGarage':'pitsOffice',i,-side-2,9.5);
+    // ao longo da pista: torres e bandeiras nas saídas de curva, arquibancadas em algumas retas
+    let run=0,lastBig=0,k=0;
+    for(let i=per(140);i<N-per(40);i++){const c=segs[i].curve,pc=segs[i-1].curve;run=Math.abs(c)<.4?run+1:0;
+      if(Math.abs(pc)>=.4&&Math.abs(c)<.4){const sd=pc>0?-1:1;put(k++%2?'bannerTowerRed':'bannerTowerGreen',i+per(6),sd*side,7);put(k%2?'flagRed':'flagGreen',i+per(14),sd*(side-1),5)}
+      if(run===per(60)&&i-lastBig>per(400)){lastBig=i;const sd=k++%2?1:-1;for(let q=0;q<4;q++)put('grandStandCovered',i-per(40)+q*per(10.5),sd*(side+3),10);put('tentClosedLong',i,-sd*(side+3),8)}
+      if(!night&&i%per(90)===0)put(i%2?'treeLarge':'treeSmall',i,(i%3?1:-1)*(side+10),9)}
+    for(const [name,arr] of Object.entries(list)){const g=G(name);if(!g)continue;
+      const m=instanced(g,mat,arr,it=>{const a=pt(it.j,it.lat,0);V.set(a[0],a[1],a[2]);E.set(0,-H[it.j]+it.rot,0);Q.setFromEuler(E);Sc.setScalar(it.s)},{shadow:!low});
+      if(m)m.receiveShadow=!low}
+  }).catch(e=>console.warn('[racing] cenário',e));
   // Postes. À noite os mais próximos da câmera acendem luzes de verdade (um conjunto pequeno de
   // PointLights reaproveitado a cada quadro), iluminando asfalto, carros e calçada.
   const lampHeads=[],lampLights=[];
@@ -527,7 +556,7 @@ export function createRace3D(o){
     driftUI=lerp(driftUI,Math.abs(p.drift||0)>.35?1:0,.1);
     return{drift:driftUI,boost:p.boost,pct}
   }
-  function dispose(){for(const c of cars.values())releaseCar(c);cars.clear();for(const d of disposables)d.dispose?.();scene.environment?.dispose?.();renderer.dispose();renderer.forceContextLoss?.()}
+  function dispose(){gone=true;for(const c of cars.values())releaseCar(c);cars.clear();for(const d of disposables)d.dispose?.();scene.environment?.dispose?.();renderer.dispose();renderer.forceContextLoss?.()}
   if(/[?&]grdebug/.test(location.search))window.__r3d={scene,camera,renderer,T};
   return{render,resize,dispose};
 }

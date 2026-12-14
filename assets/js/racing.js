@@ -755,7 +755,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261204-body-01',RACE3D_VER='20261213-pads-01';let R3D=null;
+const CAR3D_VER='20261204-body-01',RACE3D_VER='20261214-kenney-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
