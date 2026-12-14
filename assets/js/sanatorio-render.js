@@ -1,6 +1,6 @@
 // Sanatório São Lázaro — visão em primeira pessoa (Three.js)
 import * as T from '../vendor/three/three.module.js';
-import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261206-05';
+import { W, H, FLOOR, ROOM_AT, ROOMS, SOLIDS, SPOTS, GENERATORS, LEVER, CHAIN, POWER, EXIT_CELLS, NOTES, DOORS, wallAt } from './sanatorio-engine.js?v=20261214-01';
 
 const S = 2;            // metros por ladrilho
 const WALL_H = 3.1;
@@ -396,6 +396,49 @@ export function createSanatorioRenderer(canvas) {
     scene.add(g); props.set(s.id, g);
   }
   for (const s of SOLIDS) build(s);
+
+  // ---------- modelos 3D reais (Poly Haven, CC0 — ver assets/models/sanatorio/LICENCA.md) ----------
+  // Carregados depois da cena: o jogo abre na hora e os móveis aparecem em seguida.
+  // Cada um cabe no espaço do SOLID (a colisão é a mesma do motor); decorativos têm posição própria.
+  const DECOR = [
+    { model: 'vintage_crutches_01', x: 13.8, y: 8.6, h: 0, rot: -Math.PI / 2 },
+    { model: 'medical_box', x: 17.2, y: 6.55, h: 1.08, rot: .3 },
+    { model: 'old_gas_mask', x: 43.4, y: 28.05, h: .94, rot: 2.2 },
+    { model: 'old_gas_mask', x: 70.6, y: 20.5, h: .78, rot: -.6 },
+    { model: 'wall_clock', x: 31, y: 20.04, h: 2.3, rot: 0 },
+    { model: 'metal_stool_01', x: 38.3, y: 27.7, h: 0, rot: .5 },
+    { model: 'metal_stool_01', x: 63.3, y: 10.6, h: 0, rot: 1.1 },
+    { model: 'medical_box', x: 9.4, y: 23.1, h: .88, rot: -.4 },
+  ];
+  const HEAVY = new Set(['wheelchair_01', 'old_gas_mask']);
+  (async () => {
+    try {
+      const { GLTFLoader } = await import('../vendor/three/GLTFLoader.js');
+      const loader = new GLTFLoader(), cache = new Map(), box3 = new T.Box3(), v3 = new T.Vector3();
+      const want = (m) => !mobile || !HEAVY.has(m) || m === 'wheelchair_01';
+      const get = (m) => { if (!cache.has(m)) cache.set(m, loader.loadAsync(`/assets/models/sanatorio/${m}.glb?v=20261214-01`).then(g => g.scene)); return cache.get(m); };
+      const prep = (src, rot) => {
+        const o = src.clone(true); o.rotation.y = rot || 0;
+        o.traverse(c => { if (c.isMesh) { c.castShadow = !mobile; c.receiveShadow = true; if (c.material) c.material.envMapIntensity = .4; } });
+        const holder = new T.Group(); holder.add(o); holder.updateMatrixWorld(true); box3.setFromObject(o); return { holder, o };
+      };
+      for (const s of SOLIDS) {
+        if (s.kind !== 'modelo' || !want(s.model)) continue;
+        if (mobile && s.id === 'mCadeira2') continue;
+        const src = await get(s.model); const { holder, o } = prep(src, s.rot);
+        box3.getSize(v3); const k = Math.min(1, (s.w * S) / Math.max(.01, v3.x), (s.h * S) / Math.max(.01, v3.z)) * .98;
+        o.scale.multiplyScalar(k); holder.updateMatrixWorld(true); box3.setFromObject(o); box3.getCenter(v3);
+        const [cx, cz] = centerOf(s); o.position.x -= v3.x; o.position.z -= v3.z; o.position.y -= box3.min.y;
+        holder.position.set(cx, 0, cz); holder.updateMatrixWorld(true); scene.add(holder);
+      }
+      for (const d of DECOR) {
+        if (!want(d.model)) continue;
+        const src = await get(d.model); const { holder, o } = prep(src, d.rot);
+        box3.getCenter(v3); o.position.x -= v3.x; o.position.z -= v3.z; o.position.y -= box3.min.y;
+        holder.position.set(d.x * S, d.h, d.y * S); scene.add(holder);
+      }
+    } catch (e) { console.warn('[sanatorio] modelos 3D indisponíveis', e); }
+  })();
 
   // ---------- detalhes: escritas, sangue, papéis, objetos soltos ----------
   function decalTexture(paint, w = 512, h = 256) {

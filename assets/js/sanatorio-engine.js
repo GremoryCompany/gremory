@@ -146,6 +146,12 @@ export const SOLIDS = [
   { id: 'altar', kind: 'altar', x: 59.6, y: 31.95, w: 2.8, h: .9 },
   ...[[56, 30], [62.4, 30], [56, 31], [62.4, 31]].map(([x, y], i) => ({ id: `bancoC${i}`, kind: 'bancoIgreja', x, y, w: 2.8, h: .42 })),
   { id: 'escH13', kind: 'esconderijo', x: 66.1, y: 29.2, w: .85, h: 1 },
+  // móveis com modelo 3D (Poly Haven, CC0) — a forma vem do arquivo .glb
+  { id: 'mCadeira1', kind: 'modelo', model: 'wheelchair_01', x: 12, y: 15.08, w: .55, h: .45, rot: Math.PI / 2 },
+  { id: 'mCadeira2', kind: 'modelo', model: 'wheelchair_01', x: 58.3, y: 26.05, w: .55, h: .45, rot: Math.PI / 2 },
+  { id: 'mMesaPosto', kind: 'modelo', model: 'metal_office_desk', x: 19.6, y: 11.7, w: 1.2, h: .48, rot: Math.PI },
+  { id: 'mEstanteO', kind: 'modelo', model: 'steel_frame_shelves_01', x: 52.2, y: 14.55, w: 1.1, h: .42, rot: Math.PI },
+  { id: 'mRack', kind: 'modelo', model: 'worn_metal_rack', x: 64.3, y: 1.03, w: .5, h: .32 },
 ];
 
 export const HIDES = [
