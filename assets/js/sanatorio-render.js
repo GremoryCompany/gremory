@@ -103,8 +103,8 @@ function cyl(r, h, mat, x = 0, y = 0, z = 0, parent, seg = 18) {
 export function createSanatorioRenderer(canvas) {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const renderer = new T.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 1.75));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 1.75));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
   renderer.outputColorSpace = T.SRGBColorSpace;
   const scene = new T.Scene();
@@ -587,16 +587,32 @@ export function createSanatorioRenderer(canvas) {
       tube.position.set(fx * S, WALL_H - .05, fz * S); scene.add(tube); fixtures.push(tube);
     }
     const light = new T.PointLight(0xffe8c0, 0, Math.max(room.w, room.h) * S * .9, 1.6);
-    light.position.set((room.x + room.w / 2) * S, WALL_H - .4, (room.y + room.h / 2) * S); light.visible = false; scene.add(light);
+    light.position.set((room.x + room.w / 2) * S, WALL_H - .4, (room.y + room.h / 2) * S); light.visible = false; // dado: a luz real vem do pool
     roomLights.push({ room, light, fixtures, on: false, flicker: RAND() * 10 });
   }
   // luzes de emergência vermelhas antes do circuito
   const emergency = [[12, 16], [33, 16], [23, 9], [31, 26], [60, 6], [61, 27], [51.5, 3], [51.5, 31]].map(([x, y]) => {
-    const l = new T.PointLight(0xff2a1a, 3, 10, 1.8); l.position.set(x * S, WALL_H - .3, y * S); scene.add(l);
+    const l = new T.PointLight(0xff2a1a, 3, 10, 1.8); l.position.set(x * S, WALL_H - .3, y * S);
     const bulb = new T.Mesh(new T.BoxGeometry(.25, .12, .12), new T.MeshStandardMaterial({ color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2 }));
     bulb.position.copy(l.position).setY(WALL_H - .08); scene.add(bulb); return { l, bulb, seed: RAND() * 50 };
   });
 
+  // Pool fixo de luzes: só as N mais próximas da câmera acendem de verdade. Número de luzes
+  // constante = shader não recompila ao ligar geradores, e o celular calcula poucas luzes por pixel.
+  const pool = Array.from({ length: mobile ? 3 : 7 }, () => { const l = new T.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; });
+  const lightCands = [];
+  function assignPool() {
+    lightCands.length = 0; const c = camera.position;
+    for (const r of roomLights) if (r.light.visible && r.light.intensity > 0) lightCands.push(r.light);
+    for (const e of emergency) if (e.l.visible && e.l.intensity > 0) lightCands.push(e.l);
+    for (const l of lightCands) l.userData.d = l.position.distanceToSquared(c) - l.distance * l.distance * .25;
+    lightCands.sort((a, b) => a.userData.d - b.userData.d);
+    for (let i = 0; i < pool.length; i++) {
+      const p = pool[i], src = lightCands[i];
+      if (!src) { p.intensity = 0; continue; }
+      p.position.copy(src.position); p.color.copy(src.color); p.distance = src.distance; p.decay = src.decay; p.intensity = src.intensity;
+    }
+  }
   // lanterna local
   const flashlight = new T.SpotLight(0xfff1d6, 26, 26, .46, .5, 1.25);
   flashlight.castShadow = true; flashlight.shadow.mapSize.set(mobile ? 512 : 1024, mobile ? 512 : 1024); flashlight.shadow.bias = -.0006;
@@ -1018,6 +1034,7 @@ export function createSanatorioRenderer(canvas) {
     for (const sw of swingers) { sw.pivot.rotation.z = Math.sin(tNow * .9 + sw.seed) * .12; sw.pivot.rotation.x = Math.cos(tNow * .7 + sw.seed) * .06; sw.bulb.material.emissiveIntensity = Math.random() < .02 ? 1.2 : .2; }
     brokenTube.material.emissiveIntensity = Math.random() < .035 ? 2 + Math.random() * 2 : 0;
     ambient.intensity = me?.status === 'alive' ? .08 : .14;
+    camera.updateMatrixWorld(); assignPool();
     renderer.render(scene, camera);
   }
 
