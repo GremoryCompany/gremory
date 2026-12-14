@@ -757,95 +757,219 @@ export function createSanatorioRenderer(canvas) {
     av.body.position.y = walking ? Math.abs(Math.cos(av.phase)) * (run ? .05 : .03) : 0;
     av.torso.rotation.z = run ? -.22 : (p.status === 'alive' && !walking ? Math.sin(performance.now() / 900) * .015 : -.05 * a);
   }
+  // ---------- formas orgânicas ----------
+  // desloca vértices ao longo da normal com um ruído barato: nada fica liso como primitiva
+  function lumpy(geo, amp, f = 9, seed = 1) {
+    const p = geo.attributes.position, v = new T.Vector3(); geo.computeVertexNormals(); const n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const d = (Math.sin(v.x * f + seed) * Math.sin(v.y * f * 1.3 + seed * 2) * Math.sin(v.z * f * .9 + seed * 3) + Math.sin(v.y * f * 2.7 + seed) * .35) * amp;
+      p.setXYZ(i, v.x + n.getX(i) * d, v.y + n.getY(i) * d, v.z + n.getZ(i) * d);
+    }
+    geo.computeVertexNormals(); return geo;
+  }
+  // osso fino com junta saliente na ponta de cima, crescendo para -y
+  function boneLimb(r0, r1, len, mat, knob = 1.35, seed = 1) {
+    const pts = [new T.Vector2(.001, -len)];
+    for (let i = 10; i >= 0; i--) { const t = i / 10; let r = lerp(r0, r1, t) * (1 - .22 * Math.sin(t * Math.PI)); if (t < .14) r *= lerp(knob, 1, t / .14); if (t > .9) r *= lerp(1, knob * .85, (t - .9) / .1); pts.push(new T.Vector2(Math.max(.003, r), -t * len)); }
+    pts.push(new T.Vector2(.001, 0));
+    const m = new T.Mesh(lumpy(new T.LatheGeometry(pts, 12), r0 * .09, 40, seed), mat); m.castShadow = true; return m;
+  }
+  const lathe = (pts, mat, seg = 18, amp = 0, seed = 1) => { const g = new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg); if (amp) lumpy(g, amp, 14, seed); const m = new T.Mesh(g, mat); m.castShadow = true; return m; };
+  // dedo em 3 falanges (grupos encadeados) — guardados para fechar/abrir a mão
+  function finger(len, r, mat, nailMat, parent) {
+    let at = parent; const joints = [];
+    for (let k = 0; k < 3; k++) {
+      const j = new T.Group(); j.position.y = k ? -len * (1 - k * .18) : 0; at.add(j); joints.push(j);
+      const seg = new T.Mesh(new T.CapsuleGeometry(r * (1 - k * .15), len * (1 - (k + 1) * .18), 3, 6), mat); seg.position.y = -len * (1 - (k + 1) * .18) / 2; j.add(seg); at = j;
+    }
+    const claw = new T.Mesh(new T.ConeGeometry(r * .9, len * .7, 6), nailMat); claw.rotation.x = Math.PI; claw.position.y = -len * .62; at.add(claw);
+    return joints;
+  }
+
   const monster = new T.Group(); scene.add(monster);
   const mParts = {};
   {
-    // texturas: pele cinzenta com veias e hematomas; camisa de força imunda
-    const skinTex = canvasTexture(256, (g, s) => {
-      g.fillStyle = '#9d988a'; g.fillRect(0, 0, s, s); speckle(g, s, 5000, .06, .12);
-      grime(g, s, 18, 'rgba(70,60,90,.45)', 40); grime(g, s, 12, 'rgba(90,20,15,.4)', 25);
-      g.strokeStyle = 'rgba(55,50,85,.55)'; g.lineWidth = 1.5;
-      for (let i = 0; i < 26; i++) { let x = RAND() * s, y = RAND() * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (RAND() - .5) * 30; y += 8 + RAND() * 14; g.lineTo(x, y); } g.stroke(); }
+    // pele: cinza-esverdeada, veias roxas, hematomas, cicatrizes; o mesmo desenho vira relevo (bump)
+    const skinTex = canvasTexture(512, (g, s) => {
+      g.fillStyle = '#9a9585'; g.fillRect(0, 0, s, s); speckle(g, s, 14000, .07, .14);
+      grime(g, s, 40, 'rgba(70,60,95,.45)', 60); grime(g, s, 26, 'rgba(95,25,18,.45)', 40); grime(g, s, 30, 'rgba(60,70,40,.35)', 50);
+      g.strokeStyle = 'rgba(50,45,90,.6)'; g.lineWidth = 2;
+      for (let i = 0; i < 60; i++) { let x = RAND() * s, y = RAND() * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (RAND() - .5) * 36; y += 8 + RAND() * 16; g.lineTo(x, y); } g.stroke(); }
+      g.strokeStyle = 'rgba(40,10,8,.75)'; g.lineWidth = 3;
+      for (let i = 0; i < 9; i++) { const x = RAND() * s, y = RAND() * s, l = 30 + RAND() * 70, a = RAND() * Math.PI; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); for (let k = 0; k < l; k += 7) { const px = x + Math.cos(a) * k, py = y + Math.sin(a) * k; g.lineWidth = 1.5; g.beginPath(); g.moveTo(px - Math.sin(a) * 5, py + Math.cos(a) * 5); g.lineTo(px + Math.sin(a) * 5, py - Math.cos(a) * 5); g.stroke(); g.lineWidth = 3; } }
     }, [1, 2]);
-    const gownTex = canvasTexture(256, (g, s) => {
-      g.fillStyle = '#a9a48f'; g.fillRect(0, 0, s, s);
-      g.strokeStyle = 'rgba(50,45,35,.35)'; g.lineWidth = 1; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(0, i * 7 + RAND() * 2); g.lineTo(s, i * 7 + RAND() * 4); g.stroke(); }
-      grime(g, s, 45, 'rgba(60,50,25,.5)', 45); grime(g, s, 14, 'rgba(80,6,4,.8)', 35);
-      g.fillStyle = 'rgba(70,5,3,.75)'; for (let i = 0; i < 10; i++) { const x = RAND() * s; g.fillRect(x, s * .2 + RAND() * s * .3, 2 + RAND() * 3, 30 + RAND() * 80); }
-      g.fillStyle = '#2b2620'; g.font = 'bold 34px monospace'; g.fillText('31', s * .58, s * .3);
+    const gownTex = canvasTexture(512, (g, s) => {
+      g.fillStyle = '#a49e88'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(50,45,35,.3)'; g.lineWidth = 1; for (let i = 0; i < 90; i++) { g.beginPath(); g.moveTo(0, i * 6 + RAND() * 2); g.lineTo(s, i * 6 + RAND() * 4); g.stroke(); }
+      grime(g, s, 90, 'rgba(60,50,25,.5)', 70); grime(g, s, 30, 'rgba(80,6,4,.85)', 50);
+      g.fillStyle = 'rgba(70,5,3,.75)'; for (let i = 0; i < 22; i++) { const x = RAND() * s; g.fillRect(x, s * .2 + RAND() * s * .3, 2 + RAND() * 4, 40 + RAND() * 140); }
+      g.fillStyle = '#2b2620'; g.font = 'bold 64px monospace'; g.fillText('31', s * .58, s * .3);
     });
-    const bandTex = canvasTexture(128, (g, s) => {
-      g.fillStyle = '#cfc6a8'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(90,80,50,.5)'; for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(0, i * 13); g.lineTo(s, i * 13 + 6); g.stroke(); }
-      for (const x of [s * .09, s * .91]) { const gr = g.createRadialGradient(x, s * .5, 2, x, s * .5, 26); gr.addColorStop(0, 'rgba(60,0,0,1)'); gr.addColorStop(1, 'rgba(90,10,5,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(60,0,0,.9)'; g.fillRect(x - 2, s * .5, 4, s * .5); }
+    const bandTex = canvasTexture(256, (g, s) => {
+      g.fillStyle = '#cfc6a8'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(90,80,50,.5)'; for (let i = 0; i < 20; i++) { g.beginPath(); g.moveTo(0, i * 13); g.lineTo(s, i * 13 + 6); g.stroke(); }
+      grime(g, s, 16, 'rgba(90,70,30,.35)', 40);
+      for (const x of [s * .09, s * .91]) { const gr = g.createRadialGradient(x, s * .5, 2, x, s * .5, 52); gr.addColorStop(0, 'rgba(60,0,0,1)'); gr.addColorStop(1, 'rgba(90,10,5,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(60,0,0,.9)'; g.fillRect(x - 3, s * .5, 6, s * .5); }
     });
-    const SKIN = material(0x6a6e66, .55, 0, { map: skinTex }), GOWN = material(0x76715f, .95, 0, { map: gownTex });
-    const BAND = material(0x9c947c, 1, 0, { map: bandTex }), STRAP = material(0x3a2c1c, .8), BUCKLE = material(0x8d8a7c, .35, .8);
-    const MOUTH = new T.MeshBasicMaterial({ color: 0x140202 }), TOOTH = material(0x8f8160, .45);
+    const SKIN = material(0x6c7066, .5, 0, { map: skinTex, bumpMap: skinTex, bumpScale: 1.4 });
+    const GOWN = material(0x76715f, .95, 0, { map: gownTex, bumpMap: gownTex, bumpScale: .6, side: T.DoubleSide });
+    const BAND = material(0x9c947c, 1, 0, { map: bandTex, bumpMap: bandTex, bumpScale: .8 }), STRAP = material(0x3a2c1c, .8), BUCKLE = material(0x8d8a7c, .35, .8);
+    const MOUTH = new T.MeshBasicMaterial({ color: 0x120101 }), TOOTH = material(0x8f8160, .45), CLAW = material(0x1d1610, .35, .1);
+    const WET = material(0x4a0705, .18, 0, { emissive: 0x1a0000 }), BONE = material(0xbdb49a, .6), STITCH = material(0x15100c, .9);
     const cap = (r, len, mat) => new T.Mesh(new T.CapsuleGeometry(r, len, 4, 10), mat);
-    // tronco curvado em camisa de força aberta (costelas à mostra)
+
+    // tronco esquelético: caixa torácica estreita, barriga funda, coluna e clavículas saltadas
     const torso = new T.Group(); torso.position.y = 1.02; monster.add(torso);
-    const jacket = cap(.21, .62, GOWN); jacket.position.y = .4; jacket.scale.set(1.05, 1, .66); torso.add(jacket);
-    const chest = new T.Mesh(new T.CapsuleGeometry(.15, .3, 4, 10), SKIN); chest.position.set(0, .5, .07); chest.scale.set(.9, 1, .55); torso.add(chest);
-    for (let i = 0; i < 5; i++) { const rib = new T.Mesh(new T.TorusGeometry(.13 - i * .006, .011, 5, 14, Math.PI * .9), material(0xc0b8a0, .6)); rib.position.set(0, .66 - i * .06, .1); rib.rotation.set(.15, 0, Math.PI * 1.05); rib.scale.z = .5; torso.add(rib); }
-    for (let i = 0; i < 4; i++) { const st = box(.46, .045, .3, STRAP, 0, .15 + i * .17, -.005, torso); st.scale.z = .5 + (i % 2) * .1; box(.05, .06, .02, BUCKLE, .2, .15 + i * .17, .1, torso); }
-    for (let i = 0; i < 3; i++) { const hang = box(.035, .5 + RAND() * .3, .01, STRAP, -.15 + i * .14, -.15, .12, torso); hang.rotation.z = (RAND() - .5) * .4; hang.userData.sway = RAND() * 6; (mParts.straps ||= []).push(hang); }
-    const neck = cap(.045, .22, SKIN); neck.position.set(0, .86, .08); neck.rotation.x = .5; torso.add(neck);
-    // cabeça alongada, vendada, mandíbula deslocada
-    const head = new T.Group(); head.position.set(0, 1.02, .16); torso.add(head);
-    const skull = new T.Mesh(new T.SphereGeometry(.14, 18, 14), SKIN); skull.scale.set(.85, 1.28, .98); head.add(skull);
-    const band = new T.Mesh(new T.CylinderGeometry(.128, .132, .09, 18, 1, true), BAND); band.position.set(0, .03, .005); band.scale.z = 1.12; head.add(band);
-    // sangue escorrendo por baixo da venda
-    for (const sx of [-.045, .045]) for (let k = 0; k < 2; k++) { const drip = box(.008, .06 + RAND() * .07, .006, material(0x3a0302, .3), sx + (k - .5) * .012, -.04 - k * .015, .128, head); drip.rotation.z = (RAND() - .5) * .2; }
-    const brow = new T.Mesh(new T.SphereGeometry(.05, 10, 8), SKIN); brow.position.set(0, .1, .1); brow.scale.set(2, .5, .8); head.add(brow);
-    const jaw = new T.Group(); jaw.position.set(0, -.08, .02); head.add(jaw);
-    const jawBone = new T.Mesh(new T.SphereGeometry(.09, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), SKIN); jawBone.scale.set(1, 1.6, 1.15); jawBone.position.set(0, -.02, .02); jaw.add(jawBone);
-    const mouth = new T.Mesh(new T.SphereGeometry(.052, 12, 10), MOUTH); mouth.scale.set(.85, 1.7, .4); mouth.position.set(0, -.1, .1); head.add(mouth);
-    for (let i = 0; i < 9; i++) {
-      const a = -.6 + i * .15;
-      const up = box(.012, .038, .01, TOOTH, Math.sin(a) * .07, -.075, .1 + Math.cos(a) * .015, head); up.rotation.z = (RAND() - .5) * .4;
-      const low = box(.012, .034, .01, TOOTH, Math.sin(a) * .065, -.03, .095 + Math.cos(a) * .015, jaw); low.rotation.z = (RAND() - .5) * .5;
+    const chest = lathe([[.001, -.02], [.1, 0], [.115, .12], [.13, .3], [.19, .5], [.205, .66], [.2, .78], [.15, .88], [.06, .94], [.001, .95]], SKIN, 20, .006, 3);
+    chest.scale.set(1, 1, .6); torso.add(chest);
+    for (let i = 0; i < 7; i++) for (const sd of [-1, 1]) {
+      const rib = new T.Mesh(new T.TorusGeometry(.15 - i * .008, .009, 5, 12, Math.PI * .42), BONE);
+      rib.position.set(sd * .01, .74 - i * .055, .02); rib.rotation.set(Math.PI / 2 + .25, 0, sd > 0 ? -.15 : Math.PI + .15); rib.scale.set(1, .62, 1); torso.add(rib);
     }
-    for (let i = 0; i < 7; i++) { const hair = box(.006, .22 + RAND() * .18, .006, material(0x14110e, 1), (RAND() - .5) * .2, -.05, -.03 - RAND() * .09, head); hair.rotation.set((RAND() - .5) * .6, 0, (RAND() - .5) * .5); }
-    // membros longos com cotovelo/joelho e dedos compridos
-    const limb = (r, upper, lower, hand) => {
+    for (let i = 0; i < 11; i++) { const v = new T.Mesh(new T.SphereGeometry(.022, 8, 6), SKIN); v.position.set(0, .1 + i * .075, -.115 + Math.sin(i / 10 * Math.PI) * -.02); v.scale.set(1, .7, .8); torso.add(v); }
+    for (const sd of [-1, 1]) { const cl = cap(.014, .17, BONE); cl.rotation.z = sd * (Math.PI / 2 - .25); cl.position.set(sd * .1, .86, .07); torso.add(cl); }
+    // ferida aberta costurada no peito
+    const wound = new T.Mesh(new T.SphereGeometry(.05, 12, 8), WET); wound.scale.set(1.6, .3, .35); wound.rotation.z = -.6; wound.position.set(.04, .5, .115); torso.add(wound);
+    for (let i = 0; i < 7; i++) { const st = box(.004, .045, .004, STITCH, -.04 + i * .025, .45 + i * .015, .125, torso); st.rotation.z = .9; }
+    // camisa de força rasgada: aberta na frente, pendurada nos ombros
+    const jacket = new T.Mesh(new T.CylinderGeometry(.235, .2, .66, 18, 4, true, .75, Math.PI * 2 - 1.5), GOWN);
+    lumpy(jacket.geometry, .012, 18, 5); jacket.position.y = .48; jacket.scale.z = .68; jacket.castShadow = true; torso.add(jacket);
+    for (let i = 0; i < 3; i++) { box(.47, .04, .02, STRAP, 0, .2 + i * .19, -.14, torso); box(.05, .06, .02, BUCKLE, .21, .2 + i * .19, -.05, torso); }
+    for (let i = 0; i < 4; i++) { const hang = box(.035, .45 + RAND() * .35, .01, STRAP, -.19 + i * .13, -.12, .1 - (i % 2) * .2, torso); hang.rotation.z = (RAND() - .5) * .4; hang.userData.sway = RAND() * 6; (mParts.straps ||= []).push(hang); }
+    const neck = boneLimb(.05, .042, .24, SKIN, 1.1, 7); neck.rotation.x = Math.PI - .5; neck.position.set(0, .82, .02); torso.add(neck);
+    // cabeça alongada e deformada, vendada; boca rasgada até as bochechas
+    const head = new T.Group(); head.position.set(0, 1.02, .16); torso.add(head);
+    const skull = new T.Mesh(lumpy(new T.SphereGeometry(.14, 28, 22), .012, 22, 9), SKIN); skull.scale.set(.82, 1.3, .98); head.add(skull);
+    for (const sd of [-1, 1]) {
+      const cheek = new T.Mesh(new T.SphereGeometry(.04, 10, 8), SKIN); cheek.position.set(sd * .075, -.03, .09); cheek.scale.set(.8, 1.2, .6); head.add(cheek);
+      const ear = new T.Mesh(lumpy(new T.SphereGeometry(.03, 8, 6), .006, 40), SKIN); ear.position.set(sd * .118, .0, -.01); ear.scale.set(.4, 1, .8); head.add(ear);
+      const nost = new T.Mesh(new T.SphereGeometry(.009, 6, 5), MOUTH); nost.position.set(sd * .012, -.035, .135); head.add(nost);
+      // corte do sorriso rasgado
+      const cut = box(.05, .006, .006, WET, sd * .07, -.085 + .012, .105, head); cut.rotation.z = sd * .35; cut.rotation.y = -sd * .5;
+    }
+    const band = new T.Mesh(new T.CylinderGeometry(.126, .131, .095, 22, 1, true), BAND); band.position.set(0, .035, .005); band.scale.z = 1.13; head.add(band);
+    const band2 = band.clone(); band2.position.y = .07; band2.rotation.z = .18; band2.scale.set(1.02, .6, 1.15); head.add(band2);
+    for (const sx of [-.045, .045]) for (let k = 0; k < 3; k++) { const drip = box(.008, .05 + RAND() * .1, .006, material(0x3a0302, .2), sx + (k - 1) * .011, -.04 - k * .012, .13, head); drip.rotation.z = (RAND() - .5) * .2; }
+    const brow = new T.Mesh(new T.SphereGeometry(.05, 10, 8), SKIN); brow.position.set(0, .11, .1); brow.scale.set(2, .5, .8); head.add(brow);
+    const jaw = new T.Group(); jaw.position.set(0, -.08, .02); head.add(jaw);
+    const jawBone = new T.Mesh(lumpy(new T.SphereGeometry(.09, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), .006, 30, 4), SKIN); jawBone.scale.set(1, 1.7, 1.15); jawBone.position.set(0, -.02, .02); jaw.add(jawBone);
+    const mouth = new T.Mesh(new T.SphereGeometry(.056, 12, 10), MOUTH); mouth.scale.set(1.05, 1.7, .4); mouth.position.set(0, -.1, .1); head.add(mouth);
+    const tongue = new T.Mesh(new T.CapsuleGeometry(.018, .06, 3, 6), WET); tongue.rotation.x = 1.3; tongue.position.set(0, -.07, .07); jaw.add(tongue);
+    for (let i = 0; i < 11; i++) {
+      const a = -.7 + i * .14, l = .03 + RAND() * .03;
+      const up = new T.Mesh(new T.ConeGeometry(.007, l, 4), TOOTH); up.rotation.x = Math.PI; up.rotation.z = (RAND() - .5) * .5; up.position.set(Math.sin(a) * .07, -.072 - l / 2, .1 + Math.cos(a) * .015); head.add(up);
+      const low = new T.Mesh(new T.ConeGeometry(.006, l * .9, 4), TOOTH); low.rotation.z = (RAND() - .5) * .6; low.position.set(Math.sin(a) * .065, -.03 + l / 2 - .02, .095 + Math.cos(a) * .015); jaw.add(low);
+    }
+    for (let i = 0; i < 16; i++) { const hair = box(.004, .2 + RAND() * .26, .004, material(0x14110e, 1), (RAND() - .5) * .22, -.06, -.02 - RAND() * .1, head); hair.rotation.set((RAND() - .5) * .7, 0, (RAND() - .5) * .6); }
+    // membros: ossudos, juntas saltadas, dedos de 3 falanges com garras
+    const fingers = [];
+    const limb = (r, upper, lower, hand, seed) => {
       const root = new T.Group();
-      const a = cap(r, upper, SKIN); a.position.y = -upper / 2 - r; root.add(a);
+      root.add(boneLimb(r * 1.05, r * .8, upper + r * 1.6, SKIN, 1.3, seed));
       const joint = new T.Group(); joint.position.y = -upper - r * 1.6; root.add(joint);
-      const b = cap(r * .82, lower, SKIN); b.position.y = -lower / 2 - r; joint.add(b);
+      const knob = new T.Mesh(lumpy(new T.SphereGeometry(r * 1.05, 10, 8), r * .1, 50), SKIN); joint.add(knob);
+      joint.add(boneLimb(r * .9, r * .55, lower + r * 1.8, SKIN, 1.15, seed + 3));
       const end = new T.Group(); end.position.y = -lower - r * 1.8; joint.add(end);
       if (hand) {
-        const palm = box(.07, .09, .03, SKIN, 0, -.03, 0, end);
-        for (let f = 0; f < 4; f++) { const fg = cap(.008, .13 + (f === 1 || f === 2 ? .04 : 0), SKIN); fg.position.set(-.027 + f * .018, -.15, .015); fg.rotation.x = -.35; end.add(fg); const nail = box(.01, .02, .006, material(0x2a2018, .4), -.027 + f * .018, -.24, .05, end); nail.rotation.x = -.35; }
-        palm.castShadow = true;
-      } else { box(.09, .05, .22, SKIN, 0, -.02, .06, end); }
+        const palm = new T.Mesh(lumpy(new T.BoxGeometry(.075, .095, .03, 3, 3, 2), .004, 60), SKIN); palm.position.y = -.035; end.add(palm);
+        for (let f = 0; f < 4; f++) { const base = new T.Group(); base.position.set(-.028 + f * .019, -.08, .006); base.rotation.x = -.2; end.add(base); fingers.push(finger(.07 + (f === 1 || f === 2 ? .02 : 0), .0085, SKIN, CLAW, base)); }
+        const th = new T.Group(); th.position.set(.04, -.03, .015); th.rotation.z = -.7; end.add(th); fingers.push(finger(.05, .009, SKIN, CLAW, th));
+      } else {
+        const foot = new T.Mesh(lumpy(new T.BoxGeometry(.085, .045, .2, 3, 2, 4), .006, 40), SKIN); foot.position.set(0, -.02, .06); end.add(foot);
+        for (let t = 0; t < 4; t++) { const toe = new T.Mesh(new T.CapsuleGeometry(.009, .03, 3, 6), SKIN); toe.rotation.x = Math.PI / 2; toe.position.set(-.03 + t * .02, -.03, .17); end.add(toe); }
+      }
       return { root, joint };
     };
-    const armL = limb(.042, .48, .5, true), armR = limb(.042, .48, .5, true);
-    armL.root.position.set(-.26, .63, .02); armR.root.position.set(.26, .63, .02); torso.add(armL.root, armR.root);
-    const legL = limb(.065, .44, .46, false), legR = limb(.065, .44, .46, false);
-    legL.root.position.set(-.11, 1.02, 0); legR.root.position.set(.11, 1.02, 0);
-    for (const l of [legL, legR]) { const shorts = cap(.085, .2, GOWN); shorts.position.y = -.14; l.root.add(shorts); }
+    const armL = limb(.04, .5, .52, true, 11), armR = limb(.04, .5, .52, true, 17);
+    armL.root.position.set(-.25, .8, -.01); armR.root.position.set(.25, .8, -.01); torso.add(armL.root, armR.root);
+    for (const sd of [-1, 1]) { const sh = new T.Mesh(lumpy(new T.SphereGeometry(.06, 12, 10), .006, 40), SKIN); sh.position.set(sd * .23, .8, -.01); torso.add(sh); }
+    const legL = limb(.06, .44, .46, false, 23), legR = limb(.06, .44, .46, false, 29);
+    legL.root.position.set(-.1, 1.02, 0); legR.root.position.set(.1, 1.02, 0);
+    for (const l of [legL, legR]) { const shorts = new T.Mesh(lumpy(new T.CylinderGeometry(.09, .1, .3, 12, 3, true), .01, 30), GOWN); shorts.position.y = -.12; l.root.add(shorts); }
     monster.add(legL.root, legR.root);
-    Object.assign(mParts, { armL: armL.root, armR: armR.root, elbowL: armL.joint, elbowR: armR.joint, legL: legL.root, legR: legR.root, kneeL: legL.joint, kneeR: legR.joint, head, torso, jaw, twitch: 0, twitchAt: 0 });
+    Object.assign(mParts, { armL: armL.root, armR: armR.root, elbowL: armL.joint, elbowR: armR.joint, legL: legL.root, legR: legR.root, kneeL: legL.joint, kneeR: legR.joint, head, torso, jaw, chest, fingers, twitch: 0, twitchAt: 0, spasm: 0, spasmAt: 0 });
     monster.scale.setScalar(1.14);
     monster.traverse(o => { if (o.isMesh) o.castShadow = true; });
   }
   const mView = { x: 41, y: 25.5, a: Math.PI, phase: 0 };
-  // A Enfermeira
+  // A Enfermeira: alta, magra, pescoço comprido, rosto enfaixado; segura a caixinha de música
   const nurse = new T.Group(); nurse.visible = false; scene.add(nurse);
   const nurseParts = {};
   {
-    const dress = new T.Mesh(new T.CylinderGeometry(.16, .34, 1.15, 14), material(0xbfc0b4, .95)); dress.position.y = .62; nurse.add(dress);
-    const chest = new T.Mesh(new T.CapsuleGeometry(.15, .35, 4, 10), material(0xbfc0b4, .95)); chest.position.y = 1.38; nurse.add(chest);
-    const head = new T.Group(); head.position.y = 1.78; nurse.add(head);
-    const face = new T.Mesh(new T.SphereGeometry(.12, 14, 10), material(0xcfc8b8, .8)); face.scale.set(.9, 1.15, .95); head.add(face);
-    const hair = box(.27, .55, .1, material(0x0a0908, 1), 0, -.12, -.06, head); hair.castShadow = true;
-    box(.26, .2, .05, material(0x0a0908, 1), 0, -.02, .1, head); // cabelo cobrindo o rosto
-    box(.2, .06, .14, material(0xe8e6dc, .8), 0, .14, 0, head);
-    for (const sx of [-.17, .17]) { const arm = new T.Mesh(new T.CapsuleGeometry(.035, .6, 4, 8), material(0xcfc8b8, .8)); arm.position.set(sx, 1.08, .02); nurse.add(arm); }
-    nurseParts.head = head;
+    const uniTex = canvasTexture(512, (g, s) => {
+      g.fillStyle = '#c9c7b8'; g.fillRect(0, 0, s, s); speckle(g, s, 9000, .05, .1);
+      grime(g, s, 50, 'rgba(90,80,50,.4)', 70);
+      const lg = g.createLinearGradient(0, s * .6, 0, s); lg.addColorStop(0, 'rgba(60,50,30,0)'); lg.addColorStop(1, 'rgba(55,40,20,.8)'); g.fillStyle = lg; g.fillRect(0, 0, s, s);
+      grime(g, s, 26, 'rgba(110,8,5,.85)', 45);
+      g.fillStyle = 'rgba(95,6,4,.8)'; for (let i = 0; i < 26; i++) { const x = RAND() * s; g.fillRect(x, RAND() * s * .5, 2 + RAND() * 3, 30 + RAND() * 150); }
+      g.fillStyle = '#e8e4d4'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(s * .5, s * .08 + i * 34, 5, 0, 7); g.fill(); }
+    });
+    const wrapTex = canvasTexture(256, (g, s) => {
+      g.fillStyle = '#d8d0b6'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(110,95,60,.55)'; g.lineWidth = 2; for (let i = 0; i < 22; i++) { g.beginPath(); g.moveTo(0, i * 12); g.lineTo(s, i * 12 + 18); g.stroke(); }
+      grime(g, s, 20, 'rgba(100,80,40,.4)', 30);
+      const gr = g.createRadialGradient(s * .5, s * .62, 4, s * .5, s * .62, 70); gr.addColorStop(0, 'rgba(70,0,0,1)'); gr.addColorStop(1, 'rgba(90,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s);
+      g.fillStyle = 'rgba(60,0,0,.9)'; for (let i = 0; i < 5; i++) g.fillRect(s * .42 + i * 9, s * .62, 3, 40 + RAND() * 60);
+    });
+    const capTex = canvasTexture(128, (g, s) => { g.fillStyle = '#e4e0d2'; g.fillRect(0, 0, s, s); grime(g, s, 8, 'rgba(90,80,50,.4)', 30); g.fillStyle = '#8e1410'; g.fillRect(s * .42, s * .2, s * .16, s * .6); g.fillRect(s * .22, s * .42, s * .56, s * .16); });
+    const UNI = material(0xd0cec0, .9, 0, { map: uniTex, bumpMap: uniTex, bumpScale: .5, side: T.DoubleSide });
+    const PALE = material(0xb4ad9c, .55, 0, { bumpMap: uniTex, bumpScale: .4 }), WRAP = material(0xcfc7ad, 1, 0, { map: wrapTex, bumpMap: wrapTex, bumpScale: 1 });
+    const STOCK = material(0x6f6c62, .8), SHOE = material(0x141210, .4), HAIR = material(0x070605, .9), CAP = material(0xe0dccd, .85, 0, { map: capTex });
+    const WOOD = material(0x4a2c1a, .5), BRASS = material(0x9b7a3a, .3, .9), VOID = new T.MeshBasicMaterial({ color: 0x050101 });
+    // pernas finas de meia, sapatos
+    const legs = [];
+    for (const sd of [-1, 1]) {
+      const lg = new T.Group(); lg.position.set(sd * .08, .86, 0); nurse.add(lg); legs.push(lg);
+      lg.add(boneLimb(.05, .035, .86, STOCK, 1.1, 3 + sd));
+      const shoe = new T.Mesh(lumpy(new T.BoxGeometry(.075, .06, .2, 2, 2, 3), .004, 40), SHOE); shoe.position.set(0, -.84, .04); lg.add(shoe);
+    }
+    // uniforme: cintura apertada, saia rasgada na barra
+    const dress = lathe([[.001, .5], [.28, .52], [.25, .7], [.17, .95], [.13, 1.1], [.15, 1.22], [.17, 1.34], [.18, 1.44], [.1, 1.53], [.05, 1.56]], UNI, 24, .01, 4);
+    { const p = dress.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < .56) p.setY(i, p.getY(i) + (Math.sin(i * 1.7) * .5 + .5) * .06); p.needsUpdate = true; dress.geometry.computeVertexNormals(); }
+    dress.scale.z = .72; nurse.add(dress);
+    const apron = new T.Mesh(new T.CylinderGeometry(.19, .27, .55, 12, 2, true, -.75, 1.5), UNI); apron.position.set(0, .82, .01); apron.scale.z = .78; nurse.add(apron);
+    box(.3, .04, .22, material(0x2a1d14, .6), 0, 1.1, 0, nurse).scale.z = .9;
+    // pescoço longo demais
+    const neck = new T.Group(); neck.position.set(0, 1.52, .0); nurse.add(neck);
+    const neckM = boneLimb(.04, .035, .24, PALE, 1, 9); neckM.rotation.x = Math.PI; neck.add(neckM);
+    const head = new T.Group(); head.position.set(0, .28, .02); neck.add(head);
+    const skull = new T.Mesh(lumpy(new T.SphereGeometry(.115, 24, 18), .006, 25, 2), WRAP); skull.scale.set(.88, 1.18, .95); head.add(skull);
+    // camadas de faixa tortas, uma fresta de olho e a boca costurada
+    for (let i = 0; i < 4; i++) { const w = new T.Mesh(new T.CylinderGeometry(.106, .108, .045, 20, 1, true), WRAP); w.position.y = -.07 + i * .045; w.rotation.z = (RAND() - .5) * .3; w.rotation.x = (RAND() - .5) * .2; w.scale.set(1, 1, 1.08); head.add(w); }
+    const eye = new T.Mesh(new T.SphereGeometry(.016, 8, 6), VOID); eye.scale.set(1.6, .6, .5); eye.position.set(-.035, .025, .1); head.add(eye);
+    const glint = new T.Mesh(new T.SphereGeometry(.004, 6, 4), new T.MeshBasicMaterial({ color: 0xd8d2b0 })); glint.position.set(-.035, .026, .108); head.add(glint);
+    const slit = box(.07, .012, .01, VOID, 0, -.06, .102, head); slit.rotation.z = .08;
+    for (let i = 0; i < 6; i++) box(.003, .028, .004, material(0x1a0a06, .9), -.03 + i * .012, -.06, .107, head);
+    const nCap = new T.Mesh(new T.BoxGeometry(.19, .07, .13), CAP); nCap.position.set(0, .14, -.01); nCap.rotation.x = -.25; head.add(nCap);
+    // cabelo preto comprido caindo pela frente e pelas costas
+    const hair = [];
+    for (let i = 0; i < 26; i++) {
+      const a = RAND() * Math.PI * 2, back = Math.cos(a) < .3, len = back ? .45 + RAND() * .35 : .25 + RAND() * .3;
+      const h = new T.Group(); h.position.set(Math.sin(a) * .1, .07, Math.cos(a) * .09); head.add(h);
+      const strand = box(.012 + RAND() * .012, len, .004, HAIR, 0, -len / 2, 0, h); strand.castShadow = true; h.rotation.set(Math.cos(a) * .25, 0, -Math.sin(a) * .2); h.userData.s = RAND() * 6; h.userData.bx = h.rotation.x; hair.push(h);
+    }
+    // braços finos, cotovelos dobrados, segurando a caixinha de música na frente do peito
+    const arms = [];
+    for (const sd of [-1, 1]) {
+      const sh = new T.Group(); sh.position.set(sd * .17, 1.42, 0); nurse.add(sh);
+      sh.add(boneLimb(.032, .026, .3, PALE, 1.2, 13 + sd)); sh.rotation.set(-.35, 0, sd * .12);
+      const el = new T.Group(); el.position.y = -.3; sh.add(el); el.rotation.x = -1.25;
+      el.add(boneLimb(.027, .02, .27, PALE, 1.15, 19 + sd));
+      const hd = new T.Group(); hd.position.y = -.27; el.add(hd);
+      const palm = new T.Mesh(lumpy(new T.BoxGeometry(.05, .07, .018, 2, 2, 1), .003, 70), PALE); palm.position.y = -.03; hd.add(palm);
+      for (let f = 0; f < 4; f++) { const b = new T.Group(); b.position.set(-.018 + f * .012, -.065, 0); b.rotation.x = .5; hd.add(b); finger(.045, .006, PALE, material(0x3b2a20, .4), b); }
+      arms.push({ sh, el });
+    }
+    const musicBox = new T.Group(); musicBox.position.set(0, 1.1, .3); nurse.add(musicBox);
+    box(.17, .09, .12, WOOD, 0, 0, 0, musicBox); box(.18, .015, .13, BRASS, 0, .052, 0, musicBox);
+    const lid = new T.Group(); lid.position.set(0, .055, -.06); musicBox.add(lid); box(.17, .02, .12, WOOD, 0, .01, .06, lid); lid.rotation.x = -1.2;
+    const dancer = new T.Mesh(new T.ConeGeometry(.012, .05, 8), material(0xd9c9b4, .5)); dancer.position.set(0, .085, 0); musicBox.add(dancer);
+    const crank = new T.Group(); crank.position.set(.09, 0, 0); musicBox.add(crank); box(.01, .005, .005, BRASS, .005, 0, 0, crank); box(.004, .035, .004, BRASS, .012, .015, 0, crank);
+    Object.assign(nurseParts, { head, neck, legs, arms, hair, crank, dancer, musicBox, body: dress });
+    nurse.scale.setScalar(1.06);
     nurse.traverse(o => { if (o.isMesh) o.castShadow = true; });
   }
+  if (/[?&]sndebug/.test(location.search)) window.__snScene = { scene, camera, monster, nurse, mParts, nurseParts, T };
   // vulto que atravessa o corredor
   const phantom = new T.Group(); phantom.visible = false; scene.add(phantom);
   { const shade = new T.MeshBasicMaterial({ color: 0x020202 });
@@ -977,6 +1101,16 @@ export function createSanatorioRenderer(canvas) {
     mParts.head.rotation.x = hunt ? -.55 : -.25 + Math.sin(tNow * .7) * .1; mParts.head.rotation.y = Math.sin(tNow * 1.7) * .2;
     mParts.jaw.rotation.x = hunt ? .55 + Math.sin(tNow * 18) * .08 : .18 + Math.sin(tNow * 2.3) * .05;
     (mParts.straps || []).forEach(st => { st.rotation.x = Math.sin(tNow * 3 + st.userData.sway) * .25 + (ms.moving ? sw * .3 : 0); });
+    // respiração funda e espasmos: um braço dá um tranco, dedos abrem e fecham
+    const breath = 1 + Math.sin(tNow * (hunt ? 5 : 1.6)) * (hunt ? .045 : .03);
+    mParts.chest.scale.set(breath, 1, .6 * (1 + (breath - 1) * 1.6));
+    if (tNow > mParts.spasmAt) { mParts.spasm = 1; mParts.spasmSide = Math.random() < .5 ? 'armL' : 'armR'; mParts.spasmAt = tNow + 1.2 + Math.random() * (hunt ? 1.5 : 4); }
+    mParts.spasm = Math.max(0, mParts.spasm - dt * 6);
+    if (mParts.spasm > 0) { mParts[mParts.spasmSide].rotation.z += (mParts.spasmSide === 'armL' ? 1 : -1) * mParts.spasm * .5; mParts.torso.rotation.z += (Math.random() - .5) * mParts.spasm * .2; }
+    const curl = hunt ? .35 + Math.sin(tNow * 9) * .25 : .55 + Math.sin(tNow * 1.3) * .2;
+    mParts.fingers.forEach((f, i) => f.forEach((j, k) => { j.rotation.x = -(curl + Math.sin(tNow * 3 + i) * .08) * (k ? 1 : .6); }));
+    // às vezes, parado, a cabeça tomba de lado quase 90°
+    if (!ms.moving && !hunt) mParts.head.rotation.z += Math.max(0, Math.sin(tNow * .35)) * .9;
     if (ms.mode === 'dormant') { monster.position.y = -.35; mParts.torso.rotation.x = 1.1; mParts.head.rotation.x = .5; }
 
     // A Enfermeira e o vulto
@@ -985,7 +1119,16 @@ export function createSanatorioRenderer(canvas) {
       const n = snap.nurse;
       nurse.position.set(n.x * S + (n.phase === 'here' ? (Math.random() - .5) * .02 : 0), n.phase === 'warn' ? -.05 : 0, n.y * S);
       nurse.rotation.y = -n.a + Math.PI / 2;
-      nurseParts.head.rotation.z = n.phase === 'here' ? .55 + Math.sin(tNow * 13) * .05 : .25;
+      // aviso: surge curvada com a cabeça caída e vai se erguendo; depois encara tremendo
+      const rise = n.phase === 'warn' ? Math.min(1, Math.max(0, 1 - (n.t ?? 1) / 2.2)) : 1, here = n.phase === 'here';
+      nurse.position.y = (rise - 1) * .25;
+      nurseParts.neck.rotation.x = (1 - rise) * 1.1 + (here ? Math.sin(tNow * 2) * .04 : 0);
+      nurseParts.head.rotation.z = here ? .55 + Math.sin(tNow * 23) * .06 + (Math.random() < .04 ? (Math.random() - .5) * .5 : 0) : .25 + (1 - rise) * .3;
+      nurseParts.head.rotation.x = here ? -.1 + Math.sin(tNow * 31) * .02 : .3;
+      nurseParts.body.rotation.z = Math.sin(tNow * .9) * .025;
+      nurseParts.crank.rotation.x -= dt * (here ? 3 : 5); nurseParts.dancer.rotation.y += dt * (here ? 2 : 3);
+      nurseParts.hair.forEach(h => { h.rotation.x = h.userData.bx + Math.sin(tNow * 1.4 + h.userData.s) * .05; });
+      nurseParts.arms.forEach((a, i) => { a.el.rotation.x = -1.25 + Math.sin(tNow * 3 + i) * .03; });
     }
     if (phantomRun) {
       phantomRun.t += dt;
