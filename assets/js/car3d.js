@@ -163,7 +163,53 @@ function materials(look){
   };
 }
 
+
+/* ───────────── carros do Kenney Car Kit (CC0) ───────────── */
+// Modelos prontos convertidos de GLB (assets/models/race/kenney-cars.json). Cada grupo é uma
+// célula da paleta: linha 1 = pintura (aceita a cor do jogador), 5,3 = lanterna, 3,3 = farol, 1,3 = vidro.
+const KITS={
+  k_esporte:{src:'sedan-sports',exh:[[-.32,1],[.32,1]]},
+  k_faisca:{src:'hatchback-sports',exh:[[0,1.3]]},
+  k_formula:{src:'race',exh:[[0,1.5]]},
+  k_futuro:{src:'race-future',exh:[[-.2,1],[.2,1]]},
+  k_tita:{src:'suv-luxury',exh:[[-.4,1]]},
+  k_viatura:{src:'police',exh:[[-.42,1]],fixed:true},
+  k_taxi:{src:'taxi',exh:[[-.42,1]],fixed:true}
+};
+const KIT_K=1.4;
+let KIT=null;
+try{KIT=await (await fetch('/assets/models/race/kenney-cars.json?v=20261214-01')).json()}catch(e){console.warn('[car3d] kit indisponível',e)}
+for(const [id,c] of Object.entries(KITS)){const d=KIT?.[c.src];if(!d)continue;const b=d.box,k=KIT_K,w=d.wheels[0];
+  SPECS[id]={L:(b[1]-b[0])*k,W:(b[5]-b[4])*k,R:w.t[1]*k,wb:Math.abs(d.wheels.reduce((m,x)=>Math.max(m,x.t[0]),-9)-d.wheels.reduce((m,x)=>Math.min(m,x.t[0]),9))*k,ride:b[2]*k,exh:c.exh,kit:c.src,fixed:!!c.fixed,cx:(b[0]+b[1])/2}}
+export function hasKit(id){return!!SPECS[id]?.kit}
+const lin=v=>Math.pow(v/255,2.2);
+function kitGeo(gr,dx,paint){
+  const g=new T.BufferGeometry(),k=KIT_K,p=new Float32Array(gr.p.length),c=new Float32Array(gr.c.length);
+  for(let i=0;i<p.length;i+=3){p[i]=(gr.p[i]-dx)*k;p[i+1]=gr.p[i+1]*k;p[i+2]=gr.p[i+2]*k}
+  const la=paint?(lin(gr.a[0])*.3+lin(gr.a[1])*.59+lin(gr.a[2])*.11)||1:1;
+  for(let i=0;i<c.length;i+=3){if(paint){const l=Math.min(1.25,(lin(gr.c[i])*.3+lin(gr.c[i+1])*.59+lin(gr.c[i+2])*.11)/la);c[i]=c[i+1]=c[i+2]=l}else{c[i]=lin(gr.c[i]);c[i+1]=lin(gr.c[i+1]);c[i+2]=lin(gr.c[i+2])}}
+  g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(gr.n,3));g.setAttribute('color',new T.BufferAttribute(c,3));g.setIndex(gr.i);return g}
+function buildKit(s,L){
+  const d=KIT[s.kit],M=materials(L),root=new T.Group(),body=new T.Group(),tails=[];
+  const std=o=>new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.1,...o});
+  Object.assign(M,{kBase:std({}),kPaint:std({color:L.paint,roughness:.32,metalness:.4}),kTail:std({emissive:0xff1a1a,emissiveIntensity:.55}),kHead:std({emissive:0xfff0b0,emissiveIntensity:.9}),kGlass:std({roughness:.06,metalness:.7})});
+  for(const gr of d.body){const row=gr.cell.split(',')[1],paint=row==='1'&&!s.fixed;
+    const mat=paint?M.kPaint:gr.cell==='5,3'?M.kTail:gr.cell==='3,3'?M.kHead:gr.cell==='1,3'?M.kGlass:M.kBase;
+    const m=new T.Mesh(kitGeo(gr,s.cx,paint),mat);m.castShadow=true;body.add(m);if(mat===M.kTail&&!tails.includes(m))tails.push(m)}
+  const sh=new T.Mesh(new T.PlaneGeometry(s.L*1.12,s.W*1.4),M.shadow);sh.rotation.x=-Math.PI/2;sh.position.y=.004;root.add(sh);
+  let glow=null;if(L.neon==='on'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,s.W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
+  body.position.y=RIDE[L.height]??0;
+  const wheels=[],steer=[];
+  for(const wd of d.wheels){const piv=new T.Group(),w=new T.Group(),rx=wd.t[2]>0?Math.PI/2:-Math.PI/2;piv.position.set((wd.t[0]-s.cx)*KIT_K,wd.t[1]*KIT_K,wd.t[2]*KIT_K);w.rotation.x=rx;
+    for(const gr of wd.g){const g=kitGeo(gr,0,false);g.rotateX(-rx);const m=new T.Mesh(g,M.kBase);m.castShadow=true;w.add(m)}
+    piv.add(w);root.add(piv);wheels.push(w);if(wd.t[0]>s.cx)steer.push(piv)}
+  root.add(body);
+  const hx=-s.L/2,exhaust=s.exh.map(([z])=>new T.Vector3(hx-.05,s.ride+.12+(RIDE[L.height]??0),z));
+  return{root,body,wheels,steer,tails,M,spec:s,exhaust,glow};
+}
+
 export function buildCar(modelId,look){
+  if(SPECS[modelId]?.kit&&KIT){SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();return buildKit(SPECS[modelId],{...LOOK0,...look})}
   SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();
   const s0=SPECS[modelId]||SPECS.kei,s={...s0,bevel:Math.max(.06,s0.bevel??.09)},L={...LOOK0,...look},M=materials(L),root=new T.Group(),body=new T.Group();
   // hx: face real da frente/traseira (o chanfro da carroceria avança bev*.8 além do perfil).

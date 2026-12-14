@@ -47,7 +47,15 @@ const MODELS={
   sedan:{name:'Noturno 4P',tag:'Sedã',price:2500,top:.85,accel:.84,grip:.92,nitro:1,shape:'sedan'},
   kitsune:{name:'Kitsune GT',tag:'JDM',price:6000,top:.90,accel:.90,grip:1.02,nitro:1.1,shape:'jdm'},
   bravo:{name:'Bravo V8',tag:'Muscle',price:9500,top:.95,accel:.97,grip:.86,nitro:1.15,shape:'muscle'},
-  dragao:{name:'Dragão RS',tag:'Supercarro',price:16000,top:1,accel:1,grip:1,nitro:1.2,shape:'super'}
+  dragao:{name:'Dragão RS',tag:'Supercarro',price:16000,top:1,accel:1,grip:1,nitro:1.2,shape:'super'},
+  // Kenney Car Kit (CC0) — modelos 3D prontos
+  k_taxi:{paint:'#ffb347',name:'Táxi Gremory',tag:'Clássico da cidade',price:2000,top:.83,accel:.84,grip:.97,nitro:1,shape:'sedan'},
+  k_faisca:{paint:'#3fa87a',name:'Faísca Hatch',tag:'Hot hatch',price:3200,top:.86,accel:.92,grip:1.03,nitro:1.05,shape:'hatch'},
+  k_esporte:{paint:'#ec6345',name:'Raio Esporte',tag:'Sedã esportivo',price:5200,top:.90,accel:.89,grip:.99,nitro:1.08,shape:'jdm'},
+  k_viatura:{paint:'#d0d0e1',name:'Viatura',tag:'Perseguição',price:7000,top:.92,accel:.90,grip:.95,nitro:1.12,shape:'sedan'},
+  k_tita:{paint:'#ffb84c',name:'Titã SUV',tag:'SUV de luxo',price:8500,top:.91,accel:.93,grip:.9,nitro:1.1,shape:'muscle'},
+  k_formula:{paint:'#e55f48',name:'Fórmula G',tag:'Monoposto',price:13500,top:.98,accel:.98,grip:1.08,nitro:1.15,shape:'super'},
+  k_futuro:{paint:'#5e71c9',name:'Neon Futuro',tag:'Protótipo',price:21000,top:1.02,accel:1.01,grip:1.05,nitro:1.25,shape:'super'}
 };
 Object.assign(MODELS,STREET_CARS);
 const UPGRADES={
@@ -755,7 +763,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261204-body-01',RACE3D_VER='20261214-kenney-01';let R3D=null;
+const CAR3D_VER='20261214-kit-01',RACE3D_VER='20261214-kenney-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
