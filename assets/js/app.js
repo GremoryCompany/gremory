@@ -5,6 +5,7 @@ import { mountCine, mountHomeCine } from './cine.js?v=20261222-01';
 import { bindRedeflixSearch, redeflixPlayerUrl, parseVidSrcPlayer, readVidSrcEvent, VIDSRC_ORIGIN } from './watch-redeflix.js?v=20261204-nome';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
+import { NEW_CATALOG, ambientKind, ambientLayer, decorateProfile, bubbleClass, initLoja } from './loja.js?v=20261222-01';
 import { initShop } from './shop.js?v=20261204-s01';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js';
 import {
@@ -566,11 +567,11 @@ function renderProfileDetails(p){const details=profileDetails(p.details);if(!pro
 function renderPublicDetails(p){const d=profileDetails(p.details),box=$('publicProfileExtra');if(!box)return;box.replaceChildren();box.closest('.public-profile-card')?.setAttribute('data-profile-accent',d.accent);for(const [key,label]of [['pronouns','Pronomes'],['favoriteGame','Jogo favorito'],['interests','Interesses'],['lookingFor','Bora jogar?']]){if(!d[key])continue;const row=document.createElement('div'),title=document.createElement('span'),text=document.createElement('strong');title.textContent=label;text.textContent=d[key];row.append(title,text);box.appendChild(row)}if(d.website){const a=document.createElement('a');a.href=d.website;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Meu link ↗';a.className='mini-btn';box.appendChild(a)}box.hidden=!box.children.length;}
 
 function publicCustomizationIds(){
-  try{return equippedCustomizationIds().map(String).filter(id=>/^[a-z0-9_-]{2,64}$/i.test(id)).slice(0,8)}catch{return[]}
+  try{return equippedCustomizationIds().map(String).filter(id=>/^[a-z0-9_-]{2,64}$/i.test(id)).slice(0,12)}catch{return[]}
 }
 function publicProfile(p,styleOverride=null){
   const style=Array.isArray(styleOverride)?styleOverride:publicCustomizationIds();
-  return{uid:p.uid,nome:p.nome||'Usuário',...(validUsername(p.username)?{username:normalizeUsername(p.username)}:{}),avatar:p.avatar||'',banner:p.banner||'',bio:p.bio||'',favoriteAnime:p.favoriteAnime||'',details:profileDetails(p.details),profileSongTitle:p.profileSongTitle||'',profileSongUrl:p.profileSongUrl||'',profilePlaylistUrl:p.profilePlaylistUrl||'',style:style.map(String).filter(id=>/^[a-z0-9_-]{2,64}$/i.test(id)).slice(0,8),createdAt:p.createdAt||nowIso(),updatedAt:p.updatedAt||nowIso()}
+  return{uid:p.uid,nome:p.nome||'Usuário',...(validUsername(p.username)?{username:normalizeUsername(p.username)}:{}),avatar:p.avatar||'',banner:p.banner||'',bio:p.bio||'',favoriteAnime:p.favoriteAnime||'',details:profileDetails(p.details),profileSongTitle:p.profileSongTitle||'',profileSongUrl:p.profileSongUrl||'',profilePlaylistUrl:p.profilePlaylistUrl||'',style:style.map(String).filter(id=>/^[a-z0-9_-]{2,64}$/i.test(id)).slice(0,12),createdAt:p.createdAt||nowIso(),updatedAt:p.updatedAt||nowIso()}
 }
 async function syncPublicCustomization(){
   if(!state.user)return;
@@ -1503,7 +1504,7 @@ function personRow(raw,{mode='add',requestUid=''}={}){
   const btn=(txt,cls,fn)=>{const b=el('button',cls,txt);b.type='button';b.onclick=e=>{e.stopPropagation();fn(b)};return b};
   const card=mode==='friend';
   const row=el('div',(card?'fr-card':'person-row fr-row')+' clickable-person');row.dataset.uid=p.uid||'';
-  if(card){const ban=el('div','fr-card-banner');if(p.banner){const bi=el('img');bi.src=p.banner;bi.alt='';ban.append(bi)}row.append(ban)}
+  if(card){const ban=el('div','fr-card-banner');const shopBanner=(Array.isArray(p.style)?p.style:[]).map(mediaConfigForItem).find(c=>c?.kind==='banner')?.url;if(shopBanner||p.banner){const bi=el('img');bi.src=shopBanner||p.banner;bi.alt='';ban.append(bi)}row.append(ban)}
   const img=el('img','fr-avatar');img.src=p.avatar||DEFAULT_AVATAR;img.alt='';img.loading='lazy';
   const copy=el('div','person-copy');copy.append(el('strong',null,p.nome||'Usuário'),el('small','fr-user',p.username?'@'+normalizeUsername(p.username):'Conta Gremory'));if(p.bio)copy.append(el('small','fr-bio',p.bio));if(mode==='friend'&&Date.now()-Number(p.seen||0)<240000)copy.append(el('small','fr-online',p.playing&&GAME_INVITES[p.playing]?`● Jogando ${GAME_INVITES[p.playing].label}`:'● Online agora'));
   row.onclick=()=>openPublicProfile(p.uid,p);
@@ -1922,11 +1923,12 @@ const STORE_CATALOG={
   sprite_profile_1:{name:'Sprite Especial',price:4300,className:'fx-sprite-profile-1',slot:'decor',mediaKind:'sprite',assetKey:'sprite_profile_1'}
 };
 
+Object.assign(STORE_CATALOG,NEW_CATALOG);
 const STATIC_STORE_IDS=new Set(Object.keys(STORE_CATALOG));let REMOTE_STORE_IDS=new Set();
 function sanitizeRemoteStoreItem(id,item={}){id=String(id||item.id||'').trim().toLowerCase();if(!/^[a-z0-9_-]{2,40}$/.test(id))return null;const slot=['cover','decor'].includes(String(item.slot||''))?String(item.slot):'cover',mediaUrl=String(item.mediaUrl||'').trim();if(!/^https:\/\//i.test(mediaUrl))return null;return{id,name:String(item.name||id).trim().slice(0,60),price:Math.max(0,Math.floor(Number(item.price||0))),slot,className:`fx-remote-${id}`,mediaKind:slot==='decor'?'sprite':'gif',mediaUrl,remote:true}}
 function mergeRemoteStoreCatalog(raw={}){for(const id of REMOTE_STORE_IDS)if(!STATIC_STORE_IDS.has(id))delete STORE_CATALOG[id];REMOTE_STORE_IDS=new Set();for(const[id,v]of Object.entries(raw||{})){if(STATIC_STORE_IDS.has(String(id)))continue;const item=sanitizeRemoteStoreItem(id,v);if(!item)continue;STORE_CATALOG[id]=item;REMOTE_STORE_IDS.add(id)}renderDynamicStoreItems()}
 function renderDynamicStoreItems(){const grid=$('storeGrid');if(!grid)return;grid.querySelectorAll('.dynamic-store-item').forEach(x=>x.remove());for(const id of REMOTE_STORE_IDS){const item=STORE_CATALOG[id];if(!item)continue;const card=document.createElement('article');card.className='store-item external-asset-item dynamic-store-item';card.dataset.storeCategory='animated';card.dataset.storeItem=id;const prev=document.createElement('div');prev.className='store-preview external-asset-preview';prev.style.backgroundImage=`linear-gradient(180deg,rgba(5,7,12,.06),rgba(5,7,12,.46)),url("${item.mediaUrl.replace(/"/g,'%22')}")`;const copy=document.createElement('div');copy.innerHTML=`<small>${item.slot==='decor'?'SPRITE':'ANIMADO'}</small><strong>${escText(item.name)}</strong><span>₹${formatNumber(item.price)}</span>`;const b=document.createElement('button');b.className='btn';b.dataset.buyCustomization=id;b.textContent='Comprar';b.addEventListener('click',()=>handleCustomizationButton(b));card.append(prev,copy,b);grid.appendChild(card)}applyStoreFilter(currentStoreFilter)}
-function applyOwnProfileCustomization(){const card=$('accountDrawerCard'),media=$('profileOwnMedia');if(!card||!media)return;Object.values(STORE_CATALOG).forEach(x=>x?.className&&card.classList.remove(x.className));const ids=equippedCustomizationIds().filter(id=>ownedCustomization(id));ids.forEach(id=>{const item=STORE_CATALOG[id];if(item?.className)card.classList.add(item.className)});media.innerHTML='';for(const id of ids){const cfg=mediaConfigForItem(id);if(!cfg?.url)continue;const img=document.createElement('img');img.src=cfg.url;img.alt='';img.loading='eager';img.decoding='async';img.className=cfg.kind==='sprite'?'profile-media-sprite':'profile-media-gif';media.appendChild(img)}}
+function applyOwnProfileCustomization(){const card=$('accountDrawerCard'),media=$('profileOwnMedia');if(!card||!media)return;Object.values(STORE_CATALOG).forEach(x=>x?.className&&card.classList.remove(x.className));const ids=equippedCustomizationIds().filter(id=>ownedCustomization(id));ids.forEach(id=>{const item=STORE_CATALOG[id];if(item?.className)card.classList.add(item.className)});media.innerHTML='';for(const id of ids){const cfg=mediaConfigForItem(id);if(!cfg?.url)continue;const img=document.createElement('img');img.src=cfg.url;img.alt='';img.loading='eager';img.decoding='async';img.className=cfg.kind==='sprite'?'profile-media-sprite':cfg.kind==='banner'?'profile-media-banner':'profile-media-gif';media.appendChild(img)};decorateProfile(card,$('profileOwnCover'),$('profileNameView')?.parentElement,ids)}
 function ownedCustomization(id){return !!state.siteInventory?.items?.[id]}
 function equippedCustomizationIds(){
   const equipped=state.siteCustomization?.equipped||{};
@@ -1937,9 +1939,8 @@ function equippedCustomizationIds(){
 function renderAmbientCustomization(){
   document.getElementById('gremoryFxLayer')?.remove();
   const active=equippedCustomizationIds().filter(id=>ownedCustomization(id));
-  const kind=active.includes('effect_fireflies')?'fireflies':active.includes('effect_rain')?'rain':active.includes('effect_hearts')?'hearts':active.includes('effect_petals')?'petals':active.includes('effect_snow')?'snow':active.includes('effect_stars')?'stars':active.includes('effect_embers')?'embers':active.includes('effect_nebula')?'nebula':'';if(!kind)return;
-  const layer=document.createElement('div');layer.id='gremoryFxLayer';layer.className=`ambient-fx ambient-${kind}`;layer.setAttribute('aria-hidden','true');
-  const glyph={petals:'❀',snow:'❄',stars:'✦',embers:'•',nebula:'✧',fireflies:'●',rain:'│',hearts:'♥'}[kind]||'✦';const total=kind==='embers'?34:kind==='nebula'?18:kind==='rain'?60:kind==='fireflies'?28:24;for(let i=0;i<total;i++){const s=document.createElement('span');s.textContent=glyph;s.style.setProperty('--left',`${Math.random()*100}%`);s.style.setProperty('--delay',`${-Math.random()*12}s`);s.style.setProperty('--dur',`${7+Math.random()*9}s`);s.style.setProperty('--size',`${10+Math.random()*15}px`);s.style.setProperty('--drift',`${-35+Math.random()*70}px`);layer.appendChild(s)}document.body.appendChild(layer)
+  const kind=ambientKind(active);if(!kind)return;
+  const layer=ambientLayer(kind);layer.id='gremoryFxLayer';document.body.appendChild(layer)
 }
 function applyCustomization(){
   Object.values(STORE_CATALOG).forEach(x=>document.body.classList.remove(x.className));
@@ -1956,11 +1957,11 @@ function hydrateExternalCustomizationAssets(){
     const prev=card.querySelector('.external-asset-preview');if(prev){prev.style.backgroundImage=`linear-gradient(180deg,rgba(5,7,12,.08),rgba(5,7,12,.45)),url("${url.replace(/"/g,'%22')}")`;prev.style.backgroundSize='cover';prev.style.backgroundPosition='center';}
   });
 }
-let currentStoreFilter='all';
+let currentStoreFilter='all',loja=null;
 function applyStoreFilter(filter=currentStoreFilter){
   currentStoreFilter=filter||'all';
   $$('[data-store-filter]').forEach(b=>b.classList.toggle('active',b.dataset.storeFilter===currentStoreFilter));
-  $$('[data-store-category]').forEach(card=>{const matches=currentStoreFilter==='all'||card.dataset.storeCategory===currentStoreFilter;card.classList.toggle('store-filter-hidden',!matches)});
+  $$('[data-store-category]').forEach(card=>{const matches=currentStoreFilter==='all'||currentStoreFilter==='mine'&&card.classList.contains('owned')||card.dataset.storeCategory===currentStoreFilter;card.classList.toggle('store-filter-hidden',!matches)});
 }
 $$('[data-store-filter]').forEach(b=>b.addEventListener('click',()=>applyStoreFilter(b.dataset.storeFilter)));
 function renderEquippedCustomizationSummary(){
@@ -1977,17 +1978,22 @@ function mediaConfigForItem(id){
 function applyPublicProfileMedia(style=[]){
   const media=$('publicProfileMedia'),cover=$('publicProfileCover');if(!media||!cover)return;media.innerHTML='';media.className='public-profile-media';cover.style.removeProperty('--profile-cover-image');
   const ids=Array.isArray(style)?style:[];
-  for(const id of ids){const cfg=mediaConfigForItem(String(id));if(!cfg?.url)continue;const img=document.createElement('img');img.src=cfg.url;img.alt='';img.loading='lazy';img.decoding='async';img.className=cfg.kind==='sprite'?'profile-media-sprite':'profile-media-gif';media.appendChild(img)}
+  for(const id of ids){const cfg=mediaConfigForItem(String(id));if(!cfg?.url)continue;const img=document.createElement('img');img.src=cfg.url;img.alt='';img.loading='lazy';img.decoding='async';img.className=cfg.kind==='sprite'?'profile-media-sprite':cfg.kind==='banner'?'profile-media-banner':'profile-media-gif';media.appendChild(img)}
 }
 function renderStore(){
   renderDynamicStoreItems();hydrateExternalCustomizationAssets();
   if($('storeBalance'))$('storeBalance').textContent=`₹ ${formatNumber(accountSnapshot().balance)}`;
   const equipped=new Set(equippedCustomizationIds());
-  $$('[data-store-item]').forEach(card=>{const id=card.dataset.storeItem;const owned=ownedCustomization(id);const isEquipped=equipped.has(id);card.classList.toggle('owned',owned);card.classList.toggle('equipped',isEquipped);const b=card.querySelector('[data-buy-customization]');if(!b)return;b.textContent=isEquipped?'Equipado':owned?'Equipar':'Comprar';b.classList.toggle('primary',!owned||!isEquipped)});
-  renderEquippedCustomizationSummary();applyStoreFilter(currentStoreFilter);
+  $$('[data-store-item]').forEach(card=>{const id=card.dataset.storeItem;const owned=ownedCustomization(id);const isEquipped=equipped.has(id);card.classList.toggle('owned',owned);card.classList.toggle('equipped',isEquipped);const b=card.querySelector('[data-buy-customization]');if(!b)return;b.textContent=isEquipped?'Tirar':owned?'Equipar':'Comprar';b.classList.toggle('primary',!owned||!isEquipped)});
+  loja?.render();renderEquippedCustomizationSummary();applyStoreFilter(currentStoreFilter);
 }
-async function handleCustomizationButton(btn){const itemId=btn?.dataset?.buyCustomization;if(!itemId)return;try{btn.disabled=true;if(!linkedCharlotte())throw new Error('Vincule a Charlotte primeiro.');if(ownedCustomization(itemId)){await bridgeRequest('equip_customization',{itemId});playGameSfx('select');toast('Personalização equipada.')}else{const r=await bridgeRequest('buy_customization',{itemId},25000);playGameSfx('purchase');setTimeout(()=>playGameSfx('coins'),170);toast(`${STORE_CATALOG[itemId]?.name||'Item'} comprado por ₹${formatNumber(r.price||0)}.`);await requestAccountSync().catch(()=>{})}}catch(e){toast(e.message)}finally{btn.disabled=false}}
+async function handleCustomizationButton(btn){const itemId=btn?.dataset?.buyCustomization;if(!itemId)return;try{btn.disabled=true;if(!linkedCharlotte())throw new Error('Vincule a Charlotte primeiro.');if(equippedCustomizationIds().includes(itemId)&&ownedCustomization(itemId)){await bridgeRequest('unequip_customization',{slot:STORE_CATALOG[itemId].slot});playGameSfx('select');toast('Item tirado do perfil.')}else if(ownedCustomization(itemId)){await bridgeRequest('equip_customization',{itemId});playGameSfx('select');toast('Personalização equipada.')}else{const r=await bridgeRequest('buy_customization',{itemId},25000);playGameSfx('purchase');setTimeout(()=>playGameSfx('coins'),170);toast(`${STORE_CATALOG[itemId]?.name||'Item'} comprado por ₹${formatNumber(r.price||0)}.`);await requestAccountSync().catch(()=>{})}}catch(e){toast(e.message)}finally{btn.disabled=false}}
 $$('[data-buy-customization]').forEach(btn=>btn.addEventListener('click',()=>handleCustomizationButton(btn)));
+loja=initLoja({catalog:STORE_CATALOG,state,owned:ownedCustomization,equipped:()=>new Set(equippedCustomizationIds().filter(id=>ownedCustomization(id))),request:bridgeRequest,sync:requestAccountSync,toast,sfx:playGameSfx,linked:linkedCharlotte,rerender:()=>renderStore(),
+  friends:()=>Object.values(state.friends||{}).filter(p=>p?.uid).map(enrichPerson).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),
+  // "Ver": abre o próprio perfil com o item, sem comprar.
+  preview:async id=>{if(!state.user)return;await openPublicProfile(state.user.uid,state.profile||{});const slot=STORE_CATALOG[id].slot;applyPublicProfileStyle([...equippedCustomizationIds().filter(x=>STORE_CATALOG[x]?.slot!==slot),id])}});
+renderStore();
 
 
 function pokemonItems(){return state.charlotteSync?.pokemon?.items||{}}
@@ -2067,7 +2073,7 @@ setInterval(()=>{if(state.siteRaid?.status==='active')renderSiteRaid()},1000);
 // Perfis públicos
 let currentPublicProfile=null;
 function applyPublicProfileStyle(style=[]){
-  const card=$('publicProfileCard');if(!card)return;Object.values(STORE_CATALOG).forEach(x=>card.classList.remove(x.className));const ids=Array.isArray(style)?style:[];ids.forEach(id=>{const item=STORE_CATALOG[String(id)];if(item)card.classList.add(item.className)});applyPublicProfileMedia(ids);if($('publicProfileStyle'))$('publicProfileStyle').textContent=ids.filter(id=>STORE_CATALOG[id]).map(id=>STORE_CATALOG[id].name).join(' • ')||'Padrão'
+  const card=$('publicProfileCard');if(!card)return;Object.values(STORE_CATALOG).forEach(x=>card.classList.remove(x.className));const ids=Array.isArray(style)?style:[];ids.forEach(id=>{const item=STORE_CATALOG[String(id)];if(item)card.classList.add(item.className)});applyPublicProfileMedia(ids);decorateProfile(card,$('publicProfileCover'),card.querySelector('.public-profile-identity'),ids);if($('publicProfileStyle'))$('publicProfileStyle').textContent=ids.filter(id=>STORE_CATALOG[id]).map(id=>STORE_CATALOG[id].name).join(' • ')||'Padrão'
 }
 async function openPublicProfile(uid,fallback={}){
   if(!uid)return;let p=fallback;try{const sn=await get(ref(db,`directory/${uid}`));if(sn.exists())p=sn.val()}catch{}currentPublicProfile={uid,...p};window.gremoryRenderGameRanking?.($('publicProfileRanking'),{uid,limit:3});$('publicProfileAvatar').src=p.avatar||DEFAULT_AVATAR;{const cover=$('publicProfileCover'),u=safeBannerUrl(p.banner);let bi=cover?.querySelector('.pf-banner-img');if(cover&&u){if(!bi){bi=document.createElement('img');bi.className='pf-banner-img';bi.alt='';cover.prepend(bi)}bi.src=u;cover.classList.add('has-banner')}else if(bi){bi.remove();cover.classList.remove('has-banner')}}$('publicProfileName').textContent=p.nome||'Usuário';if($('publicProfileUsername'))$('publicProfileUsername').textContent=p.username?`@${normalizeUsername(p.username)}`:'@sem_usuario';$('publicProfileBio').textContent=p.bio||'Sem bio ainda.';renderPublicDetails(p);const music=$('publicProfileMusic'),songLink=$('publicProfileSongLink'),playlistLink=$('publicProfilePlaylistLink');const songUrl=safeProfileUrl(p.profileSongUrl),playlistUrl=safeProfileUrl(p.profilePlaylistUrl);if(music){music.hidden=!songUrl&&!playlistUrl;if($('publicProfileSongTitle'))$('publicProfileSongTitle').textContent=p.profileSongTitle||'Música favorita';if(songLink){songLink.hidden=!songUrl;if(songUrl)songLink.href=songUrl}if(playlistLink){playlistLink.hidden=!playlistUrl;if(playlistUrl)playlistLink.href=playlistUrl}}$('publicProfileAnime').textContent=p.favoriteAnime||'—';$('publicProfileSince').textContent=p.createdAt?shortDate(p.createdAt):'—';const isSelf=uid===state.user?.uid,isFriend=!!state.friends?.[uid];if($('publicProfileRelation'))$('publicProfileRelation').textContent=isSelf?'Seu perfil':isFriend?'Amigo':'Visitante';applyPublicProfileStyle(p.style||[]);const btn=$('publicProfileActionBtn');btn.textContent=isSelf?'Seu perfil':isFriend?'Amigo':'Adicionar amigo';btn.disabled=isFriend||isSelf;$('publicProfileDuelBtn').disabled=!isFriend||isSelf;openModal('publicProfileModal');renderPublicBadge(uid)
@@ -2713,7 +2719,7 @@ $('watchMusicSkipBtn')?.addEventListener('click',async()=>{
   try{const r=await bridgeRequest('watch_music_skip',{roomCode:state.watchCode},20000);toast(r.skipped?'Pulou para a próxima música.':'A playlist está vazia.')}catch(e){toast(e.message)}
 });
 
-function renderWatchChat(obj={}){const box=$('watchChatList');if(!box)return;const rows=Object.values(obj||{}).sort((a,b)=>Number(a.createdAt||0)-Number(b.createdAt||0)).slice(-100);box.innerHTML='';if(!rows.length){box.innerHTML='<div class="empty-state small">Sem mensagens ainda.</div>';return}rows.forEach(m=>{const d=document.createElement('div');d.className='watch-chat-message'+(m.uid===state.user?.uid?' mine':'');d.innerHTML=`<strong>${escText(m.name||'Usuário')}</strong><span>${escText(m.text||'')}</span><small>${shortDateTime(m.createdAt)}</small>`;box.appendChild(d)});box.scrollTop=box.scrollHeight}
+function renderWatchChat(obj={}){const box=$('watchChatList');if(!box)return;const rows=Object.values(obj||{}).sort((a,b)=>Number(a.createdAt||0)-Number(b.createdAt||0)).slice(-100);box.innerHTML='';if(!rows.length){box.innerHTML='<div class="empty-state small">Sem mensagens ainda.</div>';return}rows.forEach(m=>{const d=document.createElement('div');d.className='watch-chat-message'+(m.uid===state.user?.uid?' mine':'')+bubbleClass(state.directory?.[m.uid]?.style);d.innerHTML=`<strong>${escText(m.name||'Usuário')}</strong><span>${escText(m.text||'')}</span><small>${shortDateTime(m.createdAt)}</small>`;box.appendChild(d)});box.scrollTop=box.scrollHeight}
 $('watchChatForm')?.addEventListener('submit',async ev=>{ev.preventDefault();if(!state.user||!state.watchCode)return;const input=$('watchChatInput'),text=String(input?.value||'').trim();if(!text)return;try{await push(ref(db,`watchRooms/${state.watchCode}/chat`),{uid:state.user.uid,name:displayName(),text:text.slice(0,500),createdAt:Date.now()});input.value=''}catch(e){toast(permissionMessage(e))}});
 $('watchInviteFriendBtn')?.addEventListener('click',async()=>{if(!isWatchHost())return;const targetUid=$('watchInviteFriendSelect')?.value;if(!targetUid)return toast('Escolha um amigo.');try{await set(ref(db,`watchInvites/${state.watchCode}/${targetUid}`),{uid:targetUid,fromUid:state.user.uid,createdAt:Date.now()});await set(ref(db,`siteNotifications/${targetUid}/watch_${state.watchCode}`),{id:`watch_${state.watchCode}`,type:'watch_invite',actorUid:state.user.uid,title:'Convite para Watch Party',text:`${displayName()} convidou você para ${state.watchRoom?.meta?.name||'uma sala'}.`,link:`#watch`,watchCode:state.watchCode,createdAt:Date.now()});toast('Convite enviado.')}catch(e){toast(permissionMessage(e))}});
 async function closeWatchRoom(silent=false){watchListening=false;await screenAwake.setActive(false);setWatchMobileTab('people');await leaveWatchVoice(true);destroyWatchMusicPlayback();clearUnsubs(state.watchUnsubs);state.watchCode=null;state.watchRoom=null;$('watchRoom').hidden=true;$('watchLobby').hidden=false;if($('watchCreateBtn'))$('watchCreateBtn').hidden=false;if(!silent)loadWatchRooms()}

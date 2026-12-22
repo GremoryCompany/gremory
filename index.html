@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/assets/css/watch-ui.css?v=20261204-nome">
   <link rel="stylesheet" href="/assets/css/capture.css?v=20261130-pokemon-01">
   <link rel="stylesheet" href="/assets/css/tema.css?v=20261222-01">
+  <link rel="stylesheet" href="/assets/css/loja.css?v=20261222-01">
   <link rel="stylesheet" href="/assets/css/cine.css?v=20261222-01">
 </head>
 <body class="auth-loading">
@@ -1269,6 +1270,10 @@
 
           <div class="store-toolbar" role="tablist" aria-label="Categorias de personalização">
             <button class="active" data-store-filter="all" type="button">Todos</button>
+            <button data-store-filter="mine" type="button">Meus itens</button>
+            <button data-store-filter="banner" type="button">Banners</button>
+            <button data-store-filter="title" type="button">Títulos</button>
+            <button data-store-filter="bubble" type="button">Balões de chat</button>
             <button data-store-filter="frame" type="button">Molduras</button>
             <button data-store-filter="name" type="button">Nomes</button>
             <button data-store-filter="aura" type="button">Auras</button>
@@ -1601,7 +1606,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261222-01"></script>
+  <script type="module" src="/assets/js/app.js?v=20261222-02"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
