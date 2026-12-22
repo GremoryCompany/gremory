@@ -93,3 +93,29 @@ body .mobile-more-card { background: var(--panel); border: 1px solid var(--line)
   body .home-hero h2 { font-size: 1.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .home-game img { transition: none; } }
+
+/* convite para assistir sem conta, na tela de entrada */
+.auth-guest { display: grid; gap: 2px; margin-top: 18px; padding: 14px 16px; border: 1px solid #f3b13c55; border-radius: 12px; background: #f3b13c12; color: var(--text); text-decoration: none; transition: background .2s; }
+.auth-guest:hover { background: #f3b13c22; } .auth-guest strong { color: var(--gold); } .auth-guest span { color: var(--muted); font-size: .88rem; }
+
+/* início organizado por assunto */
+body .home-hero { min-height: clamp(230px, 27vw, 310px); display: flex; align-items: center; background: var(--panel); }
+body .home-hero .home-emblem { display: none; }
+body .home-hero-copy { position: relative; z-index: 2; }
+.home-hero:has(.home-wall:not(:empty))::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, var(--panel) 34%, #15121ab3 62%, #15121a33); }
+.home-wall { position: absolute; inset: -30% -4% -30% 40%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; transform: rotate(7deg); }
+.home-wall div { display: grid; gap: 10px; align-content: start; animation: home-wall 46s linear infinite; }
+.home-wall div:nth-child(2) { animation-direction: reverse; animation-duration: 58s; }
+.home-wall img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; display: block; }
+@keyframes home-wall { to { transform: translateY(calc(-50% - 5px)); } }
+.home-cine { margin: 22px 0; } .home-cine .cine-row { margin: 0; }
+.home-groups { display: grid; gap: 24px; margin: 26px 0; }
+.home-group h3 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 800; }
+body .home-group .home-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+body .home-group .home-card { min-width: 0; margin: 0; }
+@media (max-width: 1240px) { body .home-group .home-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  body .home-group .home-card { padding: 12px; gap: 10px; } body .home-group .home-card > b { display: none; } body .home-group .home-card small { font-size: .74rem; }
+  .home-wall { inset: -10% -20% -10% 20%; opacity: .5; } body .home-hero .hero-actions { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .home-wall div { animation: none; } }

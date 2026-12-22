@@ -1,0 +1,15 @@
+/* Página pública /assistir (sem conta). */
+:root { --bg: #0c0a0f; --bg2: #110e15; --panel: #15121a; --panel2: #1b1721; --line: #2a2431; --text: #f3eff6; --muted: #a39cad; --red: #e5384f; --gold: #f3b13c; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 Inter, system-ui, sans-serif; overflow-x: hidden; }
+::selection { background: #e5384f55; }
+.as-top { display: flex; justify-content: space-between; align-items: center; padding: 12px clamp(14px, 4vw, 44px); padding-top: max(12px, env(safe-area-inset-top)); }
+.as-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 800 1.3rem 'Bricolage Grotesque', Inter, sans-serif; }
+.as-brand img { border-radius: 10px; }
+#cineRoot { padding: 4px clamp(14px, 4vw, 44px) 40px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 17px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); font-weight: 600; text-decoration: none; box-sizing: border-box; }
+.btn:hover { background: #26202e; } .btn:disabled { opacity: .45; }
+.btn.primary { background: var(--red); border-color: var(--red); color: #fff; } .btn.primary:hover { background: #f04a60; }
+.text-button { background: none; border: 0; color: var(--gold); font-weight: 600; padding: 8px 0; }
+a:focus-visible, .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.as-foot { border-top: 1px solid var(--line); padding: 22px clamp(14px, 4vw, 44px) 40px; color: var(--muted); font-size: .88rem; }
+.as-foot p { margin: 0 0 8px; max-width: 62ch; } .as-foot a { color: var(--gold); }

@@ -1,6 +1,7 @@
 import { deadline } from './upload-flow.js';
 import { saveDatabaseImage, mediaError, installImageResolver, mediaPath } from './database-media.js';
 import { createScreenAwake, setAudioMode, replaceMicrophone } from './watch-device.js';
+import { mountCine, mountHomeCine } from './cine.js?v=20261222-01';
 import { bindRedeflixSearch, redeflixPlayerUrl, parseVidSrcPlayer, readVidSrcEvent, VIDSRC_ORIGIN } from './watch-redeflix.js?v=20261204-nome';
 import { profileDetails, safeProfileUrl } from './profile-details.js';
 import { initCommunity } from './community.js?v=20261129-mo-01';
@@ -154,8 +155,28 @@ gamePages.forEach(page=>{
 document.addEventListener('fullscreenchange',()=>{if(mgFullPage&&!document.fullscreenElement&&!document.webkitFullscreenElement)setMinigameFull(null)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mgFullPage&&!document.querySelector('.modal.open'))setMinigameFull(null)});
 const routeMeta={
-  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['ENTRETENIMENTO','Jogos'],minigames:['ENTRETENIMENTO','Minigames'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
+  feed:['COMUNIDADE','Momentos'],home:['GREMORY','Início'],charlotte:['CHARLOTTE','Charlotte'],pokemon:['POKÉMON','Centro Pokémon'],friends:['AMIGOS','Pessoas'],tinder:['TINDER','Descobrir pessoas'],updates:['ATUALIZAÇÕES','Novidades'],downloads:['DOWNLOADS','Downloads'],studio:['STUDIO','Ferramentas'],games:['ENTRETENIMENTO','Jogos'],minigames:['ENTRETENIMENTO','Minigames'],cine:['CATÁLOGO LIVRE','Assistir'],watch:['WATCH PARTY','Assistir com amigos'],rpg:['RPG','Mesas'],premium:['PREMIUM','Gremory Premium'],giftshop:['LOJA','Gift Cards'],shop:['LOJA','Seguidores e curtidas'],personalize:['PERSONALIZAR','Loja de rúpias'],support:['SUPORTE','Gremory oficial'],admin:['ADMINISTRAÇÃO','Painel do host']
 };
+let cineUi=null;
+function showCine(active){
+  if(active){cineUi??=mountCine($('cineRoot'),{together:watchTogether});cineUi?.open()}
+  else cineUi?.leave();
+}
+mountHomeCine($('homeCine'),$('homeWall'),id=>{navigate('cine');cineUi?.openId(id)}).catch(()=>{});
+// "Assistir com amigos": cria (ou reaproveita) a sala e já deixa o título carregado.
+async function watchTogether({id,title}){
+  if(!/^[\w-]{11}$/.test(id||''))return;
+  if(!state.user)return toast('Entre na sua conta para abrir uma sala.');
+  const url=`https://www.youtube.com/watch?v=${id}`;
+  if(!(state.watchCode&&isWatchHost())){
+    $('watchNameInput').value=String(title||'Sessão').slice(0,Number($('watchNameInput').maxLength)>0?$('watchNameInput').maxLength:60);
+    if(state.watchCode)await closeWatchRoom(false);
+    await createWatchRoom({preventDefault(){}});
+    if(!state.watchCode)return;
+  }
+  await set(ref(db,`watchRooms/${state.watchCode}/media`),{url,type:'youtube',playing:false,position:0,updatedAt:Date.now()}).catch(e=>toast(permissionMessage(e)));
+  navigate('watch');toast('Sala pronta. Convide pelo botão Convite e aperte Reproduzir.',6000);
+}
 function navigate(route,{gameId='',replace=false}={}){
   if(route==='admin'&&!isSiteAdmin()){toast('Acesso restrito ao host.');route='home'}
   if(route==='tinder')route='feed';
@@ -183,6 +204,7 @@ function navigate(route,{gameId='',replace=false}={}){
   showSanatorioGame(state.gameId==='sanatorio');
   showStreetChavesGame(state.gameId==='street-chaves');
   showNhacGame(state.gameId==='nhac');
+  showCine(route==='cine');
   showBoardGames();
   if(state.gameId==='racing')setTimeout(flushAutoInvite,400);
   beatPresence();
@@ -4099,6 +4121,7 @@ onAuthStateChanged(auth,user=>{
   const rpgInvite=params.get('rpg');
   const scInvite=params.get('sc');
   if(scInvite){params.delete('sc');history.replaceState(null,'',`${location.pathname}${params.size?'?'+params:''}${location.hash}`);openStreetChavesInvite(scInvite)}
+  else if(params.get('juntos')){const id=params.get('juntos'),title=params.get('titulo')||'';history.replaceState(null,'',location.pathname+'#watch');watchTogether({id,title}).catch(e=>toast(permissionMessage(e)))}
   else if(watchInvite){navigate('watch');joinWatchRoom(watchInvite.toUpperCase()).catch(()=>{})}
   else if(rpgInvite){navigate('rpg');joinRoom(rpgInvite.toUpperCase()).catch(()=>{})}
 });

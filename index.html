@@ -14,10 +14,11 @@
   <link rel="icon" href="/assets/icons/icon-192.png">
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://gremory-e4313-default-rtdb.firebaseio.com" crossorigin>
-  <title>Gremory</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+  <title>Gremory: doramas, filmes e jogos com os amigos</title>
+  <meta name="description" content="Doramas e filmes dublados de graça, TV ao vivo, jogos online e sala para assistir junto com os amigos.">
+  <meta property="og:title" content="Gremory">
+  <meta property="og:description" content="Doramas, filmes, TV ao vivo e jogos online com os amigos.">
+  <meta property="og:image" content="https://gremory2.vercel.app/assets/icons/icon-512.png">
   <link rel="stylesheet" href="/assets/css/app.css?v=20261213-watch-01">
   <link rel="stylesheet" href="/assets/css/gremory-tools.css?v=20261028-gifts-catalog-02">
   <link rel="stylesheet" href="/assets/css/racing.css?v=20261204-garage-01">
@@ -38,7 +39,8 @@
   <link rel="stylesheet" href="/assets/css/bj-table.css?v=20261201-b01">
   <link rel="stylesheet" href="/assets/css/watch-ui.css?v=20261204-nome">
   <link rel="stylesheet" href="/assets/css/capture.css?v=20261130-pokemon-01">
-  <link rel="stylesheet" href="/assets/css/tema.css?v=20261213-01">
+  <link rel="stylesheet" href="/assets/css/tema.css?v=20261222-01">
+  <link rel="stylesheet" href="/assets/css/cine.css?v=20261222-01">
 </head>
 <body class="auth-loading">
   <section class="auth-gate" id="authModal" aria-hidden="false">
@@ -82,6 +84,7 @@
           <button class="btn primary full" type="submit">Criar conta</button>
         </form>
         <div class="form-status" id="authStatus"></div>
+        <a class="auth-guest" href="/assistir"><strong>Só quer assistir?</strong><span>Doramas, filmes e TV ao vivo, sem criar conta</span></a>
       </div>
     </div>
   </section>
@@ -97,6 +100,7 @@
         <div class="nav-section">
           <span class="nav-section-label">Principal</span>
           <button class="nav-item active" data-route="home"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg></span><b>Início</b></button>
+          <button class="nav-item" data-route="cine"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 8.5v7l6-3.5z"/></svg></span><b>Assistir</b></button>
           <button class="nav-item" data-route="charlotte"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg></span><b>Charlotte</b></button>
         </div>
 
@@ -159,35 +163,44 @@
         <section class="view active" data-view="home">
           <div class="home-hero">
             <div class="home-hero-copy">
-              <span class="tag">GREMORY</span>
               <h2 id="homeGreeting">Olá.</h2>
-              <p>Jogos online, filme junto com a galera e a Charlotte no seu WhatsApp. Escolha por onde começar.</p>
+              <p>O que vai ser hoje?</p>
               <div class="hero-actions">
-                <button class="btn primary" data-route="charlotte">Abrir Charlotte</button>
-                <button class="btn" data-route="games">Jogos</button>
+                <button class="btn primary" data-route="cine">▶ Assistir agora</button>
+                <button class="btn" data-route="games">Jogar</button>
                 <button class="btn" data-route="watch">Watch Party</button>
+                <button class="btn" data-route="charlotte">Abrir Charlotte</button>
               </div>
             </div>
+            <div class="home-wall" id="homeWall" aria-hidden="true"></div>
             <div class="home-emblem" aria-hidden="true">
               <div class="home-emblem-ring"></div>
               <div class="home-emblem-core home-emblem-logo"><img src="/assets/img/gremory-logo.png" alt=""></div>
             </div>
           </div>
 
+          <section class="cine home-cine" id="homeCine" aria-label="Para assistir" hidden></section>
+
           <section class="home-games" aria-label="Jogos"><div class="home-games-head"><h3>Jogue com seus amigos</h3><button class="text-button" type="button" data-route="games">Ver todos ›</button></div><div class="home-games-row"><a class="home-game" href="#games/street-chaves"><img src="/assets/img/games/street-chaves.webp" alt="" loading="lazy" width="640" height="400"><span><small>Luta online</small><strong>Street Chaves</strong></span></a><a class="home-game" href="#games/racing"><img src="/assets/img/games/racing.webp" alt="" loading="lazy" width="640" height="400"><span><small>Corrida</small><strong>Gremory Racing</strong></span></a><a class="home-game" href="#games/nhac"><img src="/assets/img/games/nhac.webp" alt="" loading="lazy" width="640" height="400"><span><small>Aventura em dupla</small><strong>Lumi &amp; Nox</strong></span></a><a class="home-game" href="#games/sanatorio"><img src="/assets/img/games/terror.webp" alt="" loading="lazy" width="640" height="400"><span><small>Terror co-op</small><strong>Sanatório São Lázaro</strong></span></a></div></section>
 
-          <div class="home-cards">
-            <button class="home-card" data-route="charlotte"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg></span><div><strong>Charlotte</strong><small id="homeCharlotteText">Não vinculada</small></div><b>›</b></button>
-            <button class="home-card home-card-premium" data-route="premium"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M4 8l4 4 4-7 4 7 4-4-2 9H6z"/></svg></span><div><strong>Premium</strong><small>Planos e benefícios</small></div><b>›</b></button>
-            <button class="home-card" data-route="personalize"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/></svg></span><div><strong>Personalizar</strong><small>Estilos e efeitos de perfil</small></div><b>›</b></button>
-            <button class="home-card" data-route="pokemon"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/></svg></span><div><strong>Pokémon</strong><small id="homePokemonText">Abrir centro</small></div><b>›</b></button>
-            <button class="home-card" data-route="friends"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><div><strong>Amigos</strong><small id="homeFriendsText">Ver pessoas</small></div><b>›</b></button>
-            <button class="home-card" data-route="watch"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10 8.5l5 2.5-5 2.5zM8 21h8"/></svg></span><div><strong>Watch Party</strong><small id="homeWatchRecent">Assistir e conversar</small></div><b>›</b></button>
-            <button class="home-card" data-route="games"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1.5a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 2.3A3 3 0 0 1 2 14.5V13a5 5 0 0 1 5-5z"/><path d="M7.5 10.5v3M6 12h3M16 11h.01M18 13h.01"/></svg></span><div><strong>Jogos e minigames</strong><small>Corrida e partidas com amigos</small></div><b>›</b></button>
-            <button class="home-card" data-route="rpg"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z"/><path d="M12 7.5l4.5 7.5h-9z"/></svg></span><div><strong>RPG</strong><small id="homeRpgRecent">Suas mesas</small></div><b>›</b></button>
-            <button class="home-card" data-route="studio"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span><div><strong>PDF & Canvas</strong><small>Documentos e criação visual</small></div><b>›</b></button>
-            <button class="home-card" data-route="downloads"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg></span><div><strong>Downloads</strong><small>Mídias e arquivos</small></div><b>›</b></button>
-            <button class="home-card" data-route="updates"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg></span><div><strong>Atualizações</strong><small>Novidades da Gremory</small></div><b>›</b></button>
+          <div class="home-groups">
+            <section class="home-group"><h3>Para se divertir</h3><div class="home-cards">
+              <button class="home-card" data-route="watch"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10 8.5l5 2.5-5 2.5zM8 21h8"/></svg></span><div><strong>Watch Party</strong><small id="homeWatchRecent">Assistir e conversar</small></div><b>›</b></button>
+              <button class="home-card" data-route="games"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1.5a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 2.3A3 3 0 0 1 2 14.5V13a5 5 0 0 1 5-5z"/><path d="M7.5 10.5v3M6 12h3M16 11h.01M18 13h.01"/></svg></span><div><strong>Jogos e minigames</strong><small>Corrida e partidas com amigos</small></div><b>›</b></button>
+              <button class="home-card" data-route="pokemon"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/></svg></span><div><strong>Pokémon</strong><small id="homePokemonText">Abrir centro</small></div><b>›</b></button>
+              <button class="home-card" data-route="rpg"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z"/><path d="M12 7.5l4.5 7.5h-9z"/></svg></span><div><strong>RPG</strong><small id="homeRpgRecent">Suas mesas</small></div><b>›</b></button>
+            </div></section>
+            <section class="home-group"><h3>Você e seus amigos</h3><div class="home-cards">
+              <button class="home-card" data-route="charlotte"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg></span><div><strong>Charlotte</strong><small id="homeCharlotteText">Não vinculada</small></div><b>›</b></button>
+              <button class="home-card" data-route="friends"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><div><strong>Amigos</strong><small id="homeFriendsText">Ver pessoas</small></div><b>›</b></button>
+              <button class="home-card" data-route="personalize"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/></svg></span><div><strong>Personalizar</strong><small>Estilos e efeitos de perfil</small></div><b>›</b></button>
+              <button class="home-card home-card-premium" data-route="premium"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M4 8l4 4 4-7 4 7 4-4-2 9H6z"/></svg></span><div><strong>Premium</strong><small>Planos e benefícios</small></div><b>›</b></button>
+            </div></section>
+            <section class="home-group"><h3>Ferramentas</h3><div class="home-cards">
+              <button class="home-card" data-route="studio"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span><div><strong>PDF & Canvas</strong><small>Documentos e criação visual</small></div><b>›</b></button>
+              <button class="home-card" data-route="downloads"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg></span><div><strong>Downloads</strong><small>Mídias e arquivos</small></div><b>›</b></button>
+              <button class="home-card" data-route="updates"><span class="home-card-icon"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg></span><div><strong>Atualizações</strong><small>Novidades da Gremory</small></div><b>›</b></button>
+            </div></section>
           </div>
 
           <div class="home-dashboard">
@@ -970,6 +983,8 @@
           </div>
         </section>
 
+        <section class="view cine-view" data-view="cine"><div id="cineRoot"></div></section>
+
         <section class="view watch-view-v2" data-view="watch">
           <div class="section-head watch-page-head">
             <div>
@@ -1464,7 +1479,7 @@
       <button class="active" data-route="home"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg></span><small>Início</small></button>
       <button data-route="games"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1.5a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 2.3A3 3 0 0 1 2 14.5V13a5 5 0 0 1 5-5z"/><path d="M7.5 10.5v3M6 12h3M16 11h.01M18 13h.01"/></svg></span><small>Jogos</small></button>
       <button data-route="friends"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><small>Amigos</small></button>
-      <button data-route="watch"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10 8.5l5 2.5-5 2.5zM8 21h8"/></svg></span><small>Watch</small></button>
+      <button data-route="cine"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 8.5v7l6-3.5z"/></svg></span><small>Assistir</small></button>
       <button id="mobileMoreBtn" type="button"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><small>Mais</small></button>
     </nav>
   </div>
@@ -1473,7 +1488,7 @@
     <button class="mobile-more-backdrop" id="mobileMoreBackdrop" aria-label="Fechar"></button>
     <section class="mobile-more-card">
       <div class="mobile-more-head"><div><span class="tag">GREMORY</span><h3>Mais</h3></div><button class="modal-close static" id="mobileMoreClose" type="button">×</button></div>
-      <div class="mobile-more-grid"><button data-route="charlotte"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg></span><b>Charlotte</b></button><button data-route="pokemon"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/></svg></span><b>Pokémon</b></button>
+      <div class="mobile-more-grid"><button data-route="watch"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10 8.5l5 2.5-5 2.5zM8 21h8"/></svg></span><b>Watch Party</b></button><button data-route="charlotte"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg></span><b>Charlotte</b></button><button data-route="pokemon"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/></svg></span><b>Pokémon</b></button>
         <button class="mobile-more-premium" data-route="premium"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M4 8l4 4 4-7 4 7 4-4-2 9H6z"/></svg></span><b>Premium</b></button>
         <button data-route="shop"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg></span><b>Loja</b></button>
         <button data-route="personalize"><span><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/></svg></span><b>Personalizar</b></button>
@@ -1586,7 +1601,7 @@
   <div class="modal" id="reportModal" aria-hidden="true"><button class="modal-backdrop" data-close-modal="reportModal"></button><div class="modal-card"><button class="modal-close" data-close-modal="reportModal">×</button><span class="tag">SEGURANÇA</span><h2>Denunciar usuário</h2><form id="reportForm" class="stack-form"><label>Motivo<select id="reportCategory" required><option value="harassment">Assédio</option><option value="minor_sexual_content">Conteúdo sexual envolvendo menores</option><option value="threats">Ameaças</option><option value="gore">Gore / violência extrema</option><option value="spam_fraud">Spam ou fraude</option><option value="other">Outro</option></select></label><label>Detalhes<textarea id="reportDetails" rows="4" maxlength="500" placeholder="Explique o que aconteceu"></textarea></label><button class="btn danger-ghost full" type="submit">Enviar denúncia</button></form></div></div>
 
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=20261214-03"></script>
+  <script type="module" src="/assets/js/app.js?v=20261222-01"></script>
   <script type="module" src="/assets/js/gremory-tools.js?v=20261028-gifts-catalog-02"></script>
   <script type="module" src="/assets/js/games-fx.js?v=20261205-catalogo"></script>
   <script type="module" src="/assets/js/capture.js?v=20261130-pokemon-01"></script>
