@@ -583,6 +583,7 @@ function showResults(race){
   $('grGarageBtn').onclick=()=>{closeRace(true);S.view='garage';renderHub()};
   $('grExit').onclick=()=>closeRace(true);
 }
+const preloadTrack=id=>R3D?.preloadTrack?.((TRACKS[id]||TRACKS.neon).theme);
 function startRace(o){
   Sound.init();Sound.ctx?.resume?.();setTimeout(()=>Sound.play('ignition',.8),350);
   const stage=stageEl();stage.hidden=false;document.body.classList.add('gr-playing');$('grOverlay').hidden=true;
@@ -751,7 +752,7 @@ function bindHub(root){
     return;
   }
   animatePreview(g.selected,look());
-  root.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{const t=b.dataset.track;if(S.view==='lobby'&&S.room){if(S.room.host!==S.uid)return toast('Só o anfitrião escolhe a pista.');update(ref(fb().db,`raceRooms/${S.roomCode}`),{track:t}).catch(e=>toast(e.message))}else{S.solo.track=t;renderHub()}});
+  root.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{const t=b.dataset.track;preloadTrack(t);if(S.view==='lobby'&&S.room){if(S.room.host!==S.uid)return toast('Só o anfitrião escolhe a pista.');update(ref(fb().db,`raceRooms/${S.roomCode}`),{track:t}).catch(e=>toast(e.message))}else{S.solo.track=t;renderHub()}});
   if(S.view==='lobby'&&S.room){
     const db=fb().db,rr=ref(db,`raceRooms/${S.roomCode}`);
     root.querySelectorAll('canvas[data-car]').forEach(cv=>{const p=S.room.players[cv.dataset.car];if(!p)return;if(C3){const img=carSprite(p.model,p.look||DEFAULT_LOOK,false,1);const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);x.drawImage(img,0,0,cv.width,cv.width*img.height/img.width)}else drawCarRear(cv,p.model,p.look||DEFAULT_LOOK,false)});
@@ -765,6 +766,7 @@ function bindHub(root){
     return;
   }
   $('grSoloLaps').onchange=e=>{S.solo.laps=Number(e.target.value)};$('grSoloDiff').onchange=e=>{S.solo.diff=e.target.value};
+  $('grSoloStart').onpointerenter=()=>preloadTrack(S.solo.track);
   $('grSoloStart').onclick=()=>startRace({mode:'solo',track:S.solo.track,laps:S.solo.laps,bots:5,diff:S.solo.diff,seed:'solo'+Date.now(),grid:[S.uid||'me'],me:{id:S.uid||'me',name:S.name,model:g.selected,look:{...look()},upgrades:g.upgrades[g.selected]}});
   if($('grFriendsHome')){const fi=friendInviteList({friends:grFriends,onInvite:inviteFromHub});$('grFriendsHome').append(fi.el)}
   if($('grCreateRoom'))$('grCreateRoom').onclick=()=>createRoom().catch(e=>toast('Erro ao criar sala: '+e.message));
@@ -786,7 +788,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261222-01',RACE3D_VER='20261222-01';let R3D=null;
+const CAR3D_VER='20261222-01',RACE3D_VER='20261222-03';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
