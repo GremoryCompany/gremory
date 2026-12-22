@@ -2,8 +2,11 @@
 // aproximadas, renderiza os sprites da corrida (vista traseira) e a garagem giratória.
 import * as T from '../vendor/three/three.module.js';
 import {RoomEnvironment} from '../vendor/three/RoomEnvironment.js';
-import {STREET_SPECS} from './car-catalog.js';
+import {GLTFLoader} from '../vendor/three/GLTFLoader.js';
+import {STREET_SPECS,DETAILED_CARS} from './car-catalog.js?v=20261222-01';
 import {addCarDetails} from './car-details.js';
+import {addMods,animateNeon,LIGHTS} from './car-mods.js?v=20261222-01';
+export {animateNeon};
 
 const SPECS={
   kei:{L:3.7,W:1.68,R:.30,wb:2.38,ride:.15,hood:.80,cowl:.80,rf:.40,rr:-1.48,roof:1.46,deck:-1.80,trunk:1.02,nose:.70,cab:.88,light:'round',exh:[[-.42,1]],hatch:true},
@@ -15,7 +18,7 @@ const SPECS={
 Object.assign(SPECS,STREET_SPECS);
 const RIDE={stock:0,sport:-.03,low:-.065,slammed:-.105};
 const TINT={clear:[0x9fb3c6,.35],smoke:[0x3b4552,.2],dark:[0x07080a,.08]};
-const LOOK0={paint:'#d5455f',wheels:'stock',rim:'#c8ccd6',height:'stock',spoiler:'none',neon:'none',neonColor:'#ff2d75',stripes:'none',stripeColor:'#ffffff',tint:'clear'};
+const LOOK0={paint:'#d5455f',wheels:'stock',rim:'#c8ccd6',height:'stock',spoiler:'none',neon:'none',neonColor:'#ff2d75',stripes:'none',stripeColor:'#ffffff',tint:'clear',kit:'stock',hood:'stock',exhaust:'stock',lights:'stock'};
 
 let R3=null; // renderer compartilhado para os sprites
 let ENV=null;
@@ -133,6 +136,9 @@ function buildWheel(s,look,mats,side){
   else if(style==='deep'){const dish=new T.Mesh(new T.RingGeometry(rimR*.55,rimR*.99,40),mats.rim);dish.rotation.x=-Math.PI/2;dish.position.y=face-.01;g.add(dish);spoke(5,.07,.16,.58,face+.005)}
   else if(style==='mesh'){spoke(10,.02,.2,.97,face,.45);spoke(10,.02,.2,.97,face+.004,-.45)}
   else if(style==='turbine'){for(let i=0;i<9;i++){const a=i/9*Math.PI*2,b=new T.Mesh(new T.BoxGeometry(rimR*.72,.03,.07),mats.rim);b.position.set(Math.cos(a)*rimR*.55,face,Math.sin(a)*rimR*.55);b.rotation.y=-a+.7;b.rotation.x=.35;g.add(b)}}
+  else if(style==='star'){spoke(5,.05,.16,.96,face,.13);spoke(5,.05,.16,.96,face,-.13)}
+  else if(style==='drag'){const plate=new T.Mesh(new T.CylinderGeometry(rimR*.9,rimR*.82,.02,40),mats.rim);plate.position.y=face-.012;g.add(plate);for(let i=0;i<8;i++){const a=i/8*Math.PI*2,h=new T.Mesh(new T.CylinderGeometry(rimR*.1,rimR*.1,.012,14),mats.dark);h.position.set(Math.cos(a)*rimR*.6,face+.002,Math.sin(a)*rimR*.6);g.add(h)}}
+  else if(style==='gold')spoke(14,.018,.18,.97);
   else spoke(5,.1,.16,.95);
   const lip=new T.Mesh(new T.TorusGeometry(rimR*.97,style==='deep'?.032:.016,10,48),mats.rim);lip.rotation.x=Math.PI/2;lip.position.y=face+.004;g.add(lip);
   const cap=new T.Mesh(new T.CylinderGeometry(rimR*.17,rimR*.17,.03,20),mats.rim);cap.position.y=face+.012;g.add(cap);
@@ -152,11 +158,11 @@ function materials(look){
     trim:new T.MeshStandardMaterial({color:0x111114,roughness:.42,metalness:.4}),
     carbon:new T.MeshPhysicalMaterial({color:0x17171b,roughness:.32,metalness:.5,clearcoat:.8}),
     chrome:new T.MeshStandardMaterial({color:0xd9dde4,roughness:.12,metalness:1}),
-    rim:new T.MeshStandardMaterial({color:L.rim,roughness:.22,metalness:1}),
+    rim:new T.MeshStandardMaterial({color:L.wheels==='gold'?0xd6a63c:L.rim,roughness:.22,metalness:1}),
     disc:new T.MeshStandardMaterial({color:0x6c6f75,roughness:.45,metalness:.9}),
     caliper:new T.MeshStandardMaterial({color:0xd42a3d,roughness:.35,metalness:.3}),
     tail:new T.MeshStandardMaterial({color:0x5a0710,emissive:0xff1a2e,emissiveIntensity:.55,roughness:.25,metalness:.2}),
-    head:new T.MeshStandardMaterial({color:0xf2f4ff,emissive:0xfff2d6,emissiveIntensity:1.2,roughness:.1,metalness:.2}),
+    head:new T.MeshStandardMaterial({color:0xf2f4ff,emissive:LIGHTS[L.lights]??LIGHTS.stock,emissiveIntensity:L.lights&&L.lights!=='stock'?2.4:1.2,roughness:.1,metalness:.2}),
     plate:new T.MeshStandardMaterial({map:PLATE_TEX,roughness:.5}),
     shadow:new T.MeshBasicMaterial({map:SHADOW_TEX,transparent:true,depthWrite:false,opacity:.85}),
     glow:new T.MeshBasicMaterial({map:GLOW_TEX,color:L.neonColor,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
@@ -197,18 +203,75 @@ function buildKit(s,L){
     const mat=paint?M.kPaint:gr.cell==='5,3'?M.kTail:gr.cell==='3,3'?M.kHead:gr.cell==='1,3'?M.kGlass:M.kBase;
     const m=new T.Mesh(kitGeo(gr,s.cx,paint),mat);m.castShadow=true;body.add(m);if(mat===M.kTail&&!tails.includes(m))tails.push(m)}
   const sh=new T.Mesh(new T.PlaneGeometry(s.L*1.12,s.W*1.4),M.shadow);sh.rotation.x=-Math.PI/2;sh.position.y=.004;root.add(sh);
-  let glow=null;if(L.neon==='on'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,s.W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
+  let glow=null;if(L.neon!=='none'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,s.W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
   body.position.y=RIDE[L.height]??0;
   const wheels=[],steer=[];
   for(const wd of d.wheels){const piv=new T.Group(),w=new T.Group(),rx=wd.t[2]>0?Math.PI/2:-Math.PI/2;piv.position.set((wd.t[0]-s.cx)*KIT_K,wd.t[1]*KIT_K,wd.t[2]*KIT_K);w.rotation.x=rx;
     for(const gr of wd.g){const g=kitGeo(gr,0,false);g.rotateX(-rx);const m=new T.Mesh(g,M.kBase);m.castShadow=true;w.add(m)}
     piv.add(w);root.add(piv);wheels.push(w);if(wd.t[0]>s.cx)steer.push(piv)}
   root.add(body);
-  const hx=-s.L/2,exhaust=s.exh.map(([z])=>new T.Vector3(hx-.05,s.ride+.12+(RIDE[L.height]??0),z));
+  M.paint=M.kPaint;const mouths=addMods(body,{...s,cowl:s.L*.16,hood:.8,noHood:true},L,M,{hx:s.L/2});
+  const hx=-s.L/2,exhaust=mouths||s.exh.map(([z])=>new T.Vector3(hx-.05,s.ride+.12+(RIDE[L.height]??0),z));
   return{root,body,wheels,steer,tails,M,spec:s,exhaust,glow};
 }
 
+/* ───────────── carros detalhados (GLB, CC BY) ───────────── */
+// Baixados só quando aparecem. Até chegar, o carro usa um modelo simples; glbVersion() muda quando
+// o detalhado fica pronto e quem guarda carros em cache monta de novo.
+const GLB=new Map();let glbLoader=null;
+export const onCarReady=new Set();
+export const glbVersion=id=>GLB.get(id)?.scene?1:0;
+export function loadCar(id){
+  if(!DETAILED_CARS[id])return Promise.resolve(false);let g=GLB.get(id);if(g)return g.promise;
+  g={scene:null};GLB.set(id,g);glbLoader??=new GLTFLoader();
+  g.promise=glbLoader.loadAsync(`/assets/models/cars/${id}.glb?v=20261222-01`).then(r=>{
+    r.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.userData.shared=true;for(const k of ['map','normalMap','roughnessMap','metalnessMap'])if(o.material[k])o.material[k].userData.shared=true});
+    r.scene.updateMatrixWorld(true);g.scene=r.scene;g.spec=r.scene.userData.spec;for(const f of onCarReady)try{f(id)}catch(e){console.warn(e)}return true
+  }).catch(e=>{console.warn('[car3d] '+id,e);GLB.delete(id);return false});
+  return g.promise;
+}
+function lamp(color,z,y,x,back,size,k){
+  const m=new T.MeshStandardMaterial({color:0,emissive:color,emissiveMap:GLOW_TEX,emissiveIntensity:k,transparent:true,depthWrite:false,blending:T.AdditiveBlending,roughness:1});
+  const o=new T.Mesh(new T.PlaneGeometry(size*1.5,size),m);o.rotation.y=back?-Math.PI/2:Math.PI/2;o.position.set(x,y,z);return o}
+function buildGlb(id,L){
+  const {scene,spec}=GLB.get(id),M=materials(L),root=new T.Group(),body=new T.Group(),wheels=[],steer=[],tails=[],hx=spec.L/2,cl=new Map();
+  const s={...spec,glb:true,exh:[[-.3*spec.W,1]],cowl:spec.L*.17};
+  const mat=m=>{if(m.name==='paint'){if(m.map)M.paint.map=m.map;return M.paint}let c=cl.get(m);if(!c){c=m.clone();c.envMapIntensity=1.1;
+    if(c.transparent){c.depthWrite=false;if(L.tint==='smoke')c.opacity=Math.max(.72,c.opacity);if(L.tint==='dark')c.opacity=.96;if(L.tint!=='clear')c.color.multiplyScalar(.25)}
+    cl.set(m,c);M['glb'+cl.size]=c}return c};
+  const copy=o=>{const c=new T.Group();o.traverse(n=>{if(!n.isMesh)return;const k=new T.Mesh(n.geometry,mat(n.material));k.applyMatrix4(new T.Matrix4().copy(o.matrixWorld).invert().multiply(n.matrixWorld));k.castShadow=true;k.receiveShadow=false;c.add(k)});return c};
+  for(const o of scene.children){
+    if(!o.name.startsWith('wheel')){const b=copy(o);b.applyMatrix4(o.matrixWorld);body.add(b);continue}
+    const p=new T.Vector3(),q=new T.Quaternion(),z=new T.Vector3();o.matrixWorld.decompose(p,q,z);
+    const piv=new T.Group();piv.position.copy(p);let w;
+    if(L.wheels==='stock'&&id!=='fusca'){const rx=p.z>0?Math.PI/2:-Math.PI/2,inner=copy(o);inner.quaternion.copy(q);inner.scale.copy(z);const un=new T.Group();un.rotation.x=-rx;un.add(inner);w=new T.Group();w.rotation.x=rx;w.add(un)}
+    else w=buildWheel({R:s.R},L.wheels==='stock'?{...L,wheels:'deep'}:L,M,p.z);
+    piv.add(w);root.add(piv);wheels.push(w);if(p.x>0)steer.push(piv);
+  }
+  const at=x=>{const f=Math.max(0,Math.min(39.99,(x/spec.L+.5)*40)),i=Math.floor(f);return spec.prof[i]+(spec.prof[i+1]-spec.prof[i])*(f-i)};
+  // superfície real da lataria na frente e atrás, medida uma vez por modelo
+  const cast=(x,y,z,d)=>{const ray=new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(d,0,0));return ray.intersectObject(body,true)[0]?.point.x};
+  if(!spec.front){body.updateMatrixWorld(true);const y=spec.ride+.12,m=(k,d)=>[cast(d*(hx+1),y,k*spec.W*.05,-d),cast(d*(hx+1),y,k*spec.W*.36,-d)].map(v=>Math.abs(v??hx*.96));const f=m(1,1),b=m(1,-1);spec.front=(f[0]+f[1])/2;spec.back=(b[0]+b[1])/2}
+  const mouths=addMods(body,s,L,M,{hx,top:at,front:spec.front,back:spec.back,fw:.86}),ty=Math.min(at(-hx*.93),spec.H*.62)-.14+({r34:.14,rx7:.04}[id]||0);
+  // onde a lataria realmente está na altura das lanternas (medido uma vez por modelo)
+  const hy=Math.min(at(hx*.9),spec.H*.55)-.08;
+  if(!spec.lampX)spec.lampX=[(cast(-hx-1,ty,spec.W*.35,1)??-hx)-.025,(cast(hx+1,hy,spec.W*.35,-1)??hx)+.025];
+  for(const z of [-1,1]){const t=lamp(0xff1a2e,z*spec.W*.35,ty,spec.lampX[0],true,.17,.35);body.add(t);tails.push(t);
+    if(L.lights!=='stock'){body.add(lamp(LIGHTS[L.lights]||LIGHTS.stock,z*spec.W*.36,hy,spec.lampX[1],false,.24,1.6))}}
+  if(L.stripes!=='none'){ // faixa acompanhando capô, teto e tampa
+    const n=60,z0=L.stripes==='racing'?[-.17,.17]:[0],w=L.stripes==='racing'?.09:.05;
+    if(L.stripes==='racing')for(const zc of z0){const P=[],I=[];for(let i=0;i<=n;i++){const x=-hx*.93+i/n*hx*1.84,y=at(x)+.014;P.push(x,y,zc-w,x,y,zc+w);if(i<n){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();const m=new T.Mesh(g,M.stripe);M.stripe.side=T.DoubleSide;M.stripe.polygonOffset=true;M.stripe.polygonOffsetFactor=-2;body.add(m)}
+    else for(const z of [-1,1]){const m=new T.Mesh(new T.BoxGeometry(spec.wb-spec.R*2.4,.07,.012),M.stripe);m.position.set(0,spec.ride+.2,z*(spec.W/2-.015));body.add(m)}
+  }
+  const ride=(RIDE[L.height]??0)*.8;body.position.y=ride;
+  const sh=new T.Mesh(new T.PlaneGeometry(s.L*1.16,s.W*1.4),M.shadow);sh.rotation.x=-Math.PI/2;sh.position.y=.004;root.add(sh);
+  let glow=null;if(L.neon!=='none'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,s.W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
+  root.add(body);
+  return{root,body,wheels,steer,tails,M,spec:s,exhaust:(mouths||[new T.Vector3(-hx-.08,spec.ride+.05,-spec.W*.28),new T.Vector3(-hx-.08,spec.ride+.05,spec.W*.28)]).map(v=>v.clone().add(new T.Vector3(0,ride,0))),glow};
+}
+
 export function buildCar(modelId,look){
+  if(DETAILED_CARS[modelId]){if(glbVersion(modelId)){SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();return buildGlb(modelId,{...LOOK0,...look})}loadCar(modelId);modelId='kitsune'}
   if(SPECS[modelId]?.kit&&KIT){SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();return buildKit(SPECS[modelId],{...LOOK0,...look})}
   SHADOW_TEX??=radialTexture('rgba(0,0,0,.85)','rgba(0,0,0,0)');GLOW_TEX??=radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)');PLATE_TEX??=plateTexture();
   const s0=SPECS[modelId]||SPECS.kei,s={...s0,bevel:Math.max(.06,s0.bevel??.09)},L={...LOOK0,...look},M=materials(L),root=new T.Group(),body=new T.Group();
@@ -274,9 +337,10 @@ export function buildCar(modelId,look){
   else if(L.spoiler==='gt'){const x=s.hatch?s.rr-.12:-hx+.36,base=s.hatch?s.roof+.07:tk,hgt=s.hatch?.1:.26,wing=new T.Mesh(new T.BoxGeometry(.34,.035,W*1.02),M.carbon);wing.position.set(x,base+hgt,0);wing.rotation.z=.12;body.add(wing);for(const z of [-W*.3,W*.3]){const st=new T.Mesh(new T.BoxGeometry(.06,hgt,.035),M.carbon);st.position.set(x+.04,base+hgt/2,z);body.add(st)}for(const z of [-W*.51,W*.51]){const ep=new T.Mesh(new T.BoxGeometry(.38,.16,.018),M.paint);ep.position.set(x,base+hgt+.01,z);body.add(ep)}}
   if(s.face)addCarDetails(body,s,L,M);
   shapeBody(body,s,new Set([M.paint,M.stripe,M.glass]));
+  {const m=addMods(body,s,L,M,{hx});if(m){exhaust.length=0;exhaust.push(...m)}}
   // sombra de contato e neon
   const sh=new T.Mesh(new T.PlaneGeometry(s.L*1.18,W*1.45),M.shadow);sh.rotation.x=-Math.PI/2;sh.position.y=.004;root.add(sh);
-  let glow=null;if(L.neon==='on'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
+  let glow=null;if(L.neon!=='none'){glow=new T.Mesh(new T.PlaneGeometry(s.L*1.3,W*1.9),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.008;root.add(glow)}
   // rodas (fixas no chão; a carroceria sobe e desce com a suspensão)
   const ride=RIDE[L.height]??0;body.position.y=ride;
   const zW=W/2-s.R*.39-.03,wheels=[],steer=[];
@@ -288,10 +352,10 @@ export function buildCar(modelId,look){
 }
 export function disposeCar(car){
   const geometries=new Set(),maps=new Set();
-  car.root.traverse(o=>{if(o.isMesh)geometries.add(o.geometry)});
-  for(const geometry of geometries)geometry.dispose();
-  for(const material of new Set(Object.values(car.M))){
-    if(material.map&&![SHADOW_TEX,GLOW_TEX,PLATE_TEX].includes(material.map))maps.add(material.map);
+  const mats=new Set(Object.values(car.M));car.root.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);mats.add(o.material)}});
+  for(const geometry of geometries)if(!geometry.userData.shared)geometry.dispose();
+  for(const material of mats){
+    if(material.map&&!material.map.userData.shared&&![SHADOW_TEX,GLOW_TEX,PLATE_TEX].includes(material.map))maps.add(material.map);
     material.dispose();
   }
   for(const map of maps)map.dispose();
@@ -314,10 +378,10 @@ function spriteRig(){
   cam.position.set(0,Math.sin(a)*20,-Math.cos(a)*20);cam.up.set(0,1,0);cam.lookAt(0,0,0);
   return SPR={scene,cam,spanH};
 }
-function getCar(modelId,look){const key=modelId+'|'+JSON.stringify(look||{});let c=carCache.get(key);if(!c){c=buildCar(modelId,look);carCache.set(key,c);if(carCache.size>14){const [k,old]=carCache.entries().next().value;carCache.delete(k);disposeCar(old)}}return c}
+function getCar(modelId,look){const key=modelId+glbVersion(modelId)+'|'+JSON.stringify(look||{});let c=carCache.get(key);if(!c){c=buildCar(modelId,look);carCache.set(key,c);if(carCache.size>14){const [k,old]=carCache.entries().next().value;carCache.delete(k);disposeCar(old)}}return c}
 // yaw em passos de -2..2: o carro aparece levemente de lado (curvas / carros fora do centro).
 export function rearSprite(modelId,look,brake=false,yawStep=0){
-  const key=modelId+'|'+JSON.stringify(look||{})+'|'+(brake?1:0)+'|'+yawStep;let cv=spriteCache.get(key);if(cv)return cv;
+  const key=modelId+glbVersion(modelId)+'|'+JSON.stringify(look||{})+'|'+(brake?1:0)+'|'+yawStep;let cv=spriteCache.get(key);if(cv)return cv;
   const rig=spriteRig(),car=getCar(modelId,look);
   for(const m of car.tails)m.material.emissiveIntensity=brake?3.2:.55;
   car.root.rotation.y=-Math.PI/2+yawStep*.11;
@@ -351,15 +415,17 @@ export function showGarage(container,modelId,look,{interactive=true,height=null}
     const up=()=>{GAR.drag=null;GAR.idleT=0};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
     const loop=now=>{const dt=Math.min(.05,(now-GAR.last)/1000);GAR.last=now;if(!GAR.renderer.domElement.isConnected){GAR.raf=0;return}
       if(!GAR.drag){GAR.idleT+=dt;if(GAR.idleT>2.5)GAR.auto=true;if(GAR.auto)GAR.yaw+=dt*.32}
-      if(GAR.car)GAR.car.root.rotation.y=GAR.yaw;
+      if(GAR.car){GAR.car.root.rotation.y=GAR.yaw;const nc=animateNeon(GAR.car,GAR.look||{},now/1000);if(nc)GAR.neonLight.color.copy(nc)}
       const box=GAR.renderer.domElement.parentElement;if(box){const w=box.clientWidth,h=GAR.height||Math.round(w*.5);if(w&&(GAR.w!==w||GAR.h!==h)){GAR.w=w;GAR.h=h;GAR.renderer.setSize(w,h,false);GAR.renderer.domElement.style.width='100%';GAR.renderer.domElement.style.height=h+'px';GAR.cam.aspect=w/h;const fit=w/h<1.3?9.6:5.7;GAR.cam.position.set(0,1.85,fit);GAR.cam.lookAt(0,.5,0);GAR.cam.updateProjectionMatrix()}}
       GAR.renderer.render(GAR.scene,GAR.cam);GAR.raf=requestAnimationFrame(loop)};
     GAR.loop=loop;
   }
-  GAR.interactive=interactive;GAR.height=height;GAR.w=0;
-  const key=modelId+'|'+JSON.stringify(look||{});
+  GAR.interactive=interactive;GAR.height=height;GAR.w=0;GAR.want=[container,modelId,look,{interactive,height}];
+  const key=modelId+glbVersion(modelId)+'|'+JSON.stringify(look||{});
   if(GAR.key!==key){if(GAR.car){GAR.scene.remove(GAR.car.root);disposeCar(GAR.car)}GAR.car=buildCar(modelId,look);GAR.car.root.traverse(o=>{if(o.isMesh)o.castShadow=true});GAR.scene.add(GAR.car.root);GAR.key=key;
-    const L={...LOOK0,...look};GAR.neonLight.color.set(L.neonColor);GAR.neonLight.intensity=L.neon==='on'?6:0}
+    const L={...LOOK0,...look};GAR.neonLight.color.set(L.neonColor);GAR.neonLight.intensity=L.neon!=='none'?6:0;GAR.look=L}
   container.replaceChildren(GAR.renderer.domElement);
   if(!GAR.raf){GAR.last=performance.now();GAR.raf=requestAnimationFrame(GAR.loop)}
 }
+// o carro detalhado chegou enquanto a garagem mostrava o provisório
+onCarReady.add(id=>{if(GAR?.want&&GAR.want[1]===id&&GAR.renderer.domElement.isConnected)showGarage(...GAR.want)});

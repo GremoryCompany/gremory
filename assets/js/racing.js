@@ -7,13 +7,14 @@ import {getDatabase,ref,onValue,get,set,update,remove,onDisconnect} from 'https:
 
 const FB_CFG={apiKey:'AIzaSyAs0NwqCy8sDpzICUasrRGyh--PNq-RO84',authDomain:'gremory-e4313.firebaseapp.com',databaseURL:'https://gremory-e4313-default-rtdb.firebaseio.com',projectId:'gremory-e4313',storageBucket:'gremory-e4313.firebasestorage.app',messagingSenderId:'33477938304',appId:'1:33477938304:web:83f29ce0e35dc79ff06a65',measurementId:'G-6Q9KFT1CC5'};
 
-import {STREET_CARS,ENGINE_PROFILES} from './car-catalog.js';
+import {STREET_CARS,DETAILED_CARS,ENGINE_PROFILES} from './car-catalog.js?v=20261222-01';
 import {friendInviteList} from './friend-invite-ui.js?v=20261209-01';
 const RACE_ADMINS=['losermodder@gmail.com'],ADMIN_CREDIT_CAP=10_000_000; // teto das regras do Firebase
 const isRaceAdmin=()=>RACE_ADMINS.includes(S.email);
-import {Sound} from './race-audio.js?v=20261213-a3';
+import {Sound} from './race-audio.js?v=20261222-01';
 import {reportWin} from './site-ranking.js?v=20261206-r1';
 import {stepNitro} from './racing-nitro.js';
+import {createRemoteMotion,pushPacket,advance} from './net-smooth.js?v=20261222-01';
 
 /* ───────────────────────── utilidades ───────────────────────── */
 const $=id=>document.getElementById(id);
@@ -57,26 +58,37 @@ const MODELS={
   k_formula:{paint:'#e55f48',name:'Fórmula G',tag:'Monoposto',price:13500,top:.98,accel:.98,grip:1.08,nitro:1.15,shape:'super'},
   k_futuro:{paint:'#5e71c9',name:'Neon Futuro',tag:'Protótipo',price:21000,top:1.02,accel:1.01,grip:1.05,nitro:1.25,shape:'super'}
 };
-Object.assign(MODELS,STREET_CARS);
+Object.assign(MODELS,STREET_CARS,DETAILED_CARS);
 const UPGRADES={
-  engine:{name:'Motor',desc:'Velocidade máxima',prices:[800,1600,3200]},
-  turbo:{name:'Turbo',desc:'Aceleração',prices:[700,1400,2800]},
-  tires:{name:'Pneus',desc:'Aderência nas curvas',prices:[500,1000,2000]},
-  nitro:{name:'Nitro',desc:'Carga e duração do nitro',prices:[600,1200,2400]}
+  engine:{name:'Motor',desc:'Velocidade máxima',prices:[800,1600,3200,5200,8200]},
+  turbo:{name:'Turbo',desc:'Aceleração',prices:[700,1400,2800,4600,7400]},
+  tires:{name:'Pneus',desc:'Aderência nas curvas',prices:[500,1000,2000,3400,5600]},
+  nitro:{name:'Nitro',desc:'Carga e duração do nitro',prices:[600,1200,2400,4000,6400]},
+  brakes:{name:'Freios',desc:'Para antes e segura melhor o drift',prices:[400,900,1800,3000,4800]},
+  weight:{name:'Alívio de peso',desc:'Arranca e muda de direção mais rápido',prices:[900,1800,3400,5400,8600]}
 };
+const MAX_LEVEL=5,freshUpgrades=()=>Object.fromEntries(Object.keys(UPGRADES).map(k=>[k,0]));
+// os níveis 4 e 5 rendem um pouco menos, para carro barato não passar supercarro com folga
+const gain=(lv,k)=>k*(Math.min(lv||0,3)+Math.max(0,Math.min(lv||0,MAX_LEVEL)-3)*.6);
 const PARTS={
-  wheels:{label:'Rodas',options:[['stock','Originais',0],['spoke','Raiadas',400],['deep','Tala larga',700],['mesh','Colmeia',900],['turbine','Turbina',1100]]},
+  wheels:{label:'Rodas',options:[['stock','Originais',0],['spoke','Raiadas',400],['deep','Tala larga',700],['mesh','Colmeia',900],['turbine','Turbina',1100],['star','Estrela',1300],['drag','Arrancada',1500],['gold','Raiada dourada',2200]]},
   height:{label:'Suspensão',options:[['stock','Original',0],['sport','Esportiva',500],['low','Rebaixada',900],['slammed','No chão',1500]]},
-  spoiler:{label:'Aerofólio',options:[['none','Sem aerofólio',0],['lip','Lip',400],['duck','Ducktail',700],['gt','Asa GT',1300]]},
-  neon:{label:'Neon',options:[['none','Sem neon',0],['on','Neon embaixo',900]]},
+  spoiler:{label:'Aerofólio',options:[['none','Sem aerofólio',0],['lip','Lip',400],['duck','Ducktail',700],['gt','Asa GT',1300],['twin','Asa dupla',2000],['swan','Pescoço de cisne',2600]]},
+  neon:{label:'Neon',options:[['none','Sem neon',0],['on','Neon embaixo',900],['pulse','Neon pulsando',1600],['rainbow','Neon arco-íris',2800]]},
   stripes:{label:'Faixas',options:[['none','Sem faixas',0],['racing','Faixa dupla',350],['side','Lateral',350]]},
+  kit:{label:'Kit de carroceria',options:[['stock','Original',0],['street','Rua: saias e lip',1200],['race','Pista: splitter e canards',2400],['wide','Widebody',4200]]},
+  hood:{label:'Capô',options:[['stock','Original',0],['vents','Saídas de ar',500],['scoop','Tomada de ar',900],['blower','Blower exposto',2600]]},
+  exhaust:{label:'Escape',options:[['stock','Original',0],['dual','Duplo',400],['quad','Quádruplo',900],['titan','Titânio queimado',1500]]},
+  lights:{label:'Faróis',options:[['stock','Originais',0],['xenon','Xenon azulado',300],['yellow','Amarelo corrida',300],['red','Vermelho demônio',700],['violet','Violeta Gremory',700]]},
   tint:{label:'Vidros',options:[['clear','Transparente',0],['smoke','Fumê',200],['dark','Insulfilm 5%',350]]}
 };
 const PAINTS=['#d5455f','#111216','#f4f4f6','#1d5bd8','#13a36b','#f2c230','#ff7a1a','#7b3df0','#00c2d1','#8a8f99','#ff4fa3','#5a1220'];
-const DEFAULT_LOOK={paint:'#d5455f',wheels:'stock',rim:'#c8ccd6',height:'stock',spoiler:'none',neon:'none',neonColor:'#ff2d75',stripes:'none',stripeColor:'#ffffff',tint:'clear'};
+const DEFAULT_LOOK={paint:'#d5455f',wheels:'stock',rim:'#c8ccd6',height:'stock',spoiler:'none',neon:'none',neonColor:'#ff2d75',stripes:'none',stripeColor:'#ffffff',tint:'clear',kit:'stock',hood:'stock',exhaust:'stock',lights:'stock'};
 const DIFFICULTY={easy:{label:'Fácil',top:.72},normal:{label:'Normal',top:.81},hard:{label:'Difícil',top:.9}};
 const BOT_NAMES=['Akira','Valentina','Bruxo','Nyx','Kaiser','Luma','Zé Turbo','Raposa'];
-const REWARDS=[600,420,300,200,140,100,80,60];
+const REWARDS=[2200,1600,1250,950,750,600,500,420];
+const START_CREDITS=6000,GIFT_CREDITS=8000; // presente único para quem já tinha garagem
+const DAILY_BONUS=2500;                     // primeira corrida do dia
 
 /* ───────────────────────── pistas ───────────────────────── */
 const THEMES={
@@ -312,16 +324,17 @@ function fb(){if(S.fb)return S.fb;const app=getApps().length?getApp():initialize
 const serverNow=()=>Date.now()+S.serverOffset;
 
 /* ───────────────────────── garagem ───────────────────────── */
-function defaultGarage(){return{v:1,credits:1500,selected:'kei',owned:{kei:true},cars:{kei:{...DEFAULT_LOOK}},parts:{},upgrades:{kei:{engine:0,turbo:0,tires:0,nitro:0}},stats:{races:0,wins:0,podiums:0},best:{},claimed:{}}}
-function normalizeGarage(g){const d=defaultGarage();g=g&&typeof g==='object'?g:{};const out={...d,...g,owned:{...d.owned,...(g.owned||{})},cars:{...d.cars,...(g.cars||{})},parts:{...(g.parts||{})},upgrades:{...d.upgrades,...(g.upgrades||{})},stats:{...d.stats,...(g.stats||{})},best:{...(g.best||{})},claimed:{...(g.claimed||{})}};out.credits=Math.max(0,Math.floor(Number(out.credits)||0));for(const id of Object.keys(out.owned)){if(!MODELS[id]){delete out.owned[id];continue}out.cars[id]={...DEFAULT_LOOK,...(out.cars[id]||{})};out.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0,...(out.upgrades[id]||{})}}if(!out.owned[out.selected])out.selected='kei';return out}
+function defaultGarage(){return{v:2,credits:START_CREDITS,selected:'kei',owned:{kei:true},cars:{kei:{...DEFAULT_LOOK}},parts:{},upgrades:{kei:freshUpgrades()},stats:{races:0,wins:0,podiums:0},best:{},claimed:{}}}
+function normalizeGarage(g){const d=defaultGarage();g=g&&typeof g==='object'?g:{};const out={...d,...g,owned:{...d.owned,...(g.owned||{})},cars:{...d.cars,...(g.cars||{})},parts:{...(g.parts||{})},upgrades:{...d.upgrades,...(g.upgrades||{})},stats:{...d.stats,...(g.stats||{})},best:{...(g.best||{})},claimed:{...(g.claimed||{})}};out.credits=Math.max(0,Math.floor(Number(out.credits)||0));for(const id of Object.keys(out.owned)){if(!MODELS[id]){delete out.owned[id];continue}out.cars[id]={...DEFAULT_LOOK,...(out.cars[id]||{})};out.upgrades[id]={...freshUpgrades(),...(out.upgrades[id]||{})}}if(!out.owned[out.selected])out.selected='kei';if(Number(g.v||0)<2&&g.owned){out.credits=Math.min(ADMIN_CREDIT_CAP,out.credits+GIFT_CREDITS);out.gift=GIFT_CREDITS}out.v=2;return out}
 const look=(id=S.garage.selected)=>S.garage.cars[id]||{...DEFAULT_LOOK};
 const partOwned=(cat,id)=>{const o=PARTS[cat].options.find(x=>x[0]===id);return !o||o[2]===0||!!S.garage.parts[cat+'_'+id]};
-function carStats(id,up){const m=MODELS[id]||MODELS.kei,u=up||S.garage?.upgrades?.[id]||{};return{top:MAX_SPEED*m.top*(1+.045*(u.engine||0)),accel:MAX_SPEED/5*m.accel*(1+.09*(u.turbo||0)),grip:m.grip*(1+.07*(u.tires||0)),nitroCap:m.nitro*(1+.3*(u.nitro||0))}}
+function carStats(id,up){const m=MODELS[id]||MODELS.kei,u=up||S.garage?.upgrades?.[id]||{};return{top:MAX_SPEED*m.top*(1+gain(u.engine,.045)),accel:MAX_SPEED/5*m.accel*(1+gain(u.turbo,.09))*(1+gain(u.weight,.03)),grip:m.grip*(1+gain(u.tires,.07))*(1+gain(u.weight,.012)),nitroCap:m.nitro*(1+gain(u.nitro,.3)),brake:1+gain(u.brakes,.14)}}
 async function loadGarage(){
   let g=null;
   if(S.uid){try{const sn=await get(ref(fb().db,`raceGarage/${S.uid}`));if(sn.exists())g=sn.val()}catch(e){console.warn('[racing] garagem',e.message)}}
   if(!g){try{g=JSON.parse(localStorage.getItem('grGarage:'+(S.uid||'guest'))||'null')}catch{}}
   S.garage=normalizeGarage(g);
+  if(S.garage.gift){toast(`Presente da nova temporada: +${money(S.garage.gift)} créditos de corrida!`);delete S.garage.gift;saveGarage()}
 }
 function saveGarage(){clearTimeout(S.saveTimer);S.saveTimer=setTimeout(async()=>{const keys=Object.keys(S.garage.claimed);if(keys.length>30)for(const k of keys.slice(0,keys.length-30))delete S.garage.claimed[k];const data=JSON.parse(JSON.stringify(S.garage));localStorage.setItem('grGarage:'+(S.uid||'guest'),JSON.stringify(data));if(S.uid){try{await set(ref(fb().db,`raceGarage/${S.uid}`),data)}catch(e){console.warn('[racing] salvar',e.message);toast('Não consegui salvar a garagem online. Ela ficou salva neste aparelho.')}}},500)}
 function spend(price){if(S.garage.credits<price){toast('Créditos insuficientes. Corra para ganhar mais!');return false}S.garage.credits-=price;return true}
@@ -358,7 +371,11 @@ class Race{
   }
   simBots(t){if(t<0)return;let n=0;while(this.botT+STEP<=t&&n<600){this.botT+=STEP;for(const b of this.bots)this.stepBot(b,STEP);n++}}
   opponents(){const out=[];const now=serverNow();for(const b of this.bots)out.push({id:b.id,name:b.name,model:b.model,look:b.look,z:b.z,x:b.x,speed:b.speed,lap:b.lap,finished:b.finished,finishTime:b.finishTime,brake:b.brake,bot:true});
-    for(const [id,r] of Object.entries(this.remote)){if(id===this.me.id||!r.state)continue;const st=r.state,dt=clamp((now-Number(st.t||now))/1000,0,.6);let z=Number(st.z||0)+Number(st.s||0)*dt,lap=Number(st.l||0);if(z>=this.L){z-=this.L;lap++}r.sx=r.sx==null?Number(st.x||0):lerp(r.sx,Number(st.x||0),.25);out.push({id,name:r.name||'Amigo',model:r.model||'kei',look:r.look||DEFAULT_LOOK,z,x:r.sx,speed:Number(st.s||0),lap,finished:!!st.f,finishTime:Number(st.ft||0),brake:!!st.b,boost:!!st.n,remote:true,gone:r.gone})}
+    for(const [id,r] of Object.entries(this.remote)){if(id===this.me.id)continue;let st=r.state;
+      if(!st){const k=(this.o.grid||[]).indexOf(id);if(k<0||this.t>8)continue;const g=this.gridPos(k);st={z:g.z,x:g.x,s:0,l:0,t:1}} // ainda no grid, esperando o 1º pacote
+      // o pacote só orienta: quem anda na tela é o movimento suavizado (net-smooth.js)
+      r.motion??=createRemoteMotion(this.L,MAX_SPEED);pushPacket(r.motion,st);const m=advance(r.motion,now);if(!m)continue;
+      out.push({id,name:r.name||'Amigo',model:r.model||'kei',look:r.look||DEFAULT_LOOK,z:m.z,x:m.x,speed:m.speed,lap:m.lap,finished:!!st.f,finishTime:Number(st.ft||0),brake:!!st.b,boost:!!st.n,remote:true,gone:r.gone})}
     return out}
   standings(){const rows=[{id:this.me.id,name:this.me.name,me:true,model:this.me.model,look:this.me.look,lap:this.p.lap,z:this.p.z,finished:this.p.finished,finishTime:this.p.finishTime},...this.opponents()];for(const r of rows)r.progress=r.lap*this.L+r.z;rows.sort((a,b)=>a.finished&&b.finished?a.finishTime-b.finishTime:a.finished?-1:b.finished?1:b.progress-a.progress);return rows}
   update(dt){
@@ -366,7 +383,7 @@ class Race{
     this.simBots(this.t);
     const p=this.p,st=this.stats,pad=readGamepad(),inp=pad?{left:input.left||pad.left,right:input.right||pad.right,up:input.up||pad.up,down:input.down||pad.down,nitro:input.nitro||pad.nitro}:input;
     const count=Math.ceil(-this.t);if(this.t<0){if(count!==this.lastCount&&count<=3){this.lastCount=count;Sound.count(count);this.banner(String(count),700)}Sound.engine(inp.up?.35:.05,inp.up,false,false,this.me.model);return}
-    if(this.lastCount!==0){this.lastCount=0;Sound.count(0);Sound.music(true);this.banner('VAI!',900);this.p.lapStart=0;this.pos=99;this.posT=0}
+    if(this.lastCount!==0){this.lastCount=0;Sound.count(0);Sound.music(true);this.p.lapStart=0;this.pos=99;this.posT=0}
     const auto=p.finished,seg=this.segAt(p.z),pct=p.speed/MAX_SPEED,dx=dt*2*pct;
     let left=inp.left,right=inp.right,up=inp.up,down=inp.down,nitro=inp.nitro;
     if(auto){left=p.x>.1;right=p.x<-.1;up=p.speed<st.top*.5;down=false;nitro=false}
@@ -391,13 +408,13 @@ class Race{
     const top=st.top*(p.boost?1.22:1)*(p.padT>0?1.2:1),acc=st.accel*(p.boost?1.9:1)*(p.padT>0?1.6:1);
     p.brake=down;
     if(drifting){p.speed-=MAX_SPEED*.14*dt;if(up)p.speed+=acc*.45*dt}
-    else if(up)p.speed+=acc*dt;else if(down)p.speed-=MAX_SPEED*dt;else p.speed-=MAX_SPEED/5*dt;
+    else if(up)p.speed+=acc*dt;else if(down)p.speed-=MAX_SPEED*st.brake*dt;else p.speed-=MAX_SPEED/5*dt;
     if(p.speed>top)p.speed=Math.max(top,p.speed-MAX_SPEED*.5*dt);
     p.offroad=Math.abs(p.x)>1;
     if(p.offroad){if(p.speed>MAX_SPEED/4)p.speed-=MAX_SPEED/2*dt*(1.05-st.grip*.35);
       for(const s of seg.sprites){if(s.noCollide)continue;if(overlap(p.x,CAR_NW,s.offset,s.cw)){if(this.bumpCool<=0){Sound.crash();this.bumpCool=.4;p.bump=1;p.yaw*=-.3}p.speed=Math.min(p.speed,MAX_SPEED/5);p.z=Math.max(0,p.z-SEG*.5);break}}}
     this.bumpCool-=dt;p.bump=Math.max(0,p.bump-dt*3);
-    for(const o of this.opponents()){if(o.gone)continue;let gap=o.z-p.z;if(gap<-this.L/2)gap+=this.L;if(gap>0&&gap<SEG*1.2&&p.speed>o.speed&&overlap(p.x,CAR_NW,o.x,CAR_NW,.85)){p.speed=o.speed*(o.speed/Math.max(1,p.speed))*.95;p.z=(o.z-SEG*.6+this.L)%this.L;if(this.bumpCool<=0){Sound.crash();this.bumpCool=.5;p.bump=.8}break}}
+    for(const o of this.opponents()){if(o.gone)continue;let gap=o.z-p.z;if(gap<-this.L/2)gap+=this.L;if(gap>0&&gap<SEG*1.2&&p.speed>o.speed&&overlap(p.x,CAR_NW,o.x,CAR_NW,.85)){p.speed=o.speed*(o.speed/Math.max(1,p.speed))*.95;if(o.remote){p.x+=(p.x>=o.x?1:-1)*.05}else p.z=(o.z-SEG*.6+this.L)%this.L;if(this.bumpCool<=0){Sound.crash();this.bumpCool=.5;p.bump=.8}break}}
     p.x=clamp(p.x,-2.4,2.4);p.speed=clamp(p.speed,0,top);
     p.z+=p.speed*dt;
     if(p.z>=this.L){p.z-=this.L;p.lap++;const lt=this.t-p.lapStart;p.lastLap=lt;if(!p.bestLap||lt<p.bestLap)p.bestLap=lt;p.lapStart=this.t;
@@ -407,11 +424,11 @@ class Race{
     // posição: avisa ultrapassagem; carro passando ao lado faz "vuuum"
     this.posT=(this.posT||0)-dt;
     if(this.posT<=0&&!p.finished){this.posT=.35;const rows=this.standings(),pos=rows.findIndex(r=>r.me)+1;
-      if(this.pos!==99&&pos<this.pos){Sound.overtake();this.banner(pos+'º LUGAR',900)}else if(this.pos!==99&&pos>this.pos)Sound.lost();this.pos=pos}
+      if(this.pos!==99&&pos<this.pos){this.overtakes=(this.overtakes||0)+(this.pos-pos);Sound.overtake();this.banner(pos+'º LUGAR',900)}else if(this.pos!==99&&pos>this.pos)Sound.lost();this.pos=pos}
     for(const o of this.opponents()){let gap=o.z-p.z;if(gap<-this.L/2)gap+=this.L;if(gap>this.L/2)gap-=this.L;const k='w'+o.id;const was=this[k];this[k]=gap;
       if(was!=null&&Math.sign(was)!==Math.sign(gap)&&Math.abs(gap)<SEG*3&&Math.abs(o.x-p.x)<1.2)Sound.whoosh(Math.min(1,Math.abs(p.speed-o.speed)/MAX_SPEED*3+.4))}
     // drift longo: bônus com som
-    if(drifting){this.driftT=(this.driftT||0)+dt}else if(this.driftT){if(this.driftT>1.1){Sound.driftBonus(this.driftT);this.banner(this.driftT>2.5?'SUPER DRIFT!':'DRIFT!',700);p.nitro=Math.min(1,p.nitro+Math.min(.25,this.driftT*.06))}this.driftT=0}
+    if(drifting){this.driftT=(this.driftT||0)+dt}else if(this.driftT){if(this.driftT>.6)this.driftSum=(this.driftSum||0)+this.driftT;if(this.driftT>1.1){Sound.driftBonus(this.driftT);this.banner(this.driftT>2.5?'SUPER DRIFT!':'DRIFT!',700);p.nitro=Math.min(1,p.nitro+Math.min(.25,this.driftT*.06))}this.driftT=0}
     const segP=seg;this.skyOffset+=.0008*segP.curve*p.speed*dt/SEG;this.nearOffset+=.0016*segP.curve*p.speed*dt/SEG;
     Sound.engine(clamp(p.speed/st.top,0,1),up,p.boost,p.offroad,this.me.model);
     Sound.tires(p.finished?0:drifting?.55+pct*.45:(down&&pct>.3&&!p.offroad)?.35*pct:Math.max(0,Math.abs(p.yaw)-.22)*3*pct);
@@ -549,12 +566,17 @@ function pauseMenu(){
 }
 function showResults(race){
   if(race.results)return;const rows=race.standings();race.results=rows;const pos=rows.findIndex(r=>r.me)+1;
-  const key=race.o.raceId||('solo_'+race.o.seed);let reward=0;
-  if(!S.garage.claimed[key]&&race.p.finished){const factor=(race.mode==='online'?1:.6)*(race.laps/3)*clamp(rows.length/4,.5,1.5);reward=Math.max(30,Math.round((REWARDS[pos-1]||50)*factor/10)*10);S.garage.credits+=reward;S.garage.claimed[key]=Date.now();S.garage.stats.races++;if(pos===1){S.garage.stats.wins++;if(rows.length>=2)reportWin('corrida',{detail:`1º lugar em ${race.track.name||race.track.id}${race.mode==='online'?' (online)':''}`,matchKey:race.mode==='online'?String(key):''})}if(pos<=3)S.garage.stats.podiums++;const bk=race.track.id;if(race.p.bestLap&&(!S.garage.best[bk]||race.p.bestLap<S.garage.best[bk]))S.garage.best[bk]=Math.round(race.p.bestLap*1000)/1000;saveGarage()}
+  const key=race.o.raceId||('solo_'+race.o.seed);let reward=0;const extras=[];
+  if(!S.garage.claimed[key]&&race.p.finished){const factor=(race.mode==='online'?1:.75)*(race.laps/3)*clamp(rows.length/4,.5,1.5);reward=Math.max(100,Math.round((REWARDS[pos-1]||300)*factor/10)*10);extras.push([`${pos}º lugar`,reward]);
+    const add=(label,v)=>{v=Math.round(v/10)*10;if(v>0){extras.push([label,v]);reward+=v}},rec=S.garage.best[race.track.id],day=new Date().toLocaleDateString('sv');
+    add('Drift',Math.min(700,(race.driftSum||0)*45));add('Ultrapassagens',Math.min(800,(race.overtakes||0)*100));
+    if(race.p.bestLap&&rec&&race.p.bestLap<rec)add('Recorde pessoal',600);
+    if(S.garage.daily!==day){S.garage.daily=day;add('Primeira do dia',DAILY_BONUS)}
+    S.garage.credits=Math.min(ADMIN_CREDIT_CAP,S.garage.credits+reward);S.garage.claimed[key]=Date.now();S.garage.stats.races++;if(pos===1){S.garage.stats.wins++;if(rows.length>=2)reportWin('corrida',{detail:`1º lugar em ${race.track.name||race.track.id}${race.mode==='online'?' (online)':''}`,matchKey:race.mode==='online'?String(key):''})}if(pos<=3)S.garage.stats.podiums++;const bk=race.track.id;if(race.p.bestLap&&(!S.garage.best[bk]||race.p.bestLap<S.garage.best[bk]))S.garage.best[bk]=Math.round(race.p.bestLap*1000)/1000;saveGarage()}
   const ov=$('grOverlay');ov.hidden=false;
   ov.innerHTML=`<div class="gr-card gr-results"><span class="tag">${esc(race.track.def.name)}</span><h3>${pos===1?'🏆 Vitória!':pos<=3?`${pos}º lugar — pódio!`:`${pos}º lugar`}</h3>
    <ol class="gr-standings">${rows.map((r,i)=>`<li class="${r.me?'me':''}"><b>${i+1}</b><span class="gr-dot" style="background:${esc(r.look?.paint||'#fff')}"></span><span>${esc(r.name)}${r.bot?' <small>bot</small>':''}</span><em>${r.finished?fmtTime(r.finishTime):'—'}</em></li>`).join('')}</ol>
-   <div class="gr-reward">${reward?`+ ${money(reward)} créditos`:'Corrida já recompensada'}<small>Melhor volta ${race.p.bestLap?fmtTime(race.p.bestLap):'—'}</small></div>
+   <div class="gr-reward">${reward?`+ ${money(reward)} créditos`:'Corrida já recompensada'}<small>${extras.length>1?extras.map(([l,v])=>`${l} +${money(v)}`).join(' · ')+' · ':''}Melhor volta ${race.p.bestLap?fmtTime(race.p.bestLap):'—'}</small></div>
    <div class="gr-card-actions">${race.mode==='solo'?'<button class="btn primary" id="grAgain">Correr de novo</button>':(S.room?.host===S.uid?'<button class="btn primary" id="grLobby">Voltar ao lobby</button>':'<button class="btn primary" id="grLobby">Voltar à sala</button>')}<button class="btn" id="grGarageBtn">Garagem</button><button class="btn danger-ghost" id="grExit">Sair</button></div></div>`;
   if($('grAgain'))$('grAgain').onclick=()=>{const o=race.o;closeRace(false);startRace({...o,seed:'solo'+Date.now()})};
   if($('grLobby'))$('grLobby').onclick=async()=>{closeRace(false);if(S.room?.host===S.uid)await update(ref(fb().db,`raceRooms/${S.roomCode}`),{status:'lobby',state:null,results:null}).catch(e=>toast(e.message));else if(S.roomCode)await update(ref(fb().db,`raceRooms/${S.roomCode}/players/${S.uid}`),{ready:false}).catch(()=>{});S.view='lobby';renderHub()};
@@ -566,6 +588,7 @@ function startRace(o){
   const stage=stageEl();stage.hidden=false;document.body.classList.add('gr-playing');$('grOverlay').hidden=true;
   for(const k in input)input[k]=false;
   S.race=new Race(o);
+  if(C3?.loadCar)for(const m of new Set([o.me.model,...S.race.bots.map(b=>b.model),...Object.values(S.room?.players||{}).map(p=>p.model)]))C3.loadCar(m);
   $('grTouch').hidden=!isTouch();
   if(o.mode==='online')$('grPauseBtn').textContent='☰';else $('grPauseBtn').textContent='❚❚';
   toggleFullscreen(true);
@@ -684,20 +707,20 @@ function lobbyHtml(){
   </div>`;
 }
 function garageHtml(){
-  const g=S.garage,id=S.garageModel||g.selected,m=MODELS[id],owned=!!g.owned[id],up=g.upgrades[id]||{engine:0,turbo:0,tires:0,nitro:0},st=carStats(id,up),L=g.cars[id]||{...DEFAULT_LOOK,paint:m.paint||DEFAULT_LOOK.paint};
+  const g=S.garage,id=S.garageModel||g.selected,m=MODELS[id],owned=!!g.owned[id],up=g.upgrades[id]||freshUpgrades(),st=carStats(id,up),L=g.cars[id]||{...DEFAULT_LOOK,paint:m.paint||DEFAULT_LOOK.paint};
   const bar=(label,v)=>`<div class="gr-stat"><span>${label}</span><i><em style="width:${Math.round(clamp(v,0,1)*100)}%"></em></i></div>`;
   const tabs=[['paint','Pintura'],...Object.entries(PARTS).map(([k,v])=>[k,v.label]),['perf','Desempenho']];
   let pane='';
   if(!owned)pane=`<div class="gr-locked"><p>Compre este carro para personalizar.</p><button class="btn primary" type="button" id="grBuyCar" ${g.credits<m.price?'disabled':''}>Comprar por ${money(m.price)} CR</button></div>`;
   else if(S.garageTab==='paint')pane=`<div class="gr-swatches">${PAINTS.map(c=>`<button type="button" class="gr-swatch ${L.paint===c?'sel':''}" data-paint="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join('')}<label class="gr-swatch gr-custom" title="Cor personalizada"><input type="color" id="grPaintCustom" value="${esc(L.paint)}">＋</label></div>
-     <div class="gr-color-rows"><label>Cor das rodas<input type="color" id="grRimColor" value="${esc(L.rim)}"></label>${L.neon==='on'?`<label>Cor do neon<input type="color" id="grNeonColor" value="${esc(L.neonColor)}"></label>`:''}${L.stripes!=='none'?`<label>Cor das faixas<input type="color" id="grStripeColor" value="${esc(L.stripeColor)}"></label>`:''}</div><p class="muted">Pintura e cores são grátis.</p>`;
-  else if(S.garageTab==='perf')pane=`<div class="gr-upgrades">${Object.entries(UPGRADES).map(([k,u])=>{const lv=up[k]||0,price=u.prices[lv];return`<div class="gr-upgrade"><div><b>${u.name}</b><small>${u.desc}</small><span class="gr-levels">${[0,1,2].map(i=>`<i class="${i<lv?'on':''}"></i>`).join('')}</span></div>${lv>=3?'<span class="pill">Máximo</span>':`<button class="btn" type="button" data-up="${k}" ${g.credits<price?'disabled':''}>Nível ${lv+1} • ${money(price)} CR</button>`}</div>`}).join('')}</div>`;
+     <div class="gr-color-rows"><label>Cor das rodas<input type="color" id="grRimColor" value="${esc(L.rim)}"></label>${L.neon!=='none'?`<label>Cor do neon<input type="color" id="grNeonColor" value="${esc(L.neonColor)}"></label>`:''}${L.stripes!=='none'?`<label>Cor das faixas<input type="color" id="grStripeColor" value="${esc(L.stripeColor)}"></label>`:''}</div><p class="muted">Pintura e cores são grátis.</p>`;
+  else if(S.garageTab==='perf')pane=`<div class="gr-upgrades">${Object.entries(UPGRADES).map(([k,u])=>{const lv=up[k]||0,price=u.prices[lv];return`<div class="gr-upgrade"><div><b>${u.name}</b><small>${u.desc}</small><span class="gr-levels">${UPGRADES[k].prices.map((_,i)=>`<i class="${i<lv?'on':''}"></i>`).join('')}</span></div>${lv>=MAX_LEVEL?'<span class="pill">Máximo</span>':`<button class="btn" type="button" data-up="${k}" ${g.credits<price?'disabled':''}>Nível ${lv+1} • ${money(price)} CR</button>`}</div>`}).join('')}</div>`;
   else{const cat=PARTS[S.garageTab];pane=`<div class="gr-parts">${cat.options.map(([pid,name,price])=>{const own=partOwned(S.garageTab,pid),sel=L[S.garageTab]===pid;return`<button type="button" class="gr-part ${sel?'sel':''}" data-part="${S.garageTab}" data-pid="${pid}"><b>${esc(name)}</b><small>${sel?'Equipado':own?'Comprado':price?money(price)+' CR':'Grátis'}</small></button>`}).join('')}</div><p class="muted">Peças compradas ficam liberadas para todos os seus carros.</p>`}
   return`<div class="gr-garage">
    <section class="gr-garage-stage"><div class="gr-car-nav"><button type="button" class="gr-arrow" id="grPrevCar" aria-label="Carro anterior">‹</button><div><span class="tag">${esc(m.tag)}</span><h3>${esc(m.name)}</h3><small class="muted">${owned?(g.selected===id?'Selecionado para correr':'Na sua garagem'):money(m.price)+' CR'}</small></div><button type="button" class="gr-arrow" id="grNextCar" aria-label="Próximo carro">›</button></div>
     ${C3?'<div id="grPreview3d" class="gr-preview3d"><span class="gr-drag-hint">⟲ arraste para girar</span></div>':'<canvas id="grPreview" width="760" height="350"></canvas>'}
-    <div class="gr-stats">${bar('Velocidade',st.top/MAX_SPEED/1.135)}${bar('Aceleração',st.accel/(MAX_SPEED/5)/1.27)}${bar('Aderência',st.grip/1.21)}${bar('Nitro',st.nitroCap/2.28)}</div>
-    <div class="gr-sound-row"><button class="btn" type="button" id="grRevDemo">🔊 Ouvir motor</button><button class="btn" type="button" id="grHornDemo">📯 Buzina</button><small class="muted">${esc(ENGINE_PROFILES[id]?.label||'')}</small></div>
+    <div class="gr-stats">${bar('Velocidade',st.top/MAX_SPEED/1.24)}${bar('Aceleração',st.accel/(MAX_SPEED/5)/1.6)}${bar('Aderência',st.grip/1.45)}${bar('Nitro',st.nitroCap/2.9)}${bar('Freio',st.brake/1.6)}</div>
+    <div class="gr-sound-row"><button class="btn" type="button" id="grRevDemo">🔊 Ouvir motor</button><button class="btn" type="button" id="grHornDemo">📯 Buzina</button><small class="muted">${esc(ENGINE_PROFILES[id]?.label||'')}</small></div>${m.by?`<small class="muted gr-model-by">Modelo 3D: <a href="${m.url}" target="_blank" rel="noopener">${esc(m.by)}</a> · CC BY 4.0</small>`:''}
     ${owned&&g.selected!==id?'<button class="btn primary" type="button" id="grSelectCar">Usar este carro</button>':''}
     ${isRaceAdmin()?`<div class="gr-admin-row"><span class="tag">ADM</span><button class="btn" type="button" data-admcr="1000000">+1 milhão CR</button><button class="btn" type="button" data-admcr="max">Saldo máximo</button><button class="btn" type="button" id="grAdmUnlock">Liberar todos os carros</button></div>`:''}
    </section>
@@ -713,18 +736,18 @@ function bindHub(root){
     $('grPrevCar').onclick=()=>{S.garageModel=ids[(ids.indexOf(id)-1+ids.length)%ids.length];renderHub()};
     $('grNextCar').onclick=()=>{S.garageModel=ids[(ids.indexOf(id)+1)%ids.length];renderHub()};
     root.querySelectorAll('[data-gtab]').forEach(b=>b.onclick=()=>{S.garageTab=b.dataset.gtab;renderHub()});
-    if($('grBuyCar'))$('grBuyCar').onclick=()=>{const m=MODELS[id];if(!confirm(`Comprar ${m.name} por ${money(m.price)} créditos?`))return;if(!spend(m.price))return;g.owned[id]=true;g.cars[id]={...DEFAULT_LOOK,paint:m.paint||PAINTS[ids.indexOf(id)%PAINTS.length]};g.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0};g.selected=id;saveGarage();toast(`${m.name} é seu!`);renderHub()};
+    if($('grBuyCar'))$('grBuyCar').onclick=()=>{const m=MODELS[id];if(!confirm(`Comprar ${m.name} por ${money(m.price)} créditos?`))return;if(!spend(m.price))return;g.owned[id]=true;g.cars[id]={...DEFAULT_LOOK,paint:m.paint||PAINTS[ids.indexOf(id)%PAINTS.length]};g.upgrades[id]=freshUpgrades();g.selected=id;saveGarage();toast(`${m.name} é seu!`);renderHub()};
     if($('grSelectCar'))$('grSelectCar').onclick=()=>{g.selected=id;saveGarage();Sound.init();Sound.play('door',.7);renderHub()};
     if($('grRevDemo'))$('grRevDemo').onclick=()=>{Sound.init();Sound.ctx?.resume?.();Sound.demo(id)};
     if($('grHornDemo'))$('grHornDemo').onclick=()=>{Sound.init();Sound.ctx?.resume?.();setTimeout(()=>Sound.play('horn',.7),Sound.bufs.horn?0:400)};
     root.querySelectorAll('[data-admcr]').forEach(b=>b.onclick=()=>{if(!isRaceAdmin())return;const v=b.dataset.admcr;g.credits=v==='max'?ADMIN_CREDIT_CAP:Math.min(ADMIN_CREDIT_CAP,g.credits+Number(v));saveGarage();toast(`Saldo: ${money(g.credits)} CR`);renderHub()});
-    if($('grAdmUnlock'))$('grAdmUnlock').onclick=()=>{if(!isRaceAdmin())return;for(const k of ids){if(!g.owned[k]){g.owned[k]=true;g.cars[k]={...DEFAULT_LOOK,paint:MODELS[k].paint||PAINTS[ids.indexOf(k)%PAINTS.length]};g.upgrades[k]={engine:0,turbo:0,tires:0,nitro:0}}}saveGarage();toast('Todos os carros liberados.');renderHub()};
+    if($('grAdmUnlock'))$('grAdmUnlock').onclick=()=>{if(!isRaceAdmin())return;for(const k of ids){if(!g.owned[k]){g.owned[k]=true;g.cars[k]={...DEFAULT_LOOK,paint:MODELS[k].paint||PAINTS[ids.indexOf(k)%PAINTS.length]};g.upgrades[k]=freshUpgrades()}}saveGarage();toast('Todos os carros liberados.');renderHub()};
     const setLook=(k,v)=>{g.cars[id]={...L,[k]:v};saveGarage();renderHub()};
     root.querySelectorAll('[data-paint]').forEach(b=>b.onclick=()=>setLook('paint',b.dataset.paint));
     const live=(elId,k)=>{const el=$(elId);if(!el)return;el.oninput=()=>{g.cars[id]={...g.cars[id],[k]:el.value};cancelAnimationFrame(S.previewRaf);animatePreview(id,g.cars[id])};el.onchange=()=>{saveGarage();renderHub()}};
     live('grPaintCustom','paint');live('grRimColor','rim');live('grNeonColor','neonColor');live('grStripeColor','stripeColor');
     root.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>{const cat=b.dataset.part,pid=b.dataset.pid,opt=PARTS[cat].options.find(o=>o[0]===pid);if(!partOwned(cat,pid)){if(!confirm(`Comprar ${opt[1]} por ${money(opt[2])} créditos?`))return;if(!spend(opt[2]))return;g.parts[cat+'_'+pid]=true;toast(`${opt[1]} comprado!`)}setLook(cat,pid)});
-    root.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const k=b.dataset.up,up=g.upgrades[id]||(g.upgrades[id]={engine:0,turbo:0,tires:0,nitro:0}),lv=up[k]||0,price=UPGRADES[k].prices[lv];if(lv>=3||!spend(price))return;up[k]=lv+1;saveGarage();toast(`${UPGRADES[k].name} nível ${lv+1}!`);renderHub()});
+    root.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const k=b.dataset.up,up=g.upgrades[id]||(g.upgrades[id]=freshUpgrades()),lv=up[k]||0,price=UPGRADES[k].prices[lv];if(lv>=MAX_LEVEL||!spend(price))return;up[k]=lv+1;saveGarage();toast(`${UPGRADES[k].name} nível ${lv+1}!`);renderHub()});
     return;
   }
   animatePreview(g.selected,look());
@@ -763,7 +786,7 @@ async function onUser(user){
   let first=true;
   S.unsubs.push(onValue(ref(db,`raceInvites/${S.uid}`),sn=>{const v=sn.val()||{};const fresh=Object.values(v).filter(i=>(!i.game||i.game==='racing')&&Date.now()-Number(i.createdAt||0)<3600e3);first=false;S.invites=Object.fromEntries(fresh.map(i=>[i.code,i]));if(S.view==='home'&&!S.race)renderHub()},()=>{}));
 }
-const CAR3D_VER='20261214-kit-01',RACE3D_VER='20261214-kenney-01';let R3D=null;
+const CAR3D_VER='20261222-01',RACE3D_VER='20261222-01';let R3D=null;
 function load3d(){const dbg=/[?&]grdebug/.test(location.search);import('./car3d.js?v='+(dbg?Date.now():CAR3D_VER)).then(m=>{if(!m.supported())return;C3=m;carCache.clear();if(!S.race)renderHub();return import('./race3d.js?v='+(dbg?Date.now():RACE3D_VER)).then(r=>{R3D=r;if(S.race&&!S.race.r3d)make3d(S.race)})}).catch(e=>console.warn('[racing] 3D indisponível',e))}
 function boot(){
   if(!$('grHub'))return;renderHub();load3d();
@@ -771,7 +794,7 @@ function boot(){
 }
 // Espera o app principal inicializar o Firebase para reaproveitar a mesma instância.
 if(document.readyState==='complete')setTimeout(boot,300);else window.addEventListener('load',()=>setTimeout(boot,300));
-if(/[?&]grdebug\b/.test(location.search))window.__gr={S,Race,input,startRace};
+if(/[?&]grdebug\b/.test(location.search))window.__gr={S,Race,input,startRace,createRoom,joinRoom,hostStart};
 window.addEventListener('gremory:race-invite',e=>{const uid=e.detail?.uid;if(!uid)return;if(S.race)return toast('Termine a corrida antes de convidar.');S.view=S.room?'lobby':'home';inviteFromHub(uid).then(()=>{if(S.room)renderHub()}).catch(er=>toast(er.message))});
 window.addEventListener('gremory:race-join',e=>{const code=e.detail?.code;if(code)joinRoom(code).catch(er=>toast(er.message))});
 export {buildTrack,carStats,MODELS,normalizeGarage,drawCarRear,drawCarSide};

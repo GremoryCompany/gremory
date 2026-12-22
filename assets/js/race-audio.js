@@ -2,7 +2,7 @@
 // Motor: ciclo de combustão sintetizado por carro (pulsos de escapamento por cilindro, com irregularidade),
 // tocado em loop com a velocidade de reprodução presa à rotação. Marchas, corte de giro, turbo, alívio e estalos.
 // Efeitos curtos vêm do pacote "Free Vehicle Sounds" (licença livre, ver assets/audio/race/LICENSE-sons.md).
-import {ENGINE_PROFILES} from './car-catalog.js';
+import {ENGINE_PROFILES} from './car-catalog.js?v=20261222-01';
 
 const BASE_RPM=1200;
 // cyl = cilindros, idle/red = rpm, f1/f2 = ressonâncias do escape (Hz no rpm base), tau = duração do pulso (s),
@@ -18,7 +18,18 @@ const VOICES={
   uno:    {cyl:4,idle:880,red:6000,f1:185,f2:470,tau:.006,lope:.11,grit:.34,drive:1.6,pops:.05},
   monza:  {cyl:4,idle:760,red:6000,f1:125,f2:330,tau:.008,lope:.10,grit:.22,drive:2.0,pops:.2},
   marea:  {cyl:5,idle:820,red:6800,f1:150,f2:420,tau:.0065,lope:.14,grit:.26,drive:2.3,pops:.45,turbo:true},
-  supra:  {cyl:6,idle:850,red:7200,f1:160,f2:470,tau:.0055,lope:.05,grit:.24,drive:2.4,pops:.55,turbo:true}
+  supra:  {cyl:6,idle:850,red:7200,f1:160,f2:470,tau:.0055,lope:.05,grit:.24,drive:2.4,pops:.55,turbo:true},
+  fusca:  {cyl:4,idle:780,red:5000,f1:160,f2:340,tau:.0085,lope:.20,grit:.38,drive:1.9,pops:.2},
+  miata:  {cyl:4,idle:850,red:7200,f1:180,f2:480,tau:.0058,lope:.07,grit:.26,drive:1.9,pops:.25},
+  onevia: {cyl:4,idle:880,red:7400,f1:170,f2:520,tau:.0056,lope:.08,grit:.30,drive:2.4,pops:.5,turbo:true},
+  silvia: {cyl:4,idle:880,red:7600,f1:175,f2:540,tau:.0055,lope:.08,grit:.30,drive:2.4,pops:.55,turbo:true},
+  e30:    {cyl:4,idle:900,red:7800,f1:165,f2:500,tau:.0055,lope:.06,grit:.28,drive:2.3,pops:.4},
+  impala: {cyl:8,idle:640,red:5600,f1:85,f2:230,tau:.010,lope:.34,grit:.26,drive:2.8,pops:.6,cross:true},
+  rx7:    {cyl:6,idle:980,red:8800,f1:200,f2:680,tau:.0042,lope:.16,grit:.42,drive:2.9,pops:.9,turbo:true},
+  p930:   {cyl:6,idle:850,red:7000,f1:145,f2:430,tau:.006,lope:.10,grit:.30,drive:2.4,pops:.6,turbo:true},
+  r34:    {cyl:6,idle:900,red:8200,f1:165,f2:500,tau:.005,lope:.05,grit:.26,drive:2.6,pops:.7,turbo:true},
+  testa:  {cyl:12,idle:950,red:7600,f1:160,f2:560,tau:.0042,lope:.04,grit:.24,drive:2.6,pops:.5},
+  countach:{cyl:12,idle:1000,red:8700,f1:175,f2:620,tau:.004,lope:.04,grit:.26,drive:2.9,pops:.8}
 };
 const SAMPLES={ignition:'ignition-key-turn',door:'car-door-close',screech:'tire-screech-short',horn:'car-horn-short',rev:'rev-quick-1',garage:'garage-roller-door'};
 const SAMPLE_URL=n=>new URL(`../audio/race/${n}.mp3?v=1`,import.meta.url).href;

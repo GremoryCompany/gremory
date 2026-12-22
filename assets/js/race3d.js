@@ -463,7 +463,7 @@ export function createRace3D(o){
     for(const flame of c.flames)for(const sprite of flame.children)sprite.material.dispose();
   }
   function carFor(id,model,look,name,isMe,remote){
-    const key=model+'|'+JSON.stringify(look||{});let c=cars.get(id);
+    const key=model+(C3.glbVersion?.(model)||0)+'|'+JSON.stringify(look||{});let c=cars.get(id);
     if(c&&c.key===key)return c;
     if(c){releaseCar(c)}
     const built=C3.buildCar(model,look);const root=new T.Group();root.add(built.root);built.root.rotation.y=0;
@@ -472,7 +472,7 @@ export function createRace3D(o){
     let tag=null;if(!isMe&&name){tag=tagSprite(name,remote);tag.position.set(0,2.05,0);root.add(tag)}
     let head=null;if(isMe&&night){head=new T.SpotLight(0xfff1d8,60,70,.42,.55,1.4);head.position.set(1.6,.8,0);head.target.position.set(18,0,0);root.add(head,head.target)}
     scene.add(root);
-    c={id,key,root,car:built,flames,tag,spin:0,head};cars.set(id,c);return c}
+    c={id,key,look:look||{},root,car:built,flames,tag,spin:0,head};cars.set(id,c);return c}
   function placeCar(c,zU,x,{steer=0,drift=0,brake=false,boost=false,speed=0,bump=0,yaw:rel=null}){
     const ps=pose(zU,x);c.root.position.set(ps.x,ps.y,ps.z);
     // Carro aponta para onde está indo (yaw relativo à pista); no drift a traseira escapa um pouco mais.
@@ -483,7 +483,7 @@ export function createRace3D(o){
     c.car.body.rotation.z=(brake?.018:0)-(c.accelPitch||0);
     if(c.car.steer)for(const f of c.car.steer)f.rotation.y=-steer*.42;
     c.spin-=speed*SL/(c.car.spec.R||.32)/60;for(const w of c.car.wheels)w.rotation.y=c.spin*(w.rotation.x>0?1:-1);
-    for(const m of c.car.tails)m.material.emissiveIntensity=brake?4.5:1.2;
+    for(const m of c.car.tails)m.material.emissiveIntensity=brake?4.5:1.2;C3.animateNeon?.(c.car,c.look,performance.now()/1000);
     c.flames.forEach((g,k)=>{const ex=c.car.exhaust[k];g.children.forEach((s,i)=>{s.visible=boost;if(!boost)return;const f=.75+Math.random()*.5;s.position.set(ex.x-.18-i*.32*f,ex.y,ex.z);const sz=(.5-i*.12)*f;s.scale.set(sz,sz,sz)})});
     return ps}
 
