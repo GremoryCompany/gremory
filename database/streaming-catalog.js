@@ -1,5 +1,5 @@
 'use strict';
-const {getAdmin}=require('./site-wallet');
+const {getAdmin}=require('../api/site-wallet');
 const crypto=require('node:crypto');
 const text=(v,max=160)=>String(v||'').replace(/<[^>]*>/g,'').replace(/[\u0000-\u001f]/g,' ').slice(0,max);
 async function json(url){

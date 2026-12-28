@@ -1261,6 +1261,8 @@ function normalizeAptoideApp(app = {}){
 module.exports = async (req, res) => {
   const rapidKey = process.env.RAPIDAPI_KEY || '';
   const action = (qp(req, 'action') || '').toLowerCase();
+  if (action === 'streaming') return require('../database/streaming-api')(req,res);
+  if (action === 'streaming_catalog') return require('../database/streaming-catalog')(req,res);
 
   if (action === 'account_backup_put' || action === 'account_backup_get') {
     const secret=String(process.env.GREMORY_BACKUP_SECRET||'').trim(),supplied=String(req.headers['x-gremory-backup-secret']||'').trim();
@@ -1773,3 +1775,4 @@ module.exports = async (req, res) => {
 
   return sendJson(res, 404, { erro: 'Ação inválida' });
 };
+

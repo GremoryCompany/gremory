@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const {getAdmin}=require('./site-wallet');
+const {getAdmin}=require('../api/site-wallet');
 const {PLANS,quote,entitlement}=require('../database/streaming-plans');
 const {mercado,verifyWebhook,reconcile}=require('../database/streaming-payments');
 const safeId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
