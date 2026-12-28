@@ -68,6 +68,16 @@ export function mountCine(root, {together} = {}) {
   const search = el('input'); search.type = 'search'; search.placeholder = 'Buscar título'; search.setAttribute('aria-label', 'Buscar título'); box.append(search);
   top.append(tabs, box);
   const body = el('div', 'cine-body'); root.append(top, body);
+  const discover=el('button','btn','Descobrir títulos');discover.type='button';top.append(discover);
+  discover.onclick=async()=>{
+    stopHero();clearInterval(tvTimer);body.replaceChildren(el('p','cine-empty','Buscando metadados…'));
+    try{const response=await fetch('/api/streaming-catalog');const data=await response.json();if(!response.ok)throw Error(data.error);
+      const grid=el('div','cine-grid');for(const item of data.items){const card=el('article','cine-card');
+        if(item.poster&&/^https:\/\//.test(item.poster)){const img=el('img');img.loading='lazy';img.src=item.poster;img.alt=item.t;card.append(img);}
+        card.append(el('strong','',item.t),el('small','','Somente catálogo · '+item.src),el('p','',item.description));grid.append(card);
+      }body.replaceChildren(el('p','muted','Metadados para descoberta. Disponibilidade para assistir depende de uma fonte autorizada.'),grid);
+    }catch(error){body.replaceChildren(el('p','cine-empty',error.message||'Catálogo externo indisponível.'));}
+  };
   let typing = 0; search.oninput = () => { clearTimeout(typing); typing = setTimeout(draw, 160); };
 
   const progress = () => read(LS.pos, {});
@@ -152,7 +162,9 @@ export function mountCine(root, {together} = {}) {
     const left = el('div', 'cine-tvmain'); left.append(screen, info); wrap.append(left, guide); body.replaceChildren(wrap);
     let current = null, ends = 0;
     const frame = src => { const f = el('iframe'); f.src = src; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.title = 'TV'; screen.replaceChildren(f); };
-    const tune = (ch, live) => {
+    const tune = async (ch, live) => {
+      const {requireStreamingLogin}=await import('/assets/js/streaming-account.js');
+      if(!requireStreamingLogin())return;
       current = live || ch; [...guide.querySelectorAll('button')].forEach(b => b.setAttribute('aria-pressed', String(b.ref === current)));
       if (live) { ends = 0; frame(`${YT}/embed/live_stream?channel=${live[1]}&autoplay=1&playsinline=1`); info.replaceChildren(el('strong', '', live[0]), el('span', '', 'Ao vivo pelo canal oficial')); return; }
       const air = onAir(ch), now = air.list[0]; ends = now.end;
@@ -180,7 +192,9 @@ export function mountCine(root, {together} = {}) {
     const media = {id: it.eps[ep][0], title: it.t + (it.eps.length > 1 ? ` · Ep. ${ep + 1}` : '')};
     if (together) { closeTitle(); together(media); } else location.href = `/?juntos=${media.id}&titulo=${encodeURIComponent(media.title)}#watch`;
   }
-  function openTitle(it, {play = true, ep} = {}) {
+  async function openTitle(it, {play = true, ep} = {}) {
+    const {requireStreamingLogin}=await import('/assets/js/streaming-account.js');
+    if(!requireStreamingLogin())return;
     closeTitle(); lastFocus = document.activeElement; stopTv();
     const pos = progress()[it.id]; let at = ep ?? pos?.ep ?? 0; if (!it.eps[at]) at = 0;
     const d = el('dialog', 'cine-title'), screen = el('div', 'cine-screen'), side = el('div', 'cine-side'); let time = 0, saved = 0, poll = 0;
@@ -201,7 +215,7 @@ export function mountCine(root, {together} = {}) {
       if (!it.eps[i]) return; save(); at = i; const again = progress()[it.id], from = again?.ep === i && again.t < it.eps[i][1] * .95 ? again.t : 0; time = from; saved = Date.now();
       frame = el('iframe'); frame.title = it.t; frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; frame.allowFullscreen = true;
       frame.src = `${YT}/embed/${it.eps[i][0]}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&start=${from}&origin=${encodeURIComponent(location.origin)}`;
-      const f = frame; f.onload = () => { clearInterval(poll); poll = setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 'cine', channel: 'widget'}), '*'), 1000); };
+      const f = frame; f.onload = () => { clearInterval(poll); poll = setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 'cine', channel: 'widget'}), YT), 1000); };
       screen.replaceChildren(frame); nx.disabled = i + 1 >= it.eps.length; out.href = 'https://www.youtube.com/watch?v=' + it.eps[i][0];
       [...eps.children].forEach((b, k) => b.setAttribute('aria-current', String(k === i))); const on = eps.children[i]; if (on) eps.scrollTop = on.offsetTop - eps.offsetTop - 40;
     }
@@ -246,3 +260,4 @@ export async function mountHomeCine(rowBox, wall, openTitle) {
   const row = el('div', 'cine-row'); row.append(head, slider(track)); rowBox.append(row); rowBox.hidden = false;
   if (wall) for (let k = 0; k < 3; k++) { const col = el('div'); const set = list.filter((_, i) => i % 3 === k).slice(0, 4); for (const it of [...set, ...set]) { const im = el('img'); im.alt = ''; im.loading = 'lazy'; im.src = thumb(it.eps[0][0]); col.append(im); } wall.append(col); }
 }
+
