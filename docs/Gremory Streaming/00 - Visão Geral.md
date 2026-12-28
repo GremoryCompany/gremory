@@ -2,7 +2,7 @@
 
 Relacionado: [[01 - Plano de Desenvolvimento]], [[07 - Pendências e Bugs]], [[08 - Testes e Deploy]].
 
-O cinema recente do Claude foi mantido. Nenhum CSS foi alterado. O site continua em Firebase/Vercel; a Charlotte, no Railway, continua sendo responsável pelos pagamentos e pelo Premium.
+O cinema recente do Claude foi mantido. Nenhum CSS foi alterado. O site continua em Firebase/Vercel; a Charlotte continua sendo responsável pelos pagamentos e pelo Premium.
 
 - Site: https://gremory2.vercel.app/#cine
 - Desenvolvimento: [PR do site #11](https://github.com/GremoryCompany/gremory/pull/11) e [PR da Charlotte #14](https://github.com/GremoryCompany/Charlotte-Bot/pull/14).

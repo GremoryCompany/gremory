@@ -28,11 +28,11 @@ As novas vendas antigas do WhatsApp usam os mesmos valores. O plano legado de um
 ## Configuração pendente
 
 - streamingConfig/paymentsEnabled permanece false/ausente até validar. Nenhuma mudança foi aplicada ao Firebase real.
-- Reutilizar a credencial já existente SOMENTE no Railway; não copiar para a Vercel.
+- Reutilizar a credencial já existente SOMENTE na hospedagem atual da Charlotte; não copiar para a Vercel.
 - STREAMING_PAYMENT_MODE=sandbox exige live_mode=false; produção exige true.
 - A prévia financeira precisa de banco/worker isolados para não afetar o bot ativo.
 - Não executar Pix real para testes. A disponibilidade de testes varia entre produtos/contas do Mercado Pago; a documentação do Checkout Pro considera meios offline pendentes, e o blog oficial alerta que Pix não funciona com credenciais de teste. Isso precisa ser confirmado na conta existente antes de homologar.
 
 Fontes: [compras de teste do Checkout Pro](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/integration-test/test-purchases), [orientação oficial sobre testes e Pix](https://www.mercadopago.com.br/blog/passo-a-passo-testar-meios-pagamento-negocio).
 
-Não foram acessadas credenciais do Railway nem realizados pagamentos reais ou de sandbox remoto.
+Não foram acessadas credenciais da hospedagem atual da Charlotte nem realizados pagamentos reais ou de sandbox remoto.

@@ -32,6 +32,6 @@ Capturas locais: ../streaming-browser-shots/desktop-player.png e celular-apoio.p
 Prévia Vercel da branch:
 https://gremory2-git-codex-gremory-stre-ce5566-ninho3563-5619s-projects.vercel.app
 
-A implantação Vercel deve ser conferida para o último commit; uma prévia do site não implanta o worker da Charlotte no Railway. A operação integrada depende de ambos os PRs e das regras Firebase.
+A implantação Vercel deve ser conferida para o último commit; uma prévia do site não implanta o worker da Charlotte na hospedagem atual. A operação integrada depende de ambos os PRs e das regras Firebase.
 
 Não houve merge, deploy em produção, login real, teste remoto no sandbox financeiro ou pagamento real.

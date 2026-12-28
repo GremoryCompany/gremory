@@ -4,7 +4,7 @@ Relacionado: [[08 - Testes e Deploy]], [[03 - Sistema de Pagamentos]].
 
 ## Dependências externas antes da produção
 
-- [ ] Homologação financeira com a conta já usada na Charlotte. Não temos acesso às configurações/credenciais do Railway por este conector.
+- [ ] Homologação financeira com a conta já usada na Charlotte. Não temos acesso às configurações/credenciais da hospedagem atual da Charlotte por este conector.
 - [ ] Confirmar a modalidade de teste Pix suportada pelo produto/conta do Mercado Pago sem gerar cobrança real.
 - [ ] Disponibilizar worker e Firebase isolados para teste integrado; manter paymentsEnabled desativado até homologar.
 - [ ] Validar login real, vínculo WhatsApp, cadastro e entrega ponta a ponta do Premium.

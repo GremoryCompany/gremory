@@ -204,6 +204,21 @@ function mount() {
           copy.value = result.pix.copy;
           copy.setAttribute("aria-label", "Pix copia e cola");
           payment.append(copy);
+          const copyButton = node("button", "Copiar Pix");
+          copyButton.type = "button";
+          copyButton.className = "btn";
+          copyButton.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(copy.value);
+              copyButton.textContent = "Pix copiado";
+            } catch {
+              copy.focus();
+              copy.select();
+              status.textContent = "Selecione e copie o código Pix acima.";
+            }
+          };
+          payment.append(copyButton);
+          confirm.textContent = "Pix gerado";
           if (
             /^[A-Za-z0-9+/=]+$/.test(result.pix.qr) &&
             result.pix.qr.length < 200000

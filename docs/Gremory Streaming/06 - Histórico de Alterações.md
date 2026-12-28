@@ -25,3 +25,7 @@ Documento do usuário lido; análise e notas criadas antes do código. Obsidian 
 - Testes e evidências registrados. Sem alterações em CSS, sem novos anúncios, sem merge em main.
 
 Os hashes da continuação constam no histórico dos PRs. Produção permanece anterior à atualização.
+
+## Correção de escopo
+
+O usuário informou que a Charlotte não está mais no Railway e pediu foco no site. A integração por Firebase não depende desse provedor. Corrigidas as referências à hospedagem e acrescentado o botão Copiar Pix usando as classes atuais do site. Nenhum novo arquivo do bot foi alterado nesta continuação.
