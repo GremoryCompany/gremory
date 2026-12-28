@@ -1,10 +1,26 @@
 # Arquitetura e APIs
 
-Relacionado: [[04 - Catálogo Automatizado]], [[03 - Sistema de Pagamentos]], [[05 - Segurança]].
+Relacionado: [[03 - Sistema de Pagamentos]], [[04 - Catálogo Automatizado]], [[05 - Segurança]].
 
-Constatado no inventário inicial: HTML/CSS/JavaScript, APIs Node na Vercel, Firebase Auth e Realtime Database; integração com a Charlotte em repositório separado. Há `api/redeflix-catalog.js`, `assets/js/watch-redeflix.js` e `assets/js/watch-ui.js` existentes. Inspeção detalhada pendente.
+## Site
 
-- [ ] Mapear contratos e caminhos do banco antes de alterá-los.
-- [ ] Separar provedores, catálogo, direitos de reprodução e pagamentos.
-- [ ] Evitar duplicar Firebase Admin e autenticação.
+- assets/js/cine.js: cinema original e ponte de login/histórico; layout e CSS mantidos.
+- assets/js/streaming-account.js: apoio, cotação, QR/Pix, histórico e integração da conta.
+- assets/js/streaming-admin.js e streaming-discovery.js: reutilizam classes do site.
+- database/streaming-api.js: Firebase ID token validado com revogação; ações administrativas restritas no servidor.
+- database/streaming-catalog.js: catálogo público paginado e detalhes em cache.
+- api/main.js e vercel.json: encaminham /api/streaming e /api/streaming-catalog para a função existente, sem aumentar a quantidade de funções Vercel.
 
+## Charlotte
+
+A API grava jobs com Admin SDK em siteBridgeJobs. O worker existente processa streaming_checkout, streaming_payment_status, streaming_trial, streaming_admin_premium e streaming_catalog_sync, e publica siteBridgeResults. Os tipos financeiros novos não são liberados para gravação direta pelo navegador nas regras Firebase.
+
+gremory_streaming_payments.js usa o mesmo SDK e MP_ACCESS_TOKEN/MERCADO_PAGO_ACCESS_TOKEN existentes na Charlotte. O site não recebe token financeiro e não cria pagamentos.
+
+O ciclo de um minuto reconcilia dez pedidos por vez e verifica se chegou a hora da importação de seis horas. Não depende de outro cron, GitHub secret ou serviço de pagamento. Com muitos pedidos, a fila aumenta o tempo de confirmação; dimensionar antes de ampliar o uso.
+
+## Dados
+
+streamingConfig, streamingAccounts, streamingOrders, streamingPix, streamingPaymentQueue, streamingHistory, streamingViews, streamingImported, streamingManual, streamingSync, streamingLimits e streamingAudit são privados ao backend.
+
+Premium local continua em premium.json e na referência em memória já usada pela Charlotte. Os metadados e recibos existentes são preservados. Não houve migração destrutiva.

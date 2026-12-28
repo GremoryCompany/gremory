@@ -1,22 +1,24 @@
 # Catálogo Automatizado
 
-Relacionado: [[02 - Arquitetura e APIs]], [[05 - Segurança]].
+Relacionado: [[02 - Arquitetura e APIs]], [[05 - Segurança]], [[07 - Pendências e Bugs]].
 
-- [ ] Avaliar TMDB, AniList, Jikan, TVmaze e Internet Archive por documentação primária.
-- [ ] Investigar VidSrc e Anime Spy sem integrar reprodução sem licença comprovada.
-- [ ] Filmes, séries, animes, doramas e desenhos.
-- [ ] Temporadas, episódios, gêneros, imagens e sinopses.
-- [ ] Duplicatas por provedor/ID e preservação manual.
-- [ ] Idioma e legendas somente quando confirmados na fonte de reprodução.
-- [ ] Sincronização a cada seis horas, cache, paginação e limites por execução.
-- [ ] Estado de disponibilidade sem confundir metadados com direitos de reprodução.
+## Fontes e limites
 
+- [TVmaze](https://www.tvmaze.com/api): índice público e episódios, atribuição CC BY-SA. Uma página de até 250 títulos por execução; páginas avançam incrementalmente.
+- [Jikan](https://docs.api.jikan.moe/): até 20 animes da temporada. Não fornece licença de vídeo; somente metadados.
+- [TMDB](https://developer.themoviedb.org/docs/faq): adaptador de filmes preparado, desativado por padrão. Exige token no worker, confirmação da licença aplicável e atribuição completa antes de habilitar.
+- [AniList](https://docs.anilist.co/guide/terms-of-use): opção avaliada, sem importação em massa implementada.
+- [Internet Archive](https://archive.org/developers/metadata.html): alternativa por item, sem importação de mídia; depende de curadoria de direitos.
+- VidSrc/Anime Spy: não foi estabelecida autorização de distribuição/documentação suficiente nesta análise; nenhuma nova integração de vídeo foi adicionada.
 
-## Pesquisa e etapa implementada
+Conteúdo manual e cine.json continuam preservados. IDs por provedor evitam duplicação de importação; título normalizado + ano identifica possíveis duplicatas entre fontes para revisão humana, sem mesclar obras automaticamente.
 
-API de importação TVmaze/Jikan com paginação, IDs por provedor, respostas limitadas, lease, tratamento de falhas e catálogo informativo. O arquivo manual cine.json é preservado. Workflow de seis horas preparado: configurar STREAMING_SYNC_URL e STREAMING_SYNC_SECRET no GitHub e o mesmo secret na Vercel. A execução agendada só começa na branch padrão.
+Sincronização de seis horas controlada por lease no Firebase, executada no worker já existente da Charlotte. Não há workflow ou secret adicional. Falhas individuais não removem títulos. Todas as falhas são registradas. Respostas externas têm timeout, tamanho máximo e destinos fixos.
 
-TVmaze: https://www.tvmaze.com/api (CC BY-SA, atribuição). AniList proíbe coleta em massa: https://docs.anilist.co/guide/terms-of-use . TMDB exige licença comercial e atribuição: https://developer.themoviedb.org/docs/faq . Internet Archive requer curadoria de direitos por item: https://archive.org/developers/metadata.html . Não obtivemos autorização de distribuição de VidSrc/Anime Spy; não adicionamos integração de reprodução. Metadados não são autorização para exibir vídeo.
+Catálogo público: páginas de 40; CDN por 15 minutos; detalhes em cache de até 200 entradas por instância. TVmaze retorna até 1.000 episódios; Jikan informa se há mais páginas após os primeiros 100. Importados são informativos e não abrem vídeo.
 
-Vercel Hobby limita cron a uma execução diária; por isso a proposta de seis horas usa GitHub Actions. Não há agendamento ativo ou credenciais configuradas ainda.
+Cadastro manual registra evidência HTTPS de autorização, vídeo YouTube, temporada, episódio, duração, idioma e legenda informados pelo administrador. O cinema carrega até 1.000 títulos manuais em páginas com orçamento total de três segundos, mantendo cine.json como fallback.
 
+A cada sincronização são conferidos até cinco vídeos iniciais entre os primeiros 100 cadastros manuais ainda não verificados no dia. Oembed 404 indica indisponível; outros erros indicam desconhecido. Isso não verifica cada episódio nem garante reprodução regional.
+
+Teste real: TVmaze importou 240 títulos em banco em memória. Jikan atingiu o timeout; falha isolada foi registrada. Segunda execução respeitou as seis horas. Nenhum vídeo, áudio ou dado de produção foi baixado ou gravado.

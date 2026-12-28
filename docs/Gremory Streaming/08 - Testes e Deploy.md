@@ -1,23 +1,37 @@
 # Testes e Deploy
 
-Relacionado: [[01 - Plano de Desenvolvimento]], [[06 - Histórico de Alterações]], [[07 - Pendências e Bugs]].
-
-- [ ] Executar a bateria atual antes de alterar a aplicação.
-- [ ] Testar importação, deduplicação, preservação manual e falhas de provedor.
-- [ ] Testar autenticação e autorização administrativa.
-- [ ] Testar Pix sandbox, pendente, expirado, cancelado, reembolsado e duplicado.
-- [ ] Testar Premium acumulativo, expiração e degustação não repetida.
-- [ ] Testar player e controles em desktop/celular.
-- [ ] Criar commits organizados e PR de pré-visualização.
-- [ ] Confirmar deploy de pré-visualização.
-- [ ] Publicar em produção somente após testes e validação financeira.
-
+Relacionado: [[07 - Pendências e Bugs]], [[06 - Histórico de Alterações]].
 
 ## Evidências
 
-30 testes selecionados passaram: novos casos de planos/cotação, dias acumulativos/estorno, HMAC, valor/identidade/ambiente e webhook duplicado, além de regressões de Auth, catálogo, ações, Discord, gift e Watch Party. Só foram usadas fixtures financeiras; não é teste sandbox Mercado Pago.
+- Site: actions/auth/cine/streaming — 21 testes passando (11 novos de streaming e 10 existentes).
+- Charlotte: 12 testes passando; clientes Firebase e Mercado Pago fictícios, callback transacional repetido.
+- Casos financeiros: repetição/Pix, soma uma vez, estorno parcial/total, valor/UID divergentes, resposta perdida, doação zero, UID isolado, flag desativada, polling, recibos legados, teste grátis concorrente e compra posterior no WhatsApp.
+- Chrome headless: cinema existente, retomada por conta, temporadas, troca de conta, cotação/Pix fictício pela fila, 390 px sem overflow, logout limpa Pix e anônimo não abre player.
+- Metadados reais: 240 títulos TVmaze; timeout Jikan isolado; intervalo de seis horas confirmado; nenhum write em Firebase real.
+- Suíte completa local não está aprovada: faltam imagens/modelos/sons/vendor no snapshot, com falhas anteriores à alteração.
 
-A bateria integral foi executada e falhou em recursos gráficos/binários ausentes na cópia textual local (loja, modelos de carros, cenário e áudio). Não foi declarada aprovação integral. O código ainda necessita testes visuais e de integração em pré-visualização.
+## Comandos
 
-Não publicar produção até [[07 - Pendências e Bugs]] ser resolvido.
+No site:
+- node --test tests/actions.cjs tests/auth.cjs tests/cine.cjs tests/streaming.cjs
+- node tests/browser/streaming.cjs
+- node tests/browser/catalog-live.cjs (opt-in: rede pública e banco em memória)
 
+Na Charlotte:
+- node --test tests/streaming-payments.test.cjs
+- node --check database/gremory_site_bridge.js
+- node --check database/vip_loja_auto.js
+
+Capturas locais: ../streaming-browser-shots/desktop-player.png e celular-apoio.png. O teste bloqueia a rede externa do navegador e não valida entrega de vídeo real.
+
+## Deploy
+
+[PR do site #11](https://github.com/GremoryCompany/gremory/pull/11), [PR da Charlotte #14](https://github.com/GremoryCompany/Charlotte-Bot/pull/14), ambos rascunhos.
+
+Prévia Vercel da branch:
+https://gremory2-git-codex-gremory-stre-ce5566-ninho3563-5619s-projects.vercel.app
+
+A implantação Vercel deve ser conferida para o último commit; uma prévia do site não implanta o worker da Charlotte no Railway. A operação integrada depende de ambos os PRs e das regras Firebase.
+
+Não houve merge, deploy em produção, login real, teste remoto no sandbox financeiro ou pagamento real.

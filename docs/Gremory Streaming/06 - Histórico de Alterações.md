@@ -2,18 +2,26 @@
 
 Relacionado: [[01 - Plano de Desenvolvimento]], [[08 - Testes e Deploy]].
 
-## Início
+## Base
 
-- Documento do usuário lido integralmente.
-- Branch de desenvolvimento criada antes de alterações.
-- Documentação inicial criada antes de editar arquivos da aplicação.
-- Obsidian CLI indisponível; utilizada pasta docs conforme instrução do usuário.
-- Revisões iniciais: site `6d78ace7`, Charlotte `8d282cd5`.
+Documento do usuário lido; análise e notas criadas antes do código. Obsidian indisponível, usado docs. Bases: site 6d78ace7, Charlotte 8d282cd5.
 
-As etapas seguintes registrarão mudanças, evidências e commits efetivamente realizados.
+## Commits já publicados
 
+- 86959291: documentação inicial do site.
+- f1d8a908: primeira implementação em prévia.
+- afd3a482: rotas das APIs usando a função principal para respeitar a hospedagem Vercel.
+- 5bfcd09b: tabelas iniciais dos planos na Charlotte.
 
-## Desenvolvimento
+## Continuação
 
-Preservada a interface recente do Claude. Criados backend de apoio/Pix, planos, cotação, recibos e importação informativa; adicionados apoio na área Premium existente, login no player e descoberta de metadados. Nenhum anúncio novo. O usuário confirmou manter a interface e alinhar a venda do bot aos planos de streaming/doação. Produção não alterada.
+- Removida a implementação financeira duplicada que estava na Vercel; criação/confirmação agora usam a Charlotte.
+- Planos e doação na área existente; novos módulos organizados por responsabilidade e formatados.
+- Corrigido acúmulo dos pagamentos do bot e integração com recibos do site.
+- Protegidos teste grátis, tentativas interrompidas, compras posteriores e estornos proporcionais.
+- Históricos por conta, cadastro obrigatório, temporadas manuais e vencimento no perfil.
+- Importação, descoberta de metadados, administração e estatísticas privadas.
+- Cron extra removido; ciclo de seis horas usa o worker existente.
+- Testes e evidências registrados. Sem alterações em CSS, sem novos anúncios, sem merge em main.
 
+Os hashes da continuação constam no histórico dos PRs. Produção permanece anterior à atualização.

@@ -2,28 +2,26 @@
 
 Relacionado: [[08 - Testes e Deploy]], [[03 - Sistema de Pagamentos]].
 
-- [ ] Confirmar acesso às configurações de hospedagem, cron e sandbox financeiro sem expor segredos.
-- [ ] Identificar fontes com autorização documental de reprodução.
-- [ ] Confirmar sincronização seis horas compatível com o plano de hospedagem.
-- [ ] Testar login, player e pagamentos em pré-visualização.
-- [ ] Produção bloqueada até os testes exigidos e validação financeira.
+## Dependências externas antes da produção
 
-Não registrar um teste como aprovado sem evidência. Bloqueios externos serão descritos com tarefas independentes executadas.
+- [ ] Homologação financeira com a conta já usada na Charlotte. Não temos acesso às configurações/credenciais do Railway por este conector.
+- [ ] Confirmar a modalidade de teste Pix suportada pelo produto/conta do Mercado Pago sem gerar cobrança real.
+- [ ] Disponibilizar worker e Firebase isolados para teste integrado; manter paymentsEnabled desativado até homologar.
+- [ ] Validar login real, vínculo WhatsApp, cadastro e entrega ponta a ponta do Premium.
+- [ ] Aplicar regras Firebase e validar no emulador/ambiente isolado.
+- [ ] Validar playback real e aparelho físico iPhone/Android. Chromium em 390 px é simulação, não teste em iPhone.
+- [ ] Aprovar publicação depois da validação financeira, conforme pedido original.
 
+## Limitações funcionais registradas
 
-## Situação real: atualização integral não concluída
+- Fontes importadas fornecem metadados; não há licença nova de filmes/séries para reprodução.
+- Seletores de áudio, legenda e servidores dependem da fonte autorizada. O player continua usando recursos do YouTube; não foi criado seletor para uma fonte inexistente.
+- TMDB desativado até token/licença e atribuição completa. Atribuição somente textual ainda não atende todos os requisitos TMDB.
+- Verificação automática de disponibilidade é amostral; não verifica todos os episódios/cadastros.
+- Jikan não respondeu no teste real dentro do timeout.
+- Pesquisa externa filtra os títulos já carregados; novas páginas usam Mostrar mais.
+- Comandos antigos de venda na Charlotte têm preços alinhados, mas mudanças futuras do admin do site não alteram essa tabela fixa.
+- Revalidar transferência de vínculo WhatsApp entre UIDs quando há concessões e estornos, além de alterações manuais antigas do Premium.
+- Arquivos binários/vendor ausentes do snapshot local impedem validar a suíte completa do site; falhas estão na base anterior.
 
-- [ ] Credenciais de teste, coletor e webhook Mercado Pago na Vercel; executar sandbox real sem pagamentos reais.
-- [ ] Conciliação dos dias com os benefícios legados e os preços da Charlotte (branch de preços preparada).
-- [ ] Painel visual administrativo completo; a API inicial já autoriza operações no servidor.
-- [ ] Integrar histórico remoto ao player existente (API inicial criada, histórico local preservado).
-- [ ] Teste automático no cadastro e tratamento da degustação legada; implementação inicial tem ativação manual única para conta nova com e-mail verificado.
-- [ ] Temporadas/episódios externos, deduplicação entre provedores e detecção periódica de links indisponíveis.
-- [ ] Idiomas, legendas e servidores conforme suporte das fontes autorizadas.
-- [ ] Revisar política e testes para estorno parcial.
-- [ ] Configurar agendamento de seis horas e testar a sincronização real.
-- [ ] Teste visual e de login em prévia, revisão final de regras e endpoints antigos.
-- [ ] Produção bloqueada até concluir testes e validação financeira, conforme instrução do usuário.
-
-Estas são pendências reais, não tarefas concluídas. A falta de configuração financeira impede publicar em produção; as tarefas de implementação independentes ainda estão em desenvolvimento.
-
+Nenhuma dessas limitações foi marcada como homologada.

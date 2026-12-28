@@ -760,14 +760,19 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": false,
-        ".indexOn": ["cartId", "createdAt"]
+        ".indexOn": [
+          "cartId",
+          "createdAt"
+        ]
       }
     },
     "shopOpen": {
       ".read": false,
       ".write": false,
       "payments": {
-        ".indexOn": ["key"]
+        ".indexOn": [
+          "key"
+        ]
       }
     },
     "shopStats": {
@@ -1124,6 +1129,67 @@
           }
         }
       }
+    },
+    "streamingConfig": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingAccounts": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingOrders": {
+      ".read": false,
+      ".write": false,
+      "$uid": {
+        ".indexOn": [
+          "createdAt"
+        ]
+      }
+    },
+    "streamingPix": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingPaymentQueue": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "checkedAt"
+      ]
+    },
+    "streamingHistory": {
+      ".read": false,
+      ".write": false,
+      "$uid": {
+        ".indexOn": [
+          "updatedAt"
+        ]
+      }
+    },
+    "streamingImported": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingManual": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingSync": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingLimits": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingAudit": {
+      ".read": false,
+      ".write": false
+    },
+    "streamingViews": {
+      ".read": false,
+      ".write": false
     }
   }
 }

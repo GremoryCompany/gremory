@@ -1,18 +1,20 @@
 # Plano de Desenvolvimento
 
-Relacionado: [[00 - Visão Geral]], [[08 - Testes e Deploy]].
+Relacionado: [[00 - Visão Geral]], [[02 - Arquitetura e APIs]], [[08 - Testes e Deploy]].
 
-- [ ] Inventariar frontend, APIs, Firebase, player, planos e integração da Charlotte.
-- [ ] Revisar histórico recente e preservar funcionalidades existentes.
-- [ ] Implementar provedores documentados de metadados, importação paginada e cache.
-- [ ] Distinguir catálogo informativo de reprodução autorizada e preservar cadastro manual.
-- [ ] Melhorar player, episódios, idioma, legendas, histórico e continuar assistindo.
-- [ ] Implementar teste gratuito elegível e benefícios acumulativos.
-- [ ] Reaproveitar Mercado Pago com Pix individual, validação no servidor e recibos idempotentes.
-- [ ] Adicionar apoio, planos, configurações e painel administrativo.
-- [ ] Cobrir segurança e regressões com testes.
-- [ ] Fazer deploy de pré-visualização.
-- [ ] Validar configuração financeira e sandbox antes de produção.
-
-Dependências externas não bloqueiam implementação e testes locais independentes. Não realizar pagamentos reais.
-
+- [x] Analisar autenticação, Firebase, cinema, carteira, bridge e pagamento existente.
+- [x] Criar branches e documentação antes de editar a aplicação.
+- [x] Preservar cinema, conteúdos existentes, jogos, comunidade e benefícios.
+- [x] Reaproveitar SDK e credencial do Mercado Pago na Charlotte.
+- [x] Planos, doação, cotação no servidor, QR e Pix copia e cola.
+- [x] Reconciliação periódica, repetição segura, acúmulo e estorno proporcional.
+- [x] Reutilizar teste de boas-vindas; reserva por UID/número e recibo recuperável.
+- [x] Histórico separado por conta e retomada no player.
+- [x] Temporadas em títulos manuais; próximo episódio e fullscreen existentes preservados.
+- [x] Importação incremental a cada seis horas enquanto o worker da Charlotte estiver ligado.
+- [x] Admin: preços, fontes, doação, concessão/remoção, pagamentos, cadastro manual, erros, duplicatas e visualizações.
+- [x] Testes automatizados com dados fictícios e teste Chromium.
+- [x] Importação real de metadados, sem escrever no Firebase real.
+- [ ] Homologar Pix com a conta existente no ambiente permitido pelo provedor.
+- [ ] Validar contas reais, autenticação e reprodução em aparelhos físicos.
+- [ ] Aplicar regras no Firebase e publicar produção somente depois da homologação.
