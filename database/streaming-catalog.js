@@ -9,8 +9,7 @@ module.exports = async (req, res) => {
     res.end(JSON.stringify(value));
   };
   try {
-    const url = new URL(req.url, "https://localhost"),
-      { db } = getAdmin();
+    const url = new URL(req.url, "https://localhost");
     if (url.searchParams.get("sync") === "1") {
       const secret = process.env.STREAMING_SYNC_SECRET;
       if (
@@ -19,7 +18,7 @@ module.exports = async (req, res) => {
         req.headers.authorization !== "Bearer " + secret
       )
         return send(401, { error: "Não autorizado." });
-      return send(200, await service.sync(db));
+      return send(200, await service.sync(getAdmin().db));
     }
     if (req.method !== "GET") return send(405, { error: "Método inválido." });
     const id = url.searchParams.get("id");
@@ -42,21 +41,15 @@ module.exports = async (req, res) => {
     if (after && !/^[a-z0-9_-]{1,100}$/.test(after))
       return send(400, { error: "Página inválida." });
     const manual = url.searchParams.get("manual") === "1";
+    const {db} = getAdmin();
     // O intervalo e a lease protegem a importação disparada pela descoberta.
     if (!manual && !after) {
       try { await service.sync(db); }
       catch { /* Falha externa não esconde títulos já cadastrados. */ }
     }
-    const rows = Object.entries(
-      (
-        await db
-          .ref(manual ? "streamingManual" : "streamingImported")
-          .orderByKey()
-          .startAt(after)
-          .limitToFirst(41)
-          .once("value")
-      ).val() || {},
-    );
+    let query = db.ref(manual ? "streamingManual" : "streamingImported").orderByKey();
+    if(after)query=query.startAt(after);
+    const rows = Object.entries((await query.limitToFirst(41).once('value')).val() || {});
     res.setHeader(
       "Cache-Control",
       "public, s-maxage=900, stale-while-revalidate=3600",
@@ -65,8 +58,12 @@ module.exports = async (req, res) => {
       items: rows.slice(0, 40).map(([id, row]) => ({ ...row, id })),
       next: rows.length > 40 ? rows[40][0] : null,
     });
-  } catch {
+  } catch (error) {
+    const allowedCodes = new Set(['FIREBASE_ADMIN_MISSING','FIREBASE_ADMIN_JSON_INVALID','FIREBASE_ADMIN_INVALID','PERMISSION_DENIED','ETIMEDOUT']);
+    const code = allowedCodes.has(error.code) ? error.code : 'STREAMING_CATALOG_ERROR';
+    console.error('[STREAMING CATALOG]',code);
     return send(503, {
+      code,
       error:
         "O catálogo externo está indisponível. Os cadastros existentes foram preservados.",
     });
