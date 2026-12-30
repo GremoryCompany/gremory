@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const { getAdmin } = require("../api/site-wallet");
 const { PLANS, quote } = require("./streaming-plans");
+const { NEW_PIX_ENABLED } = require('./streaming-release');
 const safeId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 async function bodyOf(req) {
   if (req.body && typeof req.body === "object") {
@@ -147,7 +148,7 @@ module.exports = async (req, res) => {
         orders: Object.values(orders.val() || {})
           .map(publicOrder)
           .reverse(),
-        paymentsEnabled: config.paymentsEnabled === true,
+        paymentsEnabled: NEW_PIX_ENABLED && config.paymentsEnabled === true,
         trialClaimed: !!trial.val(),
         linked: !!account.val(),
         isAdmin: user.email_verified && user.email === "losermodder@gmail.com",
@@ -181,7 +182,7 @@ module.exports = async (req, res) => {
         });
       if (action === "checkout") {
         await limit(db, uid, "checkout", 4);
-        if (!config.paymentsEnabled)
+        if (!NEW_PIX_ENABLED || !config.paymentsEnabled)
           return send(503, {
             error:
               "Pagamentos aguardam validação. Nenhuma cobrança foi criada.",
@@ -280,6 +281,8 @@ module.exports = async (req, res) => {
       if (user.email !== "losermodder@gmail.com" || !user.email_verified)
         return send(403, { error: "Acesso administrativo necessário." });
       if (action === "admin_config") {
+        if (body.paymentsEnabled === true && !NEW_PIX_ENABLED)
+          return send(409, {error:'O Pix novo está suspenso nesta publicação.'});
         const patch = {};
         if (typeof body.paymentsEnabled === "boolean")
           patch.paymentsEnabled = body.paymentsEnabled;

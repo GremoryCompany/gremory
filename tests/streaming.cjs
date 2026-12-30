@@ -53,6 +53,7 @@ function database() {
 }
 function apiHarness(
   user = { uid: "alice", email: "alice@example.test", email_verified: true },
+  releaseEnabled = true,
 ) {
   const db = database(),
     module = { exports: {} };
@@ -80,6 +81,7 @@ function apiHarness(
               },
             }),
           };
+        if (name === "./streaming-release") return {NEW_PIX_ENABLED:releaseEnabled};
         if (name === "./streaming-plans") return { PLANS, quote };
         if (name === "node:crypto") return require(name);
         if (name === "../assets/data/cine.json") return require(name);
@@ -343,4 +345,14 @@ test("banimento e limite de requisições bloqueiam operações", async () => {
       .status,
     429,
   );
+});
+
+test('publicação mantém Pix suspenso mesmo se Firebase indicar habilitado',async()=>{
+ assert.equal(require('../database/streaming-release').NEW_PIX_ENABLED,false);
+ const h=apiHarness(undefined,false);h.db.write('streamingConfig',{paymentsEnabled:true});h.db.write('charlottePrivate/alice/whatsappJid','123@s.whatsapp.net');
+ assert.equal((await h.call({idToken:'fixture',action:'status'})).result.paymentsEnabled,false);
+ assert.equal((await h.call({idToken:'fixture',action:'checkout',plan:'prata',requestId:'11111111-1111-4111-8111-111111111111'})).status,503);
+ assert.equal(h.db.read('siteBridgeJobs'),null);
+ const admin=apiHarness({uid:'admin',email:'losermodder@gmail.com',email_verified:true},false);
+ assert.equal((await admin.call({idToken:'fixture',action:'admin_config',paymentsEnabled:true})).status,409);
 });

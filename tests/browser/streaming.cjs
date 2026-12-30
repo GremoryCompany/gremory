@@ -74,7 +74,8 @@ async function main() {
       if (body.action === "status")
         return send({
           plans: require("../../database/streaming-plans").PLANS,
-          premium: {
+          paymentsEnabled: true,
+        premium: {
             active: true,
             expiresAt: Date.now() + 86400000,
             daysRemaining: 1,

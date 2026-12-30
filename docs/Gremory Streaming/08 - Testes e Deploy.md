@@ -39,3 +39,7 @@ Não houve merge, deploy em produção, login real, teste remoto no sandbox fina
 ## Publicação solicitada em 30/12
 
 O usuário autorizou expressamente colocar as novidades do site em produção. Publicação pelo PR #11, mantendo o formato do Claude. Catálogo desacoplado do worker da Charlotte; 21 testes do site passaram novamente. O processamento financeiro novo permanece protegido pela configuração paymentsEnabled até validar a Charlotte atual. Aplicação das regras Firebase exige acesso ao projeto; o arquivo no GitHub, sozinho, não publica regras. Não foi autorizada uma nova alteração no bot nesta etapa.
+
+## Autorização final
+
+O usuário autorizou expressamente publicar com validação Firebase/pagamento pendente, mantendo interface e Pix novo desativado. A trava de publicação NEW_PIX_ENABLED=false impede que uma configuração antiga habilite a cobrança; o painel também não consegue ativá-la nesta versão.

@@ -155,6 +155,8 @@ function mount() {
       const button = node("button", "Apoiar com Pix");
       button.className = "btn" + (id === "prata" ? " primary" : "");
       button.type = "button";
+      button.disabled = config?.paymentsEnabled !== true;
+      if (button.disabled) button.textContent = "Pix temporariamente indisponível";
       button.onclick = () => checkout(id);
       card.append(
         node("small", plan.name + (id === "prata" ? " · PRINCIPAL" : "")),
@@ -172,6 +174,10 @@ function mount() {
     }
   };
   const checkout = async (plan, cents) => {
+    if (config?.paymentsEnabled !== true) {
+      status.textContent = 'O Pix novo está temporariamente desativado.';
+      return;
+    }
     try {
       const quote = await streamingRequest("quote", { plan, cents });
       payment.hidden = false;
