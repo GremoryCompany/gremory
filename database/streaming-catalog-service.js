@@ -176,6 +176,9 @@ async function sync(db, { force = false } = {}) {
       (await db.ref("streamingSync/state").once("value")).val() || {};
     if (!force && now - Number(last.at || 0) < 6 * 3600000)
       return { skipped: true, nextAt: last.at + 6 * 3600000 };
+    const failure = (await db.ref('streamingSync/failure').once('value')).val();
+    if (!force && failure?.at > Number(last.at || 0) && now - failure.at < 900000)
+      return {skipped:true, nextAt:failure.at + 900000};
     const config = (await db.ref("streamingConfig").once("value")).val() || {};
     const page = Number(last.tvPage || 0) % 1000;
     const jobs = [];

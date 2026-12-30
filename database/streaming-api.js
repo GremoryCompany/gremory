@@ -348,16 +348,7 @@ module.exports = async (req, res) => {
           ),
         );
       } else if (action === "admin_sync") {
-        return send(
-          202,
-          await bridgeJob(
-            db,
-            uid,
-            "streaming_catalog_sync",
-            {},
-            crypto.randomUUID(),
-          ),
-        );
+        return send(200, await require('./streaming-catalog-service').sync(db, {force:true}));
       } else if (action === "admin_catalog") {
         const catalog = require("./streaming-catalog-service"),
           id = body.titleId || "manual_" + crypto.randomUUID();

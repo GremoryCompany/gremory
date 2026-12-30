@@ -25,3 +25,7 @@ Relacionado: [[08 - Testes e Deploy]], [[03 - Sistema de Pagamentos]].
 - Arquivos binários/vendor ausentes do snapshot local impedem validar a suíte completa do site; falhas estão na base anterior.
 
 Nenhuma dessas limitações foi marcada como homologada.
+
+## Publicação solicitada em 30/12
+
+O usuário autorizou expressamente colocar as novidades do site em produção. Publicação pelo PR #11, mantendo o formato do Claude. Catálogo desacoplado do worker da Charlotte; 21 testes do site passaram novamente. O processamento financeiro novo permanece protegido pela configuração paymentsEnabled até validar a Charlotte atual. Aplicação das regras Firebase exige acesso ao projeto; o arquivo no GitHub, sozinho, não publica regras. Não foi autorizada uma nova alteração no bot nesta etapa.

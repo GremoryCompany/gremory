@@ -29,3 +29,7 @@ Os hashes da continuação constam no histórico dos PRs. Produção permanece a
 ## Correção de escopo
 
 O usuário informou que a Charlotte não está mais no Railway e pediu foco no site. A integração por Firebase não depende desse provedor. Corrigidas as referências à hospedagem e acrescentado o botão Copiar Pix usando as classes atuais do site. Nenhum novo arquivo do bot foi alterado nesta continuação.
+
+## Publicação solicitada em 30/12
+
+O usuário autorizou expressamente colocar as novidades do site em produção. Publicação pelo PR #11, mantendo o formato do Claude. Catálogo desacoplado do worker da Charlotte; 21 testes do site passaram novamente. O processamento financeiro novo permanece protegido pela configuração paymentsEnabled até validar a Charlotte atual. Aplicação das regras Firebase exige acesso ao projeto; o arquivo no GitHub, sozinho, não publica regras. Não foi autorizada uma nova alteração no bot nesta etapa.

@@ -3,8 +3,14 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    {"source":"/api/streaming","destination":"/api/main?action=streaming"},
-    {"source":"/api/streaming-catalog","destination":"/api/main?action=streaming_catalog"}
+    {
+      "source": "/api/streaming",
+      "destination": "/api/main?action=streaming"
+    },
+    {
+      "source": "/api/streaming-catalog",
+      "destination": "/api/main?action=streaming_catalog"
+    }
   ],
   "headers": [
     {
@@ -59,6 +65,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/main.js": {
+      "maxDuration": 60
+    }
+  }
 }
-

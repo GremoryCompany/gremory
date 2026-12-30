@@ -42,6 +42,11 @@ module.exports = async (req, res) => {
     if (after && !/^[a-z0-9_-]{1,100}$/.test(after))
       return send(400, { error: "Página inválida." });
     const manual = url.searchParams.get("manual") === "1";
+    // O intervalo e a lease protegem a importação disparada pela descoberta.
+    if (!manual && !after) {
+      try { await service.sync(db); }
+      catch { /* Falha externa não esconde títulos já cadastrados. */ }
+    }
     const rows = Object.entries(
       (
         await db

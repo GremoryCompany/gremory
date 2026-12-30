@@ -83,7 +83,7 @@ function apiHarness(
         if (name === "./streaming-plans") return { PLANS, quote };
         if (name === "node:crypto") return require(name);
         if (name === "../assets/data/cine.json") return require(name);
-        if (name === "./streaming-catalog-service") return catalog;
+        if (name === "./streaming-catalog-service") return {...catalog,sync:async()=>({count:2})};
         throw Error("Dependência inesperada: " + name);
       },
     },
@@ -276,7 +276,7 @@ test("falha de um provedor não remove o catálogo existente", async () => {
   }
 });
 
-test("admin configura preços e agenda sincronização pela Charlotte", async () => {
+test("admin configura preços e sincroniza no site", async () => {
   const h = apiHarness({
     uid: "admin",
     email: "losermodder@gmail.com",
@@ -297,11 +297,9 @@ test("admin configura preços e agenda sincronização pela Charlotte", async ()
   );
   assert.equal(quote("doacao", 1000, h.db.read("streamingConfig")).days, 0);
   const result = await h.call({ idToken: "fixture", action: "admin_sync" });
-  assert.equal(result.status, 202);
-  assert.equal(
-    h.db.read("siteBridgeJobs/admin/" + result.result.jobId).type,
-    "streaming_catalog_sync",
-  );
+  assert.equal(result.status, 200);
+  assert.equal(result.result.count, 2);
+  assert.equal(h.db.read("siteBridgeJobs/admin"), null);
 });
 test("visualizações exigem título válido e repetição da mesma conta não infla estatística", async () => {
   const h = apiHarness();

@@ -24,3 +24,7 @@ O ciclo de um minuto reconcilia dez pedidos por vez e verifica se chegou a hora 
 streamingConfig, streamingAccounts, streamingOrders, streamingPix, streamingPaymentQueue, streamingHistory, streamingViews, streamingImported, streamingManual, streamingSync, streamingLimits e streamingAudit são privados ao backend.
 
 Premium local continua em premium.json e na referência em memória já usada pela Charlotte. Os metadados e recibos existentes são preservados. Não houve migração destrutiva.
+
+## Publicação do site em 30/12
+
+A sincronização agora executa no próprio site: descoberta pública respeita seis horas e lease, e falhas totais aguardam 15 minutos antes de repetir. O admin sincroniza diretamente na API autenticada. GitHub Actions consulta o catálogo a cada seis horas, sem credenciais adicionais; a função principal tem limite de 60 segundos. O catálogo não exige atualização do bot. A parte de pagamento continua usando a integração da Charlotte.

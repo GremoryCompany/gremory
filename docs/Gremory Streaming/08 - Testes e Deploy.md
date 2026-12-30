@@ -35,3 +35,7 @@ https://gremory2-git-codex-gremory-stre-ce5566-ninho3563-5619s-projects.vercel.a
 A implantação Vercel deve ser conferida para o último commit; uma prévia do site não implanta o worker da Charlotte na hospedagem atual. A operação integrada depende de ambos os PRs e das regras Firebase.
 
 Não houve merge, deploy em produção, login real, teste remoto no sandbox financeiro ou pagamento real.
+
+## Publicação solicitada em 30/12
+
+O usuário autorizou expressamente colocar as novidades do site em produção. Publicação pelo PR #11, mantendo o formato do Claude. Catálogo desacoplado do worker da Charlotte; 21 testes do site passaram novamente. O processamento financeiro novo permanece protegido pela configuração paymentsEnabled até validar a Charlotte atual. Aplicação das regras Firebase exige acesso ao projeto; o arquivo no GitHub, sozinho, não publica regras. Não foi autorizada uma nova alteração no bot nesta etapa.

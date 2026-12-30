@@ -22,3 +22,7 @@ Cadastro manual registra evidência HTTPS de autorização, vídeo YouTube, temp
 A cada sincronização são conferidos até cinco vídeos iniciais entre os primeiros 100 cadastros manuais ainda não verificados no dia. Oembed 404 indica indisponível; outros erros indicam desconhecido. Isso não verifica cada episódio nem garante reprodução regional.
 
 Teste real: TVmaze importou 240 títulos em banco em memória. Jikan atingiu o timeout; falha isolada foi registrada. Segunda execução respeitou as seis horas. Nenhum vídeo, áudio ou dado de produção foi baixado ou gravado.
+
+## Publicação do site em 30/12
+
+A sincronização agora executa no próprio site: descoberta pública respeita seis horas e lease, e falhas totais aguardam 15 minutos antes de repetir. O admin sincroniza diretamente na API autenticada. GitHub Actions consulta o catálogo a cada seis horas, sem credenciais adicionais; a função principal tem limite de 60 segundos. O catálogo não exige atualização do bot. A parte de pagamento continua usando a integração da Charlotte.
