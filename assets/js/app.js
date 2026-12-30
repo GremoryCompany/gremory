@@ -629,7 +629,8 @@ function accountSnapshot(){
   const synced=state.charlotteSync?.account||{};
   const legacy=state.privateData||{};
   return{
-    premium:Boolean(synced.premium ?? legacy.premium ?? false),
+    premium:synced.premiumExpiresAt!=null?Number(synced.premiumExpiresAt)>Date.now():Boolean(synced.premium ?? legacy.premium ?? false),
+    premiumExpiresAt:Number(synced.premiumExpiresAt)||0,
     level:Number(synced.level ?? legacy.nivel ?? legacy.level ?? legacy.total ?? 0),
     xp:Number(synced.xp ?? legacy.xp ?? 0),
     balance:Number(state.siteWallet?.balance ?? synced.balance ?? legacy.saldo ?? legacy.dinero ?? 0),
@@ -644,6 +645,11 @@ function renderAccount(){
   if($('premiumStatusPill'))$('premiumStatusPill').textContent=premium?'Premium':'Padrão';
   if($('premiumStatusTitle'))$('premiumStatusTitle').textContent=premium?'Premium ativo':'Plano padrão';
   if($('premiumStatusText'))$('premiumStatusText').textContent=state.charlottePublic?.status==='linked'?(premium?'Seu Premium está sincronizado com a Charlotte.':'Escolha um plano abaixo. O pagamento é criado pelo bot com Mercado Pago.'):'Vincule a Charlotte para comprar e sincronizar o Premium pelo site.';
+  if(premium&&acc.premiumExpiresAt){
+    const duration='Até '+new Date(acc.premiumExpiresAt).toLocaleDateString('pt-BR')+' · '+Math.max(0,Math.ceil((acc.premiumExpiresAt-Date.now())/86400000))+' dias restantes';
+    if($('premiumStatusText'))$('premiumStatusText').textContent=duration;
+    if($('profilePlanView'))$('profilePlanView').textContent='Premium · '+duration;
+  }
   renderProfileDetails(p);applyOwnProfileCustomization();renderPokemonInventory();
 }
 $('profileAvatar').addEventListener('input',()=>{$('profileAvatarPreview').src=$('profileAvatar').value.trim()||DEFAULT_AVATAR});
@@ -4246,3 +4252,4 @@ $$('[data-admin-area]').forEach(button=>button.addEventListener('click',()=>{
   $$('[data-admin-area]').forEach(other=>{const active=other===button;other.classList.toggle('active',active);other.setAttribute('aria-pressed',String(active))});
   if($('adminAreaStatus'))$('adminAreaStatus').textContent=`${button.textContent}: ${shown} ferramentas disponíveis. Operações sensíveis continuam exigindo autorização no servidor.`;
 }));
+

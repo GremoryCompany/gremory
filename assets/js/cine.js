@@ -2,8 +2,8 @@
 // O vídeo toca sempre no player do YouTube; nada é baixado nem hospedado aqui.
 const DATA_URL = '/assets/data/cine.json?v=20261222-02';
 const YT = 'https://www.youtube-nocookie.com';
-const LS = {pos: 'gremory:cine:pos', list: 'gremory:cine:lista'};
-const KINDS = [['inicio', 'Início'], ['dorama', 'Doramas'], ['filme', 'Filmes'], ['anime', 'Animes'], ['infantil', 'Infantil'], ['tv', 'TV ao vivo']];
+const LS = {get pos(){return 'gremory:cine:pos:'+(globalThis.gremoryStreamingUid||'anon');},get list(){return 'gremory:cine:lista:'+(globalThis.gremoryStreamingUid||'anon');}};
+const KINDS = [['inicio', 'Início'], ['dorama', 'Doramas'], ['filme', 'Filmes'], ['serie', 'Séries'], ['anime', 'Animes'], ['infantil', 'Infantil'], ['tv', 'TV ao vivo']];
 const LIVE = [
   ['TV Gazeta', 'UCwQ6N3gJGWFG8bXgaxkedIw', 'TV aberta'], ['Record News', 'UCuiLR4p6wQ3xLEm15pEn1Xw', 'Notícias'],
   ['Euronews', 'UCUmEPYxmnyQDeRUcFkslmQw', 'Notícias do mundo'], ['Al Jazeera', 'UCNye-wNBqNL5ZzHSJj3l8Bg', 'Notícias em inglês'],
@@ -22,7 +22,18 @@ let catalog = null, loading = null;
 export function loadCatalog() {
   if (catalog) return Promise.resolve(catalog);
   return loading ||= fetch(DATA_URL).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(j => { catalog = {items: j.items, byId: new Map(j.items.map(i => [i.id, i]))}; return catalog; })
+    .then(async j => {
+      const items=[...j.items],ids=new Set(items.map(item=>item.id));
+      try{let next='';const signal=AbortSignal.timeout(3000);
+        for(let page=0;page<25;page++){
+          const response=await fetch('/api/streaming-catalog?manual=1'+(next?'&after='+encodeURIComponent(next):''),{signal});
+          if(!response.ok)break;
+          const data=await response.json();for(const item of data.items||[])if(item.playable&&item.availability!=='unavailable'&&item.eps?.length&&!ids.has(item.id)){items.push(item);ids.add(item.id);}
+          if(!data.next||data.next===next)break;next=data.next;
+        }
+      }catch{}
+      catalog={items,byId:new Map(items.map(item=>[item.id,item]))};return catalog;
+    })
     .finally(() => { loading = null; });
 }
 
@@ -68,6 +79,8 @@ export function mountCine(root, {together} = {}) {
   const search = el('input'); search.type = 'search'; search.placeholder = 'Buscar título'; search.setAttribute('aria-label', 'Buscar título'); box.append(search);
   top.append(tabs, box);
   const body = el('div', 'cine-body'); root.append(top, body);
+  const discover=el('button','btn','Descobrir títulos');discover.type='button';top.append(discover);
+  discover.onclick=async()=>{stopHero();clearInterval(tvTimer);const {showDiscovery}=await import('/assets/js/streaming-discovery.js');await showDiscovery(body);};
   let typing = 0; search.oninput = () => { clearTimeout(typing); typing = setTimeout(draw, 160); };
 
   const progress = () => read(LS.pos, {});
@@ -152,7 +165,9 @@ export function mountCine(root, {together} = {}) {
     const left = el('div', 'cine-tvmain'); left.append(screen, info); wrap.append(left, guide); body.replaceChildren(wrap);
     let current = null, ends = 0;
     const frame = src => { const f = el('iframe'); f.src = src; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.title = 'TV'; screen.replaceChildren(f); };
-    const tune = (ch, live) => {
+    const tune = async (ch, live) => {
+      const {requireStreamingLogin}=await import('/assets/js/streaming-account.js');
+      if(!await requireStreamingLogin())return;
       current = live || ch; [...guide.querySelectorAll('button')].forEach(b => b.setAttribute('aria-pressed', String(b.ref === current)));
       if (live) { ends = 0; frame(`${YT}/embed/live_stream?channel=${live[1]}&autoplay=1&playsinline=1`); info.replaceChildren(el('strong', '', live[0]), el('span', '', 'Ao vivo pelo canal oficial')); return; }
       const air = onAir(ch), now = air.list[0]; ends = now.end;
@@ -180,7 +195,9 @@ export function mountCine(root, {together} = {}) {
     const media = {id: it.eps[ep][0], title: it.t + (it.eps.length > 1 ? ` · Ep. ${ep + 1}` : '')};
     if (together) { closeTitle(); together(media); } else location.href = `/?juntos=${media.id}&titulo=${encodeURIComponent(media.title)}#watch`;
   }
-  function openTitle(it, {play = true, ep} = {}) {
+  async function openTitle(it, {play = true, ep} = {}) {
+    const {requireStreamingLogin}=await import('/assets/js/streaming-account.js');
+    if(!await requireStreamingLogin())return;
     closeTitle(); lastFocus = document.activeElement; stopTv();
     const pos = progress()[it.id]; let at = ep ?? pos?.ep ?? 0; if (!it.eps[at]) at = 0;
     const d = el('dialog', 'cine-title'), screen = el('div', 'cine-screen'), side = el('div', 'cine-side'); let time = 0, saved = 0, poll = 0;
@@ -192,16 +209,23 @@ export function mountCine(root, {together} = {}) {
     w.onclick = () => invite(it, at); nx.onclick = () => start(at + 1); [w, l, nx].forEach(b => { b.type = 'button'; });
     acts.append(w, l); if (it.eps.length > 1) acts.append(nx);
     const eps = el('div', 'cine-eps');
+    if(it.episodes?.length){
+      const label=el('label','','Temporada'),select=el('select');
+      for(const number of [...new Set(it.episodes.map(row=>row.season))])select.add(new Option(String(number),String(number)));
+      select.onchange=()=>{[...eps.children].forEach((button,index)=>{button.hidden=it.episodes[index].season!==Number(select.value);});};
+      label.append(select);acts.append(label);queueMicrotask(select.onchange);
+    }
     if (it.eps.length > 1) it.eps.forEach((e, i) => { const b = el('button'); b.type = 'button'; const im = el('img'); im.loading = 'lazy'; im.alt = ''; im.src = thumb(e[0]); const s = el('span'); s.append(el('strong', '', `Episódio ${i + 1}`), el('small', '', dur(e[1]))); b.append(im, s); b.onclick = () => start(i); eps.append(b); });
     const out = el('a', 'cine-ext', 'Não abriu? Ver no YouTube'); out.target = '_blank'; out.rel = 'noopener';
     side.append(h, p, acts, eps, out); d.append(close, screen, side); root.append(d);
-    const save = () => { if (time < 5) return; const all = progress(); all[it.id] = {ep: at, t: Math.round(time), at: Date.now()}; const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 40); write(LS.pos, Object.fromEntries(keep)); };
+    const accountAtOpen=globalThis.gremoryStreamingUid||'anon';
+    const save = () => { if (time < 5||(globalThis.gremoryStreamingUid||'anon')!==accountAtOpen) return; const all = progress(); all[it.id] = {ep: at, t: Math.round(time), at: Date.now()}; const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 40); write(LS.pos, Object.fromEntries(keep)); dispatchEvent(new CustomEvent('gremory:streaming-progress',{detail:{titleId:it.id,episode:at,position:Math.round(time)}})); };
     let frame = null;
     function start(i) {
       if (!it.eps[i]) return; save(); at = i; const again = progress()[it.id], from = again?.ep === i && again.t < it.eps[i][1] * .95 ? again.t : 0; time = from; saved = Date.now();
       frame = el('iframe'); frame.title = it.t; frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; frame.allowFullscreen = true;
       frame.src = `${YT}/embed/${it.eps[i][0]}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&start=${from}&origin=${encodeURIComponent(location.origin)}`;
-      const f = frame; f.onload = () => { clearInterval(poll); poll = setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 'cine', channel: 'widget'}), '*'), 1000); };
+      const f = frame; f.onload = () => { clearInterval(poll); poll = setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 'cine', channel: 'widget'}), YT), 1000); };
       screen.replaceChildren(frame); nx.disabled = i + 1 >= it.eps.length; out.href = 'https://www.youtube.com/watch?v=' + it.eps[i][0];
       [...eps.children].forEach((b, k) => b.setAttribute('aria-current', String(k === i))); const on = eps.children[i]; if (on) eps.scrollTop = on.offsetTop - eps.offsetTop - 40;
     }
@@ -217,6 +241,7 @@ export function mountCine(root, {together} = {}) {
     player = {d, end() { save(); clearInterval(poll); removeEventListener('message', onMsg); }};
     d.addEventListener('cancel', e => { e.preventDefault(); closeTitle(); }); d.addEventListener('click', e => { if (e.target === d) closeTitle(); });
     d.showModal(); if (play) start(at);
+    dispatchEvent(new CustomEvent('gremory:streaming-start',{detail:{titleId:it.id}}));
   }
   function closeTitle() { if (!player) return; const {d, end} = player; player = null; end(); d.close(); d.remove(); if (tab === 'inicio' && !search.value) { const y = scrollY; draw(); scrollTo(0, y); } lastFocus?.focus?.({preventScroll: true}); }
   function stopTv() { const s = body.querySelector('.cine-tv .cine-screen'); if (s) s.replaceChildren(); }
@@ -227,6 +252,8 @@ export function mountCine(root, {together} = {}) {
     go(tab);
   }
   function leave() { closeTitle(); stopHero(); clearInterval(tvTimer); stopTv(); }
+  addEventListener('gremory:streaming-auth',()=>{closeTitle();stopTv();if(catalog)draw();});
+  addEventListener('gremory:streaming-history',()=>{if(catalog&&!player)draw();});
   return {open, leave, openId: async id => { await loadCatalog(); const it = catalog.byId.get(id); if (it) openTitle(it); }};
 }
 
@@ -246,3 +273,4 @@ export async function mountHomeCine(rowBox, wall, openTitle) {
   const row = el('div', 'cine-row'); row.append(head, slider(track)); rowBox.append(row); rowBox.hidden = false;
   if (wall) for (let k = 0; k < 3; k++) { const col = el('div'); const set = list.filter((_, i) => i % 3 === k).slice(0, 4); for (const it of [...set, ...set]) { const im = el('img'); im.alt = ''; im.loading = 'lazy'; im.src = thumb(it.eps[0][0]); col.append(im); } wall.append(col); }
 }
+
