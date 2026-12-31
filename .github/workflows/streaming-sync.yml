@@ -9,4 +9,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Consultar catálogo e atualizar se estiver vencido
-        run: curl --fail --silent --show-error --max-time 65 --output /dev/null 'https://gremory2.vercel.app/api/streaming-catalog?refresh=1'
+        run: curl --fail --silent --show-error --max-time 65 --output /dev/null 'https://gremory-bice.vercel.app/api/streaming-catalog?refresh=1'
