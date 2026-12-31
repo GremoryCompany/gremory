@@ -259,6 +259,9 @@ async function main() {
     assert.ok(
       await evaluate('document.querySelectorAll(".cine-card").length>10'),
     );
+    await evaluate('document.querySelector(".cine-tabs [data-k=serie]").click()');
+    await wait('document.querySelectorAll(".cine-grid .cine-card").length>1');
+    await evaluate('document.querySelector(".cine-tabs [data-k=inicio]").click()');
     await evaluate('cinema.openId("manual_fixture")');
     await wait('document.querySelector("dialog.cine-title iframe")');
     assert.ok(

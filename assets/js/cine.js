@@ -17,6 +17,10 @@ const thumb = (id, big) => `https://i.ytimg.com/vi/${id}/${big ? 'maxresdefault'
 const hm = ms => new Date(ms).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
 const dur = s => s >= 3600 ? `${Math.floor(s / 3600)}h${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 60)} min`;
 const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function belongsToCategory(item, category) {
+  if (category === 'serie') return ['serie', 'dorama', 'bl'].includes(item.k);
+  return item.k === category || (category === 'dorama' && item.k === 'bl');
+}
 
 let catalog = null, loading = null;
 export function loadCatalog() {
@@ -142,7 +146,7 @@ export function mountCine(root, {together} = {}) {
       const hit = items.filter(i => fold(i.t).includes(q));
       body.replaceChildren(hit.length ? grid(hit) : el('p', 'cine-empty', `Nada com “${search.value.trim()}”. Tente outro nome.`)); return;
     }
-    const of = k => items.filter(i => i.k === k || (k === 'dorama' && i.k === 'bl'));
+    const of = k => items.filter(i => belongsToCategory(i, k));
     if (tab === 'inicio') {
       const pos = progress(), cont = Object.entries(pos).sort((a, b) => b[1].at - a[1].at).map(([id]) => byId.get(id)).filter(Boolean);
       const genre = g => items.filter(i => i.g?.includes(g)), dor = of('dorama'), mov = of('filme');

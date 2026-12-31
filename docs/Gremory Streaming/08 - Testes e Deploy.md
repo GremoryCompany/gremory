@@ -43,3 +43,11 @@ O usuário autorizou expressamente colocar as novidades do site em produção. P
 ## Autorização final
 
 O usuário autorizou expressamente publicar com validação Firebase/pagamento pendente, mantendo interface e Pix novo desativado. A trava de publicação NEW_PIX_ENABLED=false impede que uma configuração antiga habilite a cobrança; o painel também não consegue ativá-la nesta versão.
+
+## Reprodução e publicação das regras no Gremory 1
+
+Corrigida a aba Séries para incluir séries/doramas/BL já cadastrados, preservando as outras categorias e os episódios existentes. Removido carregamento duplicado do módulo de apoio. Não foram adicionados vídeos de fontes sem autorização.
+
+O comando explícito `node scripts/firebase-streaming-rules.cjs --apply` usa somente a credencial Admin já configurada no projeto Vercel gremory, sem copiar chaves. Ele lê as regras realmente publicadas, preserva os caminhos existentes, acrescenta somente os 12 blocos privados de streaming, grava backup privado no mesmo banco, interrompe se houver mudança concorrente e confere o resultado. Sem `--apply`, faz apenas conferência. O comando é executado em uma publicação de manutenção expressamente solicitada pelo usuário; não roda automaticamente a cada push.
+
+33 testes direcionados passaram; o teste Chromium passou também com a aba Séries preenchida e o player/temporadas/contas/Pix fictício preservados. A aplicação real das regras ainda precisa ser confirmada no resultado da execução remota; a existência do script não é prova de publicação. O Pix novo continua bloqueado no servidor.

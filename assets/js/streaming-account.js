@@ -62,6 +62,8 @@ function mount() {
   if (!section) return;
   const shop = section.querySelector(".plans-grid");
   if (!shop) return;
+  if (section.dataset.streamingMounted) return;
+  section.dataset.streamingMounted = '1';
   const status = node("p");
   status.setAttribute("role", "status");
   shop.after(status);
