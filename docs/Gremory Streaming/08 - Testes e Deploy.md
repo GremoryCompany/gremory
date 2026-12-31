@@ -51,3 +51,11 @@ Corrigida a aba Séries para incluir séries/doramas/BL já cadastrados, preserv
 O comando explícito `node scripts/firebase-streaming-rules.cjs --apply` usa somente a credencial Admin já configurada no projeto Vercel gremory, sem copiar chaves. Ele lê as regras realmente publicadas, preserva os caminhos existentes, acrescenta somente os 12 blocos privados de streaming, grava backup privado no mesmo banco, interrompe se houver mudança concorrente e confere o resultado. Sem `--apply`, faz apenas conferência. O comando é executado em uma publicação de manutenção expressamente solicitada pelo usuário; não roda automaticamente a cada push.
 
 33 testes direcionados passaram; o teste Chromium passou também com a aba Séries preenchida e o player/temporadas/contas/Pix fictício preservados. A aplicação real das regras ainda precisa ser confirmada no resultado da execução remota; a existência do script não é prova de publicação. O Pix novo continua bloqueado no servidor.
+
+## Verificação real concluída no Gremory 1
+
+O deploy de manutenção dpl_8wcSyBTb5Z74K5w6kQEDryALrt3a terminou READY e assumiu gremory-bice.vercel.app. O comando autenticado retornou already-current, hash ad97c2ea3c620d179824f30008763789ec521356038d315b6f7002aeb962b677, com 12 blocos privados. As regras do banco já correspondiam ao esperado; esta execução não precisou substituir regras nem gravar backup. Não houve transferência de credenciais. A publicação de manutenção usa outputDirectory="." por ser site HTML estático; layout/CSS foram preservados.
+
+HTTP real: /assistir 200, catálogo manual 200, catálogo importado 200 (40 por página). Acesso anônimo a streamingOrders no Firebase retorna 401. O catálogo de reprodução existente tem 94 filmes, 157 séries/doramas/BL, 23 animes e 43 títulos infantis: 317 títulos e 3.043 referências de episódios/vídeos. Esses números não representam adição dos catálogos de AnimeTV/Tomato/Animes Fire/Pandram, que não foram integrados sem autorização.
+
+33 testes direcionados e Chromium passaram. O teste de navegador bloqueia mídia externa: valida categorias/player/temporadas/contas, mas não comprova disponibilidade regional de cada vídeo ou reprodução em aparelho físico. Pix novo continua desativado no servidor.
